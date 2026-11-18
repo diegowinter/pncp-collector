@@ -10,7 +10,8 @@ loop, progresso e commit em lote, para que qualquer um possa ser retomado:
 
 Com `min_interest` (filtro do classificador, fase 5) o passo C deixa de depender
 de documento: consulta so os itens previstos como de interesse, em qualquer compra
-com itens baixados, e o passo A fica restrito as capas dessas mesmas compras.
+com itens baixados, e roda antes do passo A, que fica restrito as capas das
+compras em que algum desses itens fechou com preco valido (ordem C, A, B, D).
 
 As decisoes estao em detail_rules; aqui so se executa e se persiste.
 """
@@ -69,6 +70,8 @@ logger = logging.getLogger(__name__)
 
 DATASET = "detalhe"
 STEPS = "ABCD"
+# Com o filtro do classificador o passo A depende do preco valido que o C grava.
+FILTERED_STEPS = "CABD"
 
 # Documento nesses estados que volta a ter arquivo alvo obriga a compra a ser
 # consultada de novo: o motivo de ter fechado pode ter mudado no PNCP.
@@ -159,8 +162,10 @@ class Detailer:
         `min_interest` liga o filtro do classificador: o passo C busca resultado so
         dos itens com `predicted_interest >= min_interest` (de qualquer compra com
         itens baixados, com ou sem documento pendente) e o passo A so toca capas
-        dessas compras. `results_status = ok` passa a dizer "itens de interesse
-        buscados", nao "todos os itens"."""
+        de compras com preco valido em item de interesse. Como esse recorte sai do
+        resultado do passo C, com o filtro ligado o C roda antes do A.
+        `results_status = ok` passa a dizer "itens de interesse buscados", nao
+        "todos os itens"."""
         tipos = [ATA, CONTRATO] if tipo == "all" else [tipo]
         statuses = tuple(statuses or revisit_statuses(refresh, revisit_sem_arquivo))
         steps = steps.upper()
@@ -176,14 +181,15 @@ class Detailer:
                     stats.documents_before[f"{t}:{status}"] = count
 
         with self.client_factory(self.config) as client, self.repository_factory() as repo:
-            if "A" in steps:
-                self._timed("A", stats, lambda: self.step_a(client, repo, tipos, statuses, limit, stats))
-            if "B" in steps:
-                self._timed("B", stats, lambda: self.step_b(client, repo, refresh, limit, stats))
-            if "C" in steps:
-                self._timed("C", stats, lambda: self.step_c(client, repo, refresh, limit, stats))
-            if "D" in steps:
-                self._timed("D", stats, lambda: self.step_d(repo, stats))
+            runners: dict[str, Callable[[], None]] = {
+                "A": lambda: self.step_a(client, repo, tipos, statuses, limit, stats),
+                "B": lambda: self.step_b(client, repo, refresh, limit, stats),
+                "C": lambda: self.step_c(client, repo, refresh, limit, stats),
+                "D": lambda: self.step_d(repo, stats),
+            }
+            for step in STEPS if min_interest is None else FILTERED_STEPS:
+                if step in steps:
+                    self._timed(step, stats, runners[step])
 
             for t, counts in repo.count_documents_by_status().items():
                 for status, count in counts.items():

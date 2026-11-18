@@ -182,8 +182,10 @@ class MemoryRepository:
             if d["detail_status"] not in statuses:
                 continue
             if min_interest is not None and not any(
-                k == d["numero_controle_pncp_compra"] and self._interest(r, min_interest)
-                for (k, _), r in self.itens.items()
+                k == d["numero_controle_pncp_compra"]
+                and r["is_valid"]
+                and self._interest(self.itens[(k, n)], min_interest)
+                for (k, n, _), r in self.resultados.items()
             ):
                 continue
             if triage_statuses:
@@ -770,6 +772,28 @@ def test_filtro_restringe_o_passo_a_e_fecha_os_documentos(world):
     assert repo.status("ata", ata_id(1)) == DetailStatus.OK
     assert repo.status("ata", ata_id(2)) == DetailStatus.PENDENTE
     assert repo.docs["ata"][ata_id(2)]["detailed_at"] is None
+
+
+def test_filtro_passo_a_pula_compra_sem_preco_valido(world):
+    detailer, repo, client = world
+    k1, k2 = compra_key(1), compra_key(2)
+    seed_compra(repo, k1, [(1, 0.9, {})])
+    seed_compra(repo, k2, [(1, 0.9, {})])
+    repo.add_ata(ata_id(1), k1)
+    repo.add_ata(ata_id(2), k2)
+    client.arquivos[ata_id(1)] = [ARQ_OUTROS]
+    client.arquivos[ata_id(2)] = [ARQ_OUTROS]
+    client.resultados[(k1, 1)] = [resultado(1, situacao="Cancelado")]  # de interesse, sem preco
+    client.resultados[(k2, 1)] = [resultado(1)]
+
+    detailer.run(steps="A", min_interest=0.5)  # antes do passo C ninguem tem preco valido
+    assert client.count("arquivos_ata") == 0
+
+    detailer.run(min_interest=0.5)  # com o filtro o C roda antes do A
+
+    assert client.count("resultados") == 2
+    assert [c for c in client.calls if c[0] == "arquivos_ata"] == [("arquivos_ata", ata_id(2))]
+    assert repo.docs["ata"][ata_id(1)]["detailed_at"] is None
 
 
 def test_sem_filtro_o_passo_c_continua_exigindo_documento_pendente(world):

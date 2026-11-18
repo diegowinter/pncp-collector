@@ -58,7 +58,11 @@ chamada por item. Por isso `detalhar` só busca resultado dos itens que o classi
 
 - o passo C não depende de documento nem do passo A: vale para qualquer compra com itens
   baixados (inclusive as do `scripts/baixar_itens.py`);
-- o passo A só toca as capas dessas compras, e o D fecha esses documentos;
+- o passo A só toca as capas de compras em que algum item de interesse fechou com preço
+  válido (`is_valid`), e o D fecha esses documentos. Compra de interesse sem nenhum preço
+  válido não gasta chamada de arquivos;
+- como esse recorte sai do resultado do passo C, a ordem passa a ser C, A, B, D (rodar
+  `--only-step A` antes do C não acha nada);
 - cada item guarda `results_fetched_at`; item consultado não é consultado de novo (só com
   `--refresh`), e uma previsão nova que marque outro item traz a compra de volta sozinha;
 - `results_status = ok` na compra passa a dizer "itens de interesse buscados".

@@ -151,7 +151,7 @@ def detalhar(
             help="Desliga o filtro do classificador: passo C para todo item homologado de "
             "compra com documento pendente (milhoes de chamadas). Padrao: so itens com "
             "predicted_interest >= limiar guardado no banco (comando `limiar`), e passo A "
-            "so nas capas dessas compras.",
+            "so nas capas de compras com preco valido nesses itens (ordem C, A, B, D).",
         ),
     ] = False,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,

@@ -12,7 +12,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from .config import Settings, settings as default_settings
-from .ids import parse_compra_key, url_publica_compra
+from .ids import parse_compra_key, url_publica_compra
+
 from .detail_rules import parse_interest_threshold
 from .models import (
     Arquivo,
@@ -363,16 +364,14 @@ class DetailRepository:
         da capa) esta nesses estados da fase 3. Capa sem compra na capa (contrato
         que depende do fallback) fica de fora do recorte.
 
-        Com `min_interest`, so capas cuja compra tem item de interesse (o mesmo
-        recorte do passo C; ver `_interest_item`).
+        Com `min_interest`, so capas cuja compra tem preco valido em item de
+        interesse (ver `_valid_price_compras`): depende do passo C ja ter rodado.
         """
         model = DOCUMENT_MODELS[tipo]
         query = select(model).where(model.detail_status.in_(list(statuses)))
         if min_interest is not None:
             query = query.where(
-                model.numero_controle_pncp_compra.in_(
-                    select(Item.compra_key).where(*self._interest_item(min_interest))
-                )
+                model.numero_controle_pncp_compra.in_(self._valid_price_compras(min_interest))
             )
         if triage_statuses:
             triaged = (
@@ -532,6 +531,21 @@ class DetailRepository:
             Item.predicted_interest >= min_interest,
             Item.situacao_compra_item_nome == "Homologado",
             Item.tem_resultado.is_(True),
+        )
+
+    @classmethod
+    def _valid_price_compras(cls, min_interest: float) -> Any:
+        """Compras com ao menos um preco valido (`is_valid`) em item de interesse.
+        E o recorte do passo A filtrado: compra de interesse em que nenhum item
+        fechou com preco valido nao gasta chamada de arquivos."""
+        return (
+            select(ItemResultado.compra_key)
+            .join(
+                Item,
+                (Item.compra_key == ItemResultado.compra_key)
+                & (Item.numero_item == ItemResultado.numero_item),
+            )
+            .where(ItemResultado.is_valid.is_(True), *cls._interest_item(min_interest))
         )
 
     def count_interest_results(self, min_interest: float) -> dict[str, int]:

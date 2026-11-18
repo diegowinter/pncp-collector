@@ -84,10 +84,12 @@ Use `PYTHONUTF8=1` se o console reclamar de codificação (o spinner do rich usa
 1. **Passo C filtrado pelo classificador.** FEITO em 2026-11-17: `detalhar` busca resultado só
    dos itens com `predicted_interest >=` limiar (0,5, guardado na tabela `settings`; comando
    `limiar`), homologados e com
-   resultado, sem depender do passo A; o passo A e o D ficam só nas capas dessas compras
+   resultado, sem depender do passo A; o passo A e o D ficam só nas capas das compras com
+   preço válido em item de interesse, e por isso com o filtro a ordem é C, A, B, D
    (`--todos-os-itens` desliga). Resultado válido = situação `Informado` e preço > 0
-   (`is_valid`, 1:n por item; cancelado não vence). Falta rodar: ~96 mil itens em ~31 mil
-   compras (`uv run pncp-collector detalhar --only-step C`).
+   (`is_valid`, 1:n por item; cancelado não vence). Passo C rodado em 2026-11-18: 96.047 itens consultados,
+   105.790 resultados, 96.564 válidos, 321 itens sem preço válido. Falta o passo A filtrado
+   (57.534 atas + 140.880 contratos) e o D.
 2. **Precisão do classificador.** Erros conhecidos: "colete" não operacional vira
    vestuario_operacional; peça/locação de veículo vira viatura; descrição vazia
    ("conforme anexo", "LOTE Nº 46") é impossível. Caminhos: limiar por classe, ou
@@ -99,6 +101,17 @@ Use `PYTHONUTF8=1` se o console reclamar de codificação (o spinner do rich usa
 6. **Tira-teima dos itens em dúvida**: só possibilidade futura (README, fase 5). Decisão de
    2026-11-18: o Jev serve só para gerar rótulo de treino; a operação roda no classificador
    local com a regra do limiar, para não depender de modelo fechado no dia a dia.
+7. **Estudar com calma: ordem C, A, B, D.** Desde 2026-11-18 o passo A filtrado só toca capas
+   de compras com preço válido em item de interesse, e por isso com o filtro o C roda antes
+   do A. Rever se essa ordem atende a coleta incremental (compra nova precisa de itens
+   baixados e previstos antes de o C e o A a enxergarem).
+8. **Estudar com calma: corte dos contratos por fornecedor.** O PNCP não liga item da compra
+   a ata ou contrato, mas o contrato traz o CNPJ do fornecedor e o preço válido também. Em
+   2026-11-18, só 68.034 dos 140.880 contratos do recorte eram de fornecedor que venceu item
+   de interesse; os outros 72.846 não podem cobrir item nosso (passo A cairia de ~198 mil
+   para ~126 mil chamadas). Não diz qual item o contrato cobre quando o fornecedor venceu
+   vários, e não vale para ata, cuja capa não tem fornecedor (falta ver se o detalhe da ata
+   no PNCP traz). Não aplicado.
 
 ## Armadilhas já vistas
 
