@@ -112,6 +112,36 @@ Use `PYTHONUTF8=1` se o console reclamar de codificação (o spinner do rich usa
    para ~126 mil chamadas). Não diz qual item o contrato cobre quando o fornecedor venceu
    vários, e não vale para ata, cuja capa não tem fornecedor (falta ver se o detalhe da ata
    no PNCP traz). Não aplicado.
+9. **Estudar com calma: contratos de interesse sem arquivo.** Passo A e D do recorte rodados
+   em 2026-11-18 (198.414 documentos, 266.633 links, zero erro): 31.140 dos 140.880 contratos
+   fecharam `sem_arquivo` (atas: 2.242 de 57.534). Em contrato só contam como arquivo alvo
+   os tipos `Contrato` e `Nota de Empenho`; 3.153 desses contratos têm arquivo de outro tipo
+   (3.712 `Outros Documentos`, 131 `Termo Aditivo`, 73 `Termo de Apostilamento`...), com link
+   gravado em `arquivos`. Dos 31.140: 22.332 são de compra sem nenhuma ata no banco, 7.911
+   de compra com ata com arquivo (a ata serve de documento substituto) e 897 de compra cuja
+   ata também está sem arquivo. A ver: (a) quanto de `Outros Documentos` é o próprio
+   contrato cadastrado no tipo errado (olhar os títulos); (b) nos 22.332, separar compra que
+   não é registro de preços de ata que a coleta ainda não trouxe; (c) a ligação contrato-ata
+   é só pela compra, sem saber qual ata é a do contrato. O preço não depende disso: todos
+   têm preço válido gravado.
+   **Decisão de 2026-11-18: deixar de lado e ver depois.** São perdas previstas pela
+   modelagem do PNCP: sem o arquivo não há como traçar qual item da compra é de qual ata ou
+   contrato. O que se mediu para quando voltarmos (ligação indireta pelo CNPJ do
+   fornecedor, só sobre itens de interesse, que são os únicos com resultado buscado):
+   - Contratos `sem_arquivo` (31.140): em 17.861 o fornecedor não venceu item de interesse
+     (não cobrem item nosso, descartáveis); em 8.143 venceu exatamente 1 (o valor global do
+     contrato bate com o total do item em 2.489); em 5.136 venceu vários (soma bate em 314;
+     os outros 4.822 ficam ambíguos).
+   - Contrato aponta para ata: `contratos.numero_controle_pncp_ata` está preenchido em
+     33.400 dos 140.880 contratos do recorte. Isso empresta o fornecedor à ata, mas cobre
+     pouco: só 4.963 das 57.534 atas do recorte são apontadas por algum contrato (4.763 com
+     um único fornecedor; nessas, o fornecedor não venceu item de interesse em 2.938, venceu
+     1 em 1.044 e vários em 781).
+   - Atas por compra no recorte: 4.361 compras com 1 ata, 1.765 com 2 ou 3 (4.221 atas) e
+     3.705 com 4 ou mais (48.952 atas). A grande maioria das atas está em compra com muitas
+     atas, onde a ligação pela compra não distingue nada.
+   - Não testado: lista de arquivos da própria compra no PNCP (edital, homologação), que
+     daria documento de origem para todo preço; e se o detalhe da ata traz o fornecedor.
 
 ## Armadilhas já vistas
 
