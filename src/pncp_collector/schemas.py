@@ -161,6 +161,16 @@ CONTROL_COLUMNS = frozenset(
         "predicted_interest",
         "predicted_model",
         "predicted_at",
+        # fase 6 (download dos arquivos)
+        "download_status",
+        "download_error",
+        "download_attempts",
+        "downloaded_at",
+        "storage_key",
+        "file_ext",
+        "content_type",
+        "size_bytes",
+        "sha256",
     }
 )
 

@@ -30,6 +30,8 @@ uv run pncp-collector detalhar      # fase 2: arquivos, itens e resultados das c
 uv run pncp-collector detalhar --only-step C   # resultado homologado só dos itens de interesse (filtro do classificador)
 uv run pncp-collector limiar        # mostra o limiar de interesse do passo C (guardado no banco)
 uv run pncp-collector limiar 0.4    # muda o limiar e mostra quantos itens passam a entrar
+uv run pncp-collector baixar-arquivos   # fase 6: baixa os arquivos das atas e contratos do recorte
+uv run pncp-collector extrair-itens --limit 20 --amostra   # fase 6: Gemini lista os itens de cada PDF (custa dinheiro)
 uv run pncp-collector status        # quanto falta, por status
 uv run pncp-collector all           # atas → contratos → detalhar (a ordem importa)
 uv run pncp-collector all --reference 2026-09-08 --skip-detail -v
@@ -397,6 +399,128 @@ Medido em 2026-11-14 (101.774 rótulos, holdout 10%, gabarito de 300): com `bala
 ~4 min e previsão de 1,66 milhão de descrições em ~9 min na CPU (Core Ultra 5, 14 núcleos).
 Nos 2,47 milhões de itens das 56 mil compras de ata então detalhadas: 58 mil itens de
 interesse (2,3%); das compras `fora_por_ora`, 5,8% escondiam item de interesse.
+
+## Arquivos e extração de itens (fase 6)
+
+O PNCP não liga o item da compra à ata ou ao contrato, e a descrição do item na API
+costuma ser pobre. O arquivo anexado é o único apoio para as duas coisas. A fase 6
+baixa os arquivos do recorte de interesse (compra com preço válido em item de
+interesse, o mesmo do passo A) e pede a um LLM a **lista de itens** de cada um, em
+formato curto, para o casamento com os itens da compra ser feito depois.
+
+É a única etapa de operação que usa modelo fechado. Foi uma exceção assumida em
+2026-11-19 à regra "Jev só para treino": ler PDF é tarefa de LLM.
+
+### Quais arquivos são lidos
+
+Uma cascata por documento (`file_rules.READ_TIERS`): usa-se o melhor tipo que o
+documento tiver, e os mais fracos só entram quando falta o melhor.
+
+| Documento | Situação | O que ler | Arquivos | Documentos |
+|---|---|---|---|---|
+| Ata | tem `Ata de Registro de Preços` | só esse tipo | 59.431 | 54.695 |
+| Ata | só tem `Outros Documentos` | os `Outros Documentos` | 949 | 597 |
+| Contrato | tem `Contrato` | só esse tipo | 100.396 | 97.719 |
+| Contrato | sem `Contrato`, com `Nota de Empenho` | as notas | 12.446 | 12.021 |
+| Contrato | sem os dois, com `Outros Documentos` | os `Outros Documentos` | 3.712 | 3.070 |
+
+Total em 2026-11-19: 176.934 arquivos (o passo A listou 266.633). O que fica de fora
+e por quê, medido abrindo amostras de cada cenário:
+
+- **`Outros Documentos` de ata que já tem a ata** (77.363 arquivos): 97% são
+  "Manifestação do Órgão Participante" de dois consórcios (CINCATARINA e CONDER), uma
+  página por município que aderiu, sem item nem preço; uma ata chega a ter 620. O resto
+  é extrato, apostilamento e aditivo.
+- **`Nota de Empenho` de contrato que já tem o contrato** (1.676 arquivos).
+- **`Termo Aditivo`, `Termo de Apostilamento`, `Termo de Rescisão`, `Relatório Final de
+  Contrato`**, sempre.
+
+O que entra além da regra do projeto antigo (que lia só `Contrato` e a ata):
+
+- **Atas só com `Outros Documentos`**: em 30 abertas, 23 tinham valores e 24
+  quantidades. É a ata cadastrada no tipo errado.
+- **Contratos só com `Nota de Empenho`**: 11.795 dos 12.021 são do tipo "Empenho", a
+  nota é o instrumento. Em 14 lidas, 6 listavam itens com preço unitário, 4 só o valor
+  total, 2 eram ilegíveis como texto e 2 eram o documento errado.
+- **`Outros Documentos` de contrato sem arquivo alvo**: autorização de fornecimento e
+  contrato no tipo errado; em 20, 9 traziam "valor unitário".
+
+### Onde os arquivos ficam
+
+`baixar-arquivos` grava em `PNCP_FILES_DIR` (padrão `data/arquivos`, fora do git) e o
+banco guarda só a chave relativa, em `arquivos.storage_key`:
+
+```
+contrato/00394429000100/2-001074_2025/0001.pdf
+<tipo>/<cnpj>/<resto do número de controle, com / trocada por _>/<sequencial>.<ext>
+```
+
+A chave sai da chave primária do arquivo, então é estável e refazível. No disco o
+arquivo é `PNCP_FILES_DIR/<storage_key>`; num bucket, a mesma chave é o nome do
+objeto. Subir para a nuvem é copiar a pasta e trocar `files.local_path`, sem mexer no
+banco. `arquivos` guarda também `download_status`, `file_ext` (detectada pelo
+conteúdo), `size_bytes` e `sha256`. Tamanho previsto: ~170 GB no total (ata 1,3 MB e contrato 0,9 MB por arquivo, na amostra de 2026-11-19).
+
+### O que se pede ao LLM
+
+`extrair-itens` manda cada PDF baixado ao Gemini (`gemini.py`) com um pedido único
+(`file_rules.EXTRACTION_PROMPT`) e grava em `file_extractions`, 1:1 com o arquivo:
+
+- `items`: lista com chaves curtas — `n` (número), `lote`, `desc` (descrição como
+  está no documento), `marca`, `un`, `qtd`, `vu` (valor unitário), `vt`, `forn`;
+- `supplier_ni`: fornecedor do documento, quando único;
+- `input_tokens`, `output_tokens`, `thought_tokens`, `cost_usd`;
+- `raw`: a resposta inteira, para reprocessar sem pagar de novo.
+
+A entrada custa caro (cada página é um número fixo de tokens, ~560 na resolução padrão
+dos Gemini 3 e 4), então a saída é só a lista de itens: nada de texto corrido.
+Documento sem lista de itens volta com `items` vazio. Arquivo que não é PDF não é
+enviado. A resposta é pedida compacta (JSON em uma linha, sem os campos vazios): a
+saída é mais da metade do custo.
+
+O teto de saída é 16 mil tokens na primeira tentativa e dobra nas seguintes (32 mil,
+64 mil): o teto baixo limita o prejuízo quando o modelo dispara a repetir texto, e o
+documento com centenas de itens, cortado na primeira, passa na nova tentativa.
+
+### Chamada avulsa ou lote
+
+- **Avulsa** (padrão): chama o Gemini arquivo a arquivo e grava na hora. Preço cheio.
+  Serve para piloto e para poucos arquivos.
+- **Lote** (`--lote`, depois `--coletar`): metade do preço. `--lote` monta os pedidos,
+  envia ao Google e marca cada arquivo como `enviado` (com o nome do lote em
+  `file_extractions.batch_name`); não grava itens. O Google responde em até 24 h (nos
+  testes, 3 a 4 minutos para 60 arquivos). `--coletar` consulta os lotes enviados e
+  grava os itens dos que terminaram; lote ainda rodando fica para a próxima vez.
+  Arquivo que voltou com erro entra de novo no próximo `--lote`, até
+  `PNCP_EXTRACTION_MAX_ATTEMPTS`.
+
+```powershell
+uv run pncp-collector extrair-itens --lote       # envia tudo que falta
+uv run pncp-collector extrair-itens --coletar    # repita até "Lotes ainda processando" zerar
+```
+
+O lote usa outra API do Gemini (`generateContent`; a avulsa usa `interactions`), com
+os mesmos tokens e os mesmos itens (conferido em 60 arquivos). Cada lote leva até
+`PNCP_EXTRACTION_BATCH_MAX_FILES` arquivos (500) ou `PNCP_EXTRACTION_BATCH_MAX_BYTES`
+(300 MB de PDF); `--lote` cria quantos lotes forem precisos.
+
+| Opção | Efeito |
+|---|---|
+| `--limit N --amostra` | N arquivos em ordem pseudoaleatória estável: piloto e previsão de custo. |
+| `--tipo ata\|contrato` | Só um tipo de documento. |
+| `--max-cost 5` | Só na avulsa: para quando a execução passa de US$ 5. No lote, limite com `--limit`. |
+| `--lote` / `--coletar` | Envio em lote pela metade do preço e coleta das respostas. |
+| `--refresh` | Refaz o que já foi feito (na extração, paga de novo). |
+
+Configuração: `PNCP_GEMINI_API_KEY`, `PNCP_GEMINI_MODEL` (padrão
+`gemini-3.5-flash-lite`), `PNCP_GEMINI_RESOLUTION` (`low`/`medium`/`high`),
+`PNCP_GEMINI_THINKING_LEVEL` (padrão `minimal`; "pensamento" é cobrado como saída),
+`PNCP_EXTRACTION_CONCURRENCY`, `PNCP_EXTRACTION_MAX_COST_USD`. Os preços por modelo
+estão em `file_rules.GEMINI_PRICES_USD_PER_MTOK` (tabela do Google em 2026-11-19).
+
+**Estado em 2026-11-21:** download e extração (avulsa e lote) testados contra o PNCP e
+o Gemini de verdade, em amostra de algumas centenas de arquivos. A carga completa não
+foi rodada. Medições e previsão de custo: item 10 de `docs/CONTINUAR_AQUI.md`.
 
 ## Banco
 

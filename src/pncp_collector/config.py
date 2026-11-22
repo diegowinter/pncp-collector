@@ -105,6 +105,30 @@ class Settings(BaseSettings):
     # (comando `limiar`), para valer em toda maquina e poder mudar por painel.
     item_interest_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
 
+    # Fase 6 (arquivos). Raiz local dos arquivos baixados; o banco guarda so a
+    # chave relativa (`arquivos.storage_key`), a mesma que nomeia o objeto num bucket.
+    files_dir: str = "data/arquivos"
+    # Arquivo em erro deixa de ser tentado apos N vezes; None = sempre.
+    download_max_attempts: int | None = Field(default=3, ge=1)
+    # Extracao de itens pelo Gemini. A chave NUNCA vai no codigo nem no repositorio.
+    gemini_api_key: str | None = None
+    gemini_base_url: str = "https://generativelanguage.googleapis.com"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    # Tokens por pagina (Gemini 3 e 4): low ~280, medium ~560 (padrao da API), high ~1120.
+    gemini_resolution: str | None = None
+    # "Pensamento" e cobrado como saida. `minimal` vale nos flash-lite 3.x; o
+    # 2.5-flash-lite ja vem desligado e nao aceita o campo (deixe vazio).
+    gemini_thinking_level: str | None = "minimal"
+    gemini_max_output_tokens: int | None = Field(default=16000, ge=256)
+    extraction_concurrency: int = Field(default=4, ge=1, le=32)
+    extraction_max_attempts: int | None = Field(default=3, ge=1)
+    # Teto de gasto por execucao, em dolares; None = sem teto.
+    extraction_max_cost_usd: float | None = Field(default=None, ge=0.0)
+    # Modo de lote: cada lote e um arquivo JSONL com os PDFs dentro (limite do Gemini:
+    # 2 GB por arquivo; o base64 aumenta o PDF em 1/3). O JSONL sobe de uma vez, da memoria.
+    extraction_batch_max_files: int = Field(default=500, ge=1)
+    extraction_batch_max_bytes: int = Field(default=300_000_000, ge=1_000_000)
+
     # Recortes opcionais da consulta.
     cnpj: str | None = None
     codigo_unidade_administrativa: str | None = None

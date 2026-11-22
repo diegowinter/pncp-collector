@@ -23,6 +23,13 @@ from .db import (
 )
 from .detail import STEPS, Detailer, render_detail_summary
 from .detail_rules import parse_interest_threshold
+from .files import (
+    FileDownloader,
+    ItemExtractor,
+    render_download_summary,
+    render_batch_submit_summary,
+    render_extraction_summary,
+)
 from .item_classifier import ItemClassifier, render_predict_summary, render_train_summary
 from .item_labeling import SLICES, ItemLabeler, render_label_summary
 from .models import LabelStatus, TriageStatus
@@ -426,6 +433,119 @@ def prever_itens(
     render_predict_summary(console, summary)
 
 
+def _check_tipo(tipo: str | None) -> None:
+    if tipo not in (None, "ata", "contrato"):
+        console.print("[red]--tipo deve ser ata ou contrato.[/red]")
+        raise typer.Exit(code=2)
+
+
+@app.command("baixar-arquivos")
+def baixar_arquivos(
+    tipo: Annotated[
+        str | None, typer.Option("--tipo", help="So ata ou so contrato. Padrao: os dois.")
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Maximo de arquivos nesta execucao.")
+    ] = None,
+    amostra: Annotated[
+        bool,
+        typer.Option(
+            "--amostra",
+            help="Com --limit: pega os arquivos em ordem pseudoaleatoria estavel, em vez "
+            "da ordem do banco (piloto e previsao de custo).",
+        ),
+    ] = False,
+    refresh: Annotated[
+        bool, typer.Option("--refresh", help="Baixa de novo o que ja foi baixado.")
+    ] = False,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Fase 6: baixa os arquivos das atas e contratos do recorte de interesse.
+
+    So os tipos da cascata de `file_rules` (ata: a ata, senao "Outros Documentos";
+    contrato: o contrato, senao a nota de empenho, senao "Outros Documentos"). Grava
+    em PNCP_FILES_DIR/<storage_key>; o banco guarda a chave relativa. Retomavel.
+    """
+    _setup_logging(verbose)
+    _check_tipo(tipo)
+    stats = FileDownloader(settings, console).run(
+        _interest_threshold(), tipo=tipo, limit=limit, refresh=refresh, sample=amostra
+    )
+    render_download_summary(console, stats)
+
+
+@app.command("extrair-itens")
+def extrair_itens(
+    tipo: Annotated[
+        str | None, typer.Option("--tipo", help="So ata ou so contrato. Padrao: os dois.")
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Maximo de arquivos nesta execucao.")
+    ] = None,
+    amostra: Annotated[
+        bool,
+        typer.Option("--amostra", help="Com --limit: ordem pseudoaleatoria estavel (piloto)."),
+    ] = False,
+    refresh: Annotated[
+        bool, typer.Option("--refresh", help="Extrai de novo o que ja foi extraido (paga de novo).")
+    ] = False,
+    max_cost: Annotated[
+        float | None,
+        typer.Option("--max-cost", help="Teto de gasto desta execucao, em dolares (so chamada avulsa)."),
+    ] = None,
+    lote: Annotated[
+        bool,
+        typer.Option(
+            "--lote",
+            help="Envia em lote (metade do preco; o Google responde em ate 24 h). "
+            "Nao grava itens: depois rode --coletar.",
+        ),
+    ] = False,
+    coletar: Annotated[
+        bool,
+        typer.Option("--coletar", help="Busca as respostas dos lotes ja enviados e grava os itens."),
+    ] = False,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Fase 6: manda cada PDF baixado ao Gemini e grava a lista de itens.
+
+    Usa PNCP_GEMINI_API_KEY e PNCP_GEMINI_MODEL. Custa dinheiro: comece com
+    `--limit 20 --amostra` para medir tokens e custo por arquivo. Retomavel.
+
+    Sem opcao, chama o Gemini arquivo a arquivo e grava na hora. Com --lote, envia e
+    marca os arquivos como enviados; --coletar grava o que ja voltou.
+    """
+    _setup_logging(verbose)
+    _check_tipo(tipo)
+    if not settings.gemini_api_key:
+        console.print("[red]PNCP_GEMINI_API_KEY nao configurada no .env.[/red]")
+        raise typer.Exit(code=2)
+    if lote and coletar:
+        console.print("[red]Use --lote ou --coletar, um de cada vez.[/red]")
+        raise typer.Exit(code=2)
+    if (lote or coletar) and max_cost is not None:
+        console.print("[red]--max-cost so vale na chamada avulsa; no lote use --limit.[/red]")
+        raise typer.Exit(code=2)
+    if coletar:
+        render_extraction_summary(console, ItemExtractor(settings, console).collect_batches())
+        return
+    if lote:
+        render_batch_submit_summary(
+            console,
+            ItemExtractor(settings, console).submit_batches(
+                tipo=tipo, limit=limit, refresh=refresh, sample=amostra
+            ),
+        )
+        return
+    config = settings
+    if max_cost is not None:
+        config = settings.model_copy(update={"extraction_max_cost_usd": max_cost})
+    stats = ItemExtractor(config, console).run(
+        tipo=tipo, limit=limit, refresh=refresh, sample=amostra
+    )
+    render_extraction_summary(console, stats)
+
+
 @app.command()
 def status() -> None:
     """Quanto falta: documentos por detail_status e compras por items/results_status."""
@@ -435,6 +555,7 @@ def status() -> None:
         triage = repo.count_compras_by_triage()
         threshold = repo.interest_threshold(settings.item_interest_threshold)
         interest = repo.count_interest_results(threshold)
+        files = repo.count_files(threshold)
 
     table = Table(title="Documentos por detail_status")
     table.add_column("Status")
@@ -459,6 +580,16 @@ def status() -> None:
     _render_interest(
         f"Passo C filtrado (interesse >= {threshold:g}, homologado com resultado)", interest
     )
+
+    table = Table(title="Arquivos a ler (fase 6)")
+    table.add_column("Tipo:estado")
+    table.add_column("Download", justify="right")
+    table.add_column("Extracao", justify="right")
+    for key in sorted(set(files["download"]) | set(files["extraction"])):
+        table.add_row(
+            key, str(files["download"].get(key, 0)), str(files["extraction"].get(key, 0))
+        )
+    console.print(table)
 
     table = Table(title="Compras por triage_status (fase 3)")
     table.add_column("Status")

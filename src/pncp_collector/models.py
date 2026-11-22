@@ -14,6 +14,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -441,11 +442,28 @@ class ItemResultado(Base, StampMixin):
     raw: Mapped[dict] = mapped_column(JSONB)
 
 
+class DownloadStatus:
+    """Estado do download (fase 6) de um arquivo. NULL = ainda nao tentado."""
+
+    OK = "ok"
+    ERRO = "erro"
+
+
+class ExtractionStatus:
+    """Estado da extracao de itens (fase 6) de um arquivo baixado."""
+
+    OK = "ok"
+    ERRO = "erro"
+    #: enviado num lote do Gemini (`batch_name`), resposta ainda nao coletada
+    ENVIADO = "enviado"
+
+
 class Arquivo(Base, StampMixin):
-    """Arquivo listado de uma ata ou de um contrato. Nada e baixado.
+    """Arquivo listado de uma ata ou de um contrato.
 
     Pertence ao documento, nao a compra: `documento_id` e
-    `numero_controle_pncp_ata` ou `numero_controle_pncp`.
+    `numero_controle_pncp_ata` ou `numero_controle_pncp`. O passo A so lista; a
+    fase 6 baixa os que `file_rules.select_files_to_read` escolhe.
     """
 
     __tablename__ = "arquivos"
@@ -464,6 +482,48 @@ class Arquivo(Base, StampMixin):
     # Controle nosso: conta como "arquivo alvo" para o status sem_arquivo?
     is_target_type: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     raw: Mapped[dict] = mapped_column(JSONB)
+
+    # Fase 6 (download). `storage_key` e relativa: no disco fica em
+    # PNCP_FILES_DIR/<storage_key>; num bucket, e o nome do objeto.
+    download_status: Mapped[str | None] = mapped_column(String(12), index=True)
+    download_error: Mapped[str | None] = mapped_column(Text)
+    download_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    downloaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    storage_key: Mapped[str | None] = mapped_column(Text)
+    file_ext: Mapped[str | None] = mapped_column(String(10))
+    content_type: Mapped[str | None] = mapped_column(String(160))
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    sha256: Mapped[str | None] = mapped_column(String(64))
+
+
+class FileExtraction(Base, StampMixin):
+    """Itens que o LLM listou a partir de um arquivo baixado (fase 6), 1:1 com
+    `arquivos`. Tabela nossa: nomes em ingles. `items` e a lista normalizada por
+    `file_rules.parse_extraction` (chaves curtas: n, lote, desc, marca, un, qtd, vu,
+    vt, forn); `raw` e a resposta inteira do modelo, para reprocessar sem pagar de novo.
+    """
+
+    __tablename__ = "file_extractions"
+
+    documento_tipo: Mapped[str] = mapped_column(String(10), primary_key=True)
+    documento_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    sequencial_documento: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    status: Mapped[str] = mapped_column(String(12), index=True)
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    model: Mapped[str | None] = mapped_column(String(60))
+    supplier_ni: Mapped[str | None] = mapped_column(Text)
+    items: Mapped[list | None] = mapped_column(JSONB)
+    item_count: Mapped[int | None] = mapped_column(Integer)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    thought_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    extracted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    raw: Mapped[dict | None] = mapped_column(JSONB)
+    #: lote do Gemini em que o arquivo foi enviado pela ultima vez (modo de lote)
+    batch_name: Mapped[str | None] = mapped_column(String(120), index=True)
 
 
 Index("ix_itens_situacao_compra", Item.situacao_compra_item_nome, Item.compra_key)

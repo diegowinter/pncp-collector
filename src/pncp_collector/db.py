@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
+from itertools import groupby
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import Engine, bindparam, case, create_engine, delete, func, select, text, update
+from sqlalchemy import Engine, Text, bindparam, case, cast, create_engine, delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -15,6 +17,7 @@ from .config import Settings, settings as default_settings
 from .ids import parse_compra_key, url_publica_compra
 
 from .detail_rules import parse_interest_threshold
+from .file_rules import select_files_to_read
 from .models import (
     Arquivo,
     Ata,
@@ -25,6 +28,9 @@ from .models import (
     Compra,
     Contrato,
     DetailStatus,
+    DownloadStatus,
+    ExtractionStatus,
+    FileExtraction,
     ITEM_INTEREST_THRESHOLD_KEY,
     Item,
     ItemLabel,
@@ -211,6 +217,31 @@ def load_ata_keys(session: Session) -> tuple[set[str], set[str]]:
 # --- fase 2 (detalhamento) --------------------------------------------------------
 
 DOCUMENT_MODELS: dict[str, type[Ata] | type[Contrato]] = {"ata": Ata, "contrato": Contrato}
+
+
+@dataclass(frozen=True)
+class FileRow:
+    """Arquivo de `arquivos`, so com o que a fase 6 usa."""
+
+    documento_tipo: str
+    documento_id: str
+    sequencial_documento: int
+    tipo_documento_nome: str | None
+    url: str | None
+    download_status: str | None = None
+    download_attempts: int = 0
+    storage_key: str | None = None
+    file_ext: str | None = None
+    extraction_attempts: int = 0
+
+    @property
+    def key(self) -> tuple[str, str, int]:
+        return (self.documento_tipo, self.documento_id, self.sequencial_documento)
+
+
+def sample_order(row: FileRow) -> str:
+    """Ordem pseudoaleatoria e estavel (amostra): md5 do id, como `md5()` no SQL."""
+    return hashlib.md5(f"{row.documento_id}|{row.sequencial_documento}".encode()).hexdigest()
 
 
 @dataclass
@@ -745,6 +776,164 @@ class DetailRepository:
 
     def upsert_arquivos(self, rows: Sequence[dict[str, Any]]) -> int:
         return upsert(self.session, Arquivo, rows)
+
+    # --- fase 6 (arquivos: download e extracao de itens) ------------------------------
+
+    _FILE_COLUMNS = (
+        Arquivo.documento_tipo,
+        Arquivo.documento_id,
+        Arquivo.sequencial_documento,
+        Arquivo.tipo_documento_nome,
+        Arquivo.url,
+        Arquivo.download_status,
+        Arquivo.download_attempts,
+        Arquivo.storage_key,
+        Arquivo.file_ext,
+    )
+
+    def files_to_read(self, min_interest: float, tipo: str | None = None) -> list[FileRow]:
+        """Arquivos que a cascata de `file_rules` manda ler, nos documentos do recorte
+        (compra com preco valido em item de interesse; o mesmo do passo A filtrado),
+        ja baixados ou nao. A cascata e por documento, entao o documento vem inteiro."""
+        out: list[FileRow] = []
+        for doc_tipo, model in DOCUMENT_MODELS.items():
+            if tipo not in (None, doc_tipo):
+                continue
+            pk = model.numero_controle_pncp_ata if doc_tipo == "ata" else model.numero_controle_pncp
+            in_scope = select(pk).where(
+                model.numero_controle_pncp_compra.in_(self._valid_price_compras(min_interest))
+            )
+            query = (
+                select(*self._FILE_COLUMNS)
+                .where(Arquivo.documento_tipo == doc_tipo, Arquivo.documento_id.in_(in_scope))
+                .order_by(Arquivo.documento_id, Arquivo.sequencial_documento)
+            )
+            rows = [FileRow(*row) for row in self.session.execute(query)]
+            for _, files in groupby(rows, key=lambda r: r.documento_id):
+                out.extend(select_files_to_read(doc_tipo, list(files)))
+        return out
+
+    def select_files_to_download(
+        self,
+        min_interest: float,
+        *,
+        tipo: str | None = None,
+        max_attempts: int | None = None,
+        limit: int | None = None,
+        refresh: bool = False,
+        sample: bool = False,
+    ) -> list[FileRow]:
+        """Dos arquivos a ler, os que faltam baixar. Em erro, so ate `max_attempts`.
+        `sample` troca a ordem do banco por uma pseudoaleatoria estavel."""
+        rows = [
+            r
+            for r in self.files_to_read(min_interest, tipo)
+            if r.url
+            and (
+                refresh
+                or r.download_status is None
+                or (
+                    r.download_status == DownloadStatus.ERRO
+                    and (max_attempts is None or r.download_attempts < max_attempts)
+                )
+            )
+        ]
+        if sample:
+            rows.sort(key=sample_order)
+        return rows[:limit] if limit is not None else rows
+
+    def update_files(self, rows: Sequence[dict[str, Any]]) -> None:
+        """Cada linha traz a chave (documento_tipo, documento_id, sequencial_documento)
+        mais as colunas a gravar."""
+        keys = ("documento_tipo", "documento_id", "sequencial_documento")
+        for row in rows:
+            values = {k: v for k, v in row.items() if k not in keys}
+            self.session.execute(
+                update(Arquivo)
+                .where(
+                    Arquivo.documento_tipo == row["documento_tipo"],
+                    Arquivo.documento_id == row["documento_id"],
+                    Arquivo.sequencial_documento == row["sequencial_documento"],
+                )
+                .values(**values)
+            )
+
+    def select_files_to_extract(
+        self,
+        *,
+        tipo: str | None = None,
+        max_attempts: int | None = None,
+        limit: int | None = None,
+        refresh: bool = False,
+        sample: bool = False,
+    ) -> list[FileRow]:
+        """PDFs baixados sem extracao (ou com extracao em erro, ate `max_attempts`)."""
+        same_file = (
+            (FileExtraction.documento_tipo == Arquivo.documento_tipo)
+            & (FileExtraction.documento_id == Arquivo.documento_id)
+            & (FileExtraction.sequencial_documento == Arquivo.sequencial_documento)
+        )
+        attempts = func.coalesce(FileExtraction.attempts, 0)
+        query = (
+            select(*self._FILE_COLUMNS, attempts)
+            .outerjoin(FileExtraction, same_file)
+            .where(Arquivo.download_status == DownloadStatus.OK, Arquivo.file_ext == "pdf")
+        )
+        if tipo is not None:
+            query = query.where(Arquivo.documento_tipo == tipo)
+        if not refresh:
+            retry = FileExtraction.status == ExtractionStatus.ERRO
+            if max_attempts is not None:
+                retry = retry & (attempts < max_attempts)
+            query = query.where(FileExtraction.status.is_(None) | retry)
+        if sample:
+            query = query.order_by(
+                func.md5(
+                    Arquivo.documento_id + "|" + cast(Arquivo.sequencial_documento, Text)
+                )
+            )
+        else:
+            query = query.order_by(Arquivo.documento_tipo, Arquivo.documento_id, Arquivo.sequencial_documento)
+        if limit is not None:
+            query = query.limit(limit)
+        return [FileRow(*row) for row in self.session.execute(query)]
+
+    def upsert_file_extractions(self, rows: Sequence[dict[str, Any]]) -> int:
+        # Chamada que falhou antes de ser paga nao traz tokens nem custo: as linhas do
+        # lote podem ter colunas diferentes, e o INSERT de varias linhas exige as mesmas.
+        groups: dict[frozenset[str], list[dict[str, Any]]] = {}
+        for row in rows:
+            groups.setdefault(frozenset(row), []).append(row)
+        return sum(upsert(self.session, FileExtraction, group) for group in groups.values())
+
+    def pending_batches(self) -> dict[str, list[tuple[str, str, int]]]:
+        """Lotes do Gemini com resposta ainda nao coletada -> chaves dos arquivos de cada um."""
+        query = select(
+            FileExtraction.batch_name,
+            FileExtraction.documento_tipo,
+            FileExtraction.documento_id,
+            FileExtraction.sequencial_documento,
+        ).where(FileExtraction.status == ExtractionStatus.ENVIADO, FileExtraction.batch_name.is_not(None))
+        batches: dict[str, list[tuple[str, str, int]]] = {}
+        for name, *key in self.session.execute(query):
+            batches.setdefault(name, []).append(tuple(key))
+        return batches
+
+    def count_files(self, min_interest: float) -> dict[str, dict[str, int]]:
+        """Andamento da fase 6: arquivos a ler por estado do download, e extracoes."""
+        download: dict[str, int] = {}
+        for row in self.files_to_read(min_interest):
+            key = f"{row.documento_tipo}:{row.download_status or 'pendente'}"
+            download[key] = download.get(key, 0) + 1
+        extraction = {
+            f"{tipo}:{status}": count
+            for tipo, status, count in self.session.execute(
+                select(FileExtraction.documento_tipo, FileExtraction.status, func.count()).group_by(
+                    FileExtraction.documento_tipo, FileExtraction.status
+                )
+            )
+        }
+        return {"download": download, "extraction": extraction}
 
     # --- fase 4 (rotulagem de itens) --------------------------------------------------
 

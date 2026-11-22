@@ -143,6 +143,55 @@ Use `PYTHONUTF8=1` se o console reclamar de codificação (o spinner do rich usa
    - Não testado: lista de arquivos da própria compra no PNCP (edital, homologação), que
      daria documento de origem para todo preço; e se o detalhe da ata traz o fornecedor.
 
+10. **Fase 6: baixar os arquivos e extrair itens com o Gemini.** Decisões de 2026-11-19:
+    exceção assumida à regra "Jev só para treino" (ler PDF é tarefa de LLM); modelo Gemini;
+    de cada PDF sai só a lista de itens em formato curto, para o casamento com os itens da
+    compra ser feito depois (a entrada já é cara, economiza-se na saída); os arquivos ficam
+    guardados (pasta local hoje, bucket depois, pela mesma `storage_key`). Quais arquivos
+    ler é uma cascata por documento, descrita no README, fase 6: 176.934 arquivos, e não os
+    266.633 listados (as "manifestações" de consórcio ficam de fora). Implementado e não
+    rodado: `baixar-arquivos` (testado de verdade em 12 arquivos) e `extrair-itens`
+    (testado só com cliente falso). Migração: `docs/MIGRACAO_ARQUIVOS_FASE6.sql`.
+    **Medição de 2026-11-21** (chave temporária, `gemini-3.5-flash-lite`, 462 arquivos da
+    amostra, US$ 1,43 gastos): o cliente funcionou na API real sem ajuste. Por arquivo, em
+    média: Ata 5.126 tokens de entrada e 967 de saída (US$ 0,0040); Contrato 3.816 e 564
+    (US$ 0,0026); Nota de Empenho 1.353 e 466 (US$ 0,0016). Projeção para os 176.934
+    arquivos: **US$ 518** (intervalo de 95%: 448 a 598), sendo 215 de entrada (718 M
+    tokens) e 302 de saída (121 M tokens); pela metade com o desconto de lote do Google,
+    ainda não implementado. A saída tem cauda longa (mediana 230 a 380 tokens, máximo 16
+    mil). Problemas vistos: 1 resposta cortada no teto de 16 mil tokens de saída (paga e
+    perdida); 3 bloqueios "recitation" do Google (não pagos); 1 PDF acima de 18 MB;
+    3 arquivos que não são PDF.
+    **Lote e resposta compacta (mesmo dia):** o modo de lote do Google (metade do preço)
+    foi testado e entrou no comando (`extrair-itens --lote`, depois `--coletar`); nos
+    mesmos 60 arquivos deu os mesmos itens e tokens da chamada avulsa. O pedido passou a
+    exigir JSON em uma linha, sem campos vazios (27% menos saída nos mesmos arquivos). O
+    teto de saída virou progressivo (16, 32, 64 mil tokens por tentativa), porque com
+    teto alto um contrato de 1 item gerou 39 mil tokens de zeros. Nova amostra de 198
+    arquivos, em lote e compacta: **projeção final US$ 230** (intervalo de 95%: 190 a
+    277) para os 176.934 arquivos, metade entrada e metade saída; a preço cheio seriam
+    US$ 460. O desconto de 50% é o da tabela do Google: conferir no painel de cobrança.
+    Continuam sem solução: bloqueio "recitation" (~0,7%, repete nas novas tentativas),
+    PDF acima de 18 MB (2 casos em ~860) e arquivos que não são PDF.
+    **Próximo passo:** Diego decide se roda a carga completa; antes, resolver o disco.
+    Disco previsto: ~170 GB (ata 1,3 MB e contrato 0,9 MB por arquivo, na amostra). A fazer depois: o casamento item
+    da compra x item extraído; ler arquivos que não são PDF; Files API para PDF acima de
+    18 MB.
+
+11. **Estudar com calma: pular o PDF quando a API já descreve bem.** Ideia de Diego em
+    2026-11-21 para economizar. Primeira medição (exploratória, sem casamento de itens de
+    verdade: item da API x item do PDF pelo valor unitário, "ganho" = termos do PDF que
+    não estão na API). Teto da economia olhando só a API: compras em que todo item de
+    interesse tem >= 10 termos somam 50% dos arquivos; >= 20 termos, 25%; >= 40, 10%.
+    Amostra de 90 compras (30 pobres, 30 médias, 30 ricas na API; só compras com até 12
+    arquivos), todos os PDFs lidos: o PDF acrescenta bastante descrição em 38% dos itens
+    das pobres, 11% das médias e 31% das ricas (nas ricas boa parte é ruído do casamento
+    por preço), e traz marca/modelo em 64% a 81% dos itens **em todas as faixas**. A API
+    não tem campo de marca. Conclusão provisória: a riqueza da descrição na API não diz
+    que o PDF é dispensável; pular PDF perde a marca e a ligação item x ata/contrato. A
+    carga inteira custa ~US$ 230, então o corte economizaria dezenas de dólares; pesa
+    mais se virar rotina. Refazer a medição quando o casamento de itens existir.
+
 ## Armadilhas já vistas
 
 - Compra com 5.551 itens estourava os 65.535 parâmetros do Postgres: `upsert` agora grava em
