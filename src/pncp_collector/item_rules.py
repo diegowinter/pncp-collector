@@ -126,7 +126,8 @@ CATEGORIAS: dict[str, str] = {
         "insignia, distintivo, brasao, bordado, tarjeta ou emblema avulso."
     ),
     "servico_selecao": (
-        "Servico de organizacao e realizacao de concurso publico (logistica, provas, "
+        "Servico de organizacao e realizacao de concurso publico ou de processo seletivo, "
+        "inclusive simplificado, para cargo efetivo, temporario ou estagio (logistica, provas, "
         "aplicacao, correcao, resultados), teste de aptidao fisica (TAF), avaliacao "
         "psicologica ou psicotecnica vinculada a processo seletivo. NAO ENTRA: curso de "
         "capacitacao, treinamento interno, consultoria de RH, pericia medica admissional, "
@@ -170,6 +171,10 @@ SIEVE_PATTERN = (
     r"pistola|rev[oó]lver|fuzil|carabina|espingarda|submetralhadora|muni[cç][aã]o|"
     r"cartucho (cal|\.|[0-9])|calibre ?\.?[0-9]|\.38\y|\.40\y|\.380\y|"
     r"taser|arma de choque|spray (de )?pimenta|lacrimog|\ytonfa|bast[aã]o (retr[aá]til|policial|tonfa)|"
+    # o taser quase nunca e chamado assim: "dispositivo eletrico incapacitante", "lancadora
+    # de dardos energizados" (catalogo federal) ou a marca Spark
+    r"incapacitante|dardos? energizad|\yspark\y|eletro-?choque|"
+    r"n[aã]o[- ]letal|menos[- ]letal|menor potencial ofensivo|"
     r"granada|bal[ií]stic|\ycolete|escudo|capacete|"
     # vestuario operacional
     r"coturno|fardamento|\yfarda\y|gandola|cal[cç]a t[aá]tica|cinto de guarni|porta[- ]colete|"
@@ -194,7 +199,7 @@ SIEVE_PATTERN = (
     r"impressora (multifuncional|laser|jato|t[eé]rmica|3d|matricial|monocrom|colorida|tipo|"
     r"de etiqueta|port[aá]til)|servidor (de rede|tipo|rack|torre)|"
     # servicos de selecao
-    r"concurso p[uú]blico|aptid[aã]o f[ií]sica|\ytaf\y|psicot[eé]cnic|avalia[cç][aã]o psicol"
+    r"concurso p[uú]blico|processo seletivo|sele[cç][aã]o p[uú]blica|aptid[aã]o f[ií]sica|\ytaf\y|psicot[eé]cnic|avalia[cç][aã]o psicol"
 )
 
 

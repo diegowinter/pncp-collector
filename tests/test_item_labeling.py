@@ -78,7 +78,10 @@ def test_normalizacao_colapsa_espacos_e_minusculas():
 def test_peneira_pega_candidatos_e_homonimos_de_proposito():
     rx = sieve_regex()
     for s in ["Pistola 9mm", "COLETE BALISTICO NIVEL IIIA", "Radio comunicador HT", "notebook i5",
-              "Veiculo tipo SUV", "Drone com camera", "pistola de cola quente", "cateter calibre 20"]:
+              "Veiculo tipo SUV", "Drone com camera", "pistola de cola quente", "cateter calibre 20",
+              "KIT DE DISPOSITIVO ELÉTRICO INCAPACITANTE", "lançadora de dardos energizados",
+              "Kit Spark Z 2.0", "Arma Não Letal tipo: pistola", "equipamento de menor potencial ofensivo",
+              "Realização de processo seletivo simplificado", "execução da seleção pública"]:
         assert rx.search(s), s
     for s in ["Arroz tipo 1", "Papel A4", "Cimento Portland", "Cadeira escritorio"]:
         assert not rx.search(s), s
