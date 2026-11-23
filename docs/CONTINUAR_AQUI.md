@@ -178,6 +178,17 @@ Use `PYTHONUTF8=1` se o console reclamar de codificação (o spinner do rich usa
     da compra x item extraído; ler arquivos que não são PDF; Files API para PDF acima de
     18 MB.
 
+    **Alternativas mais baratas testadas em 2026-11-21** (197 arquivos do gabarito, em
+    lote; script `scripts/piloto_comparar_modelo.py`): `gemini-2.5-flash-lite` daria ~US$ 40
+    mas o Google o recusa ("no longer available to new users") nas duas chaves, a nova e
+    a de mais de um ano. `gemini-3.1-flash-lite`: descartado, 9% das respostas disparam
+    até o teto de 16 mil tokens e saiu mais caro que o 3.5 (US$ 0,43 x 0,28 nos mesmos
+    arquivos), com marca em só 52% a 67% dos itens. `gemini-3.5-flash-lite` em resolução
+    baixa (`PNCP_GEMINI_RESOLUTION=low`): 22% mais barato (carga ~US$ 180), mesma
+    quantidade de itens em 96% dos arquivos, mas perdeu itens em atas de tabela densa
+    (41 -> 8, 29 -> 1): achou 89% dos itens do gabarito. Não testado: modelo aberto
+    local na RTX 3050 de 6 GB de Diego (estimativa: 1 a 2 meses de máquina).
+
 11. **Estudar com calma: pular o PDF quando a API já descreve bem.** Ideia de Diego em
     2026-11-21 para economizar. Primeira medição (exploratória, sem casamento de itens de
     verdade: item da API x item do PDF pelo valor unitário, "ganho" = termos do PDF que
