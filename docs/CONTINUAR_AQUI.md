@@ -203,6 +203,37 @@ Use `PYTHONUTF8=1` se o console reclamar de codificação (o spinner do rich usa
     carga inteira custa ~US$ 230, então o corte economizaria dezenas de dólares; pesa
     mais se virar rotina. Refazer a medição quando o casamento de itens existir.
 
+12. **Retreino direcionado e nova rodada C, A, D em 2026-11-23.** Um contrato de taser
+    (Timon/MA, "dispositivo elétrico incapacitante") mostrou dois buracos. (a) A peneira só
+    conhecia "taser": ganhou "incapacitante", "dardos energizados", "spark", "não letal",
+    "menos letal" e "menor potencial ofensivo". (b) Os rótulos da fase 4 foram semeados
+    quando o banco tinha quase só itens de ata, e serviço é comprado por contrato: a peneira
+    batia em 147.299 descrições distintas e 97.450 estavam sem rótulo (67.420 só em compras
+    de contrato). Decisão de Diego: processo seletivo (inclusive simplificado, para
+    temporário ou estágio) é `servico_selecao`, como concurso público.
+    Rotulagem direcionada em vez da peneira inteira (que custaria ~US$ 11,40): 7.278
+    descrições por US$ 0,85 no Jev (238 de taser, 842 de processo seletivo e 6.198 na
+    fatia `ativo`, itens do `pipeline-csv-congelado` que o modelo rejeitava, escolhidos à
+    mão; a categoria da etapa 3 daquele pipeline erra muito para mais e serve só de pista).
+    Modelo novo `itens-20261123-135437` (anteriores em `models/backup-itens-*`): holdout
+    acerto 0,949, interesse P=0,83 R=0,96; gabarito humano acerto 0,957, interesse 50/51.
+    Aceita 1,66% dos itens do banco (o de 16/11 aceitava 1,44%). Testado e não adotado:
+    usar o máximo entre a nota com e sem objeto (P cai para 0,69) e limpar frases de praxe
+    do objeto (sem ganho). O filtro está bom; a categoria final ainda é fraca nas classes
+    pequenas (item 2).
+    Rodada no banco inteiro: `prever-itens` (9,9 M itens, 77 min); passo C em 23.599 itens
+    novos (25.445 resultados, 23.308 itens com preço válido, zero erro, 2h29); passo A em
+    4.476 atas e 23.363 contratos novos (28.210 links, zero erro, 70 min); passo D. O
+    recorte passou de 30.113 para 40.592 compras; das 10.479 novas, 9.583 vieram de
+    contrato. Dos 23.363 contratos novos, 5.170 fecharam `sem_arquivo` (atas: 107).
+    Fase 6: os arquivos a ler passaram de 176.934 para 191.383 (63.371 de ata e 128.012 de
+    contrato; 823 já baixados na amostra). Pela mesma média por arquivo, a carga em lote
+    sobe de ~US$ 230 para ~US$ 250 e o disco de ~170 para ~185 GB. Continua valendo o
+    próximo passo do item 10: Diego decide se roda a carga; antes, resolver o disco
+    (C: com 44 GB livres em 2026-11-23).
+    Opção guardada se aparecer outro buraco de categoria: rotular as 97 mil descrições da
+    peneira ainda sem rótulo.
+
 ## Armadilhas já vistas
 
 - Compra com 5.551 itens estourava os 65.535 parâmetros do Postgres: `upsert` agora grava em
