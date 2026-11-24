@@ -406,12 +406,12 @@ def test_contrato_sem_compra_usa_fallback(world):
     assert ("arquivos_contrato", contrato_id(61)) not in client.calls
 
 
-def test_sem_arquivo_alvo_nao_gasta_chamada_de_itens(world):
+def test_sem_arquivo_para_ler_nao_gasta_chamada_de_itens(world):
     detailer, repo, client = world
     key_a, key_b = compra_key(1), compra_key(2)
     repo.add_ata(ata_id(1))  # 204: nenhum arquivo
     repo.add_contrato(contrato_id(9), key_b)
-    client.arquivos[contrato_id(9)] = [{"sequencialDocumento": 1, "tipoDocumentoNome": "Outros Documentos"}]
+    client.arquivos[contrato_id(9)] = [{"sequencialDocumento": 1, "tipoDocumentoNome": "Termo Aditivo"}]
     client.itens[key_a] = [item(1)]
     client.itens[key_b] = [item(1)]
 
@@ -422,6 +422,20 @@ def test_sem_arquivo_alvo_nao_gasta_chamada_de_itens(world):
     assert client.count("itens") == 0
     assert key_a in repo.compras  # a compra fica registrada, so nao e consultada
     assert repo.docs["ata"][ata_id(1)]["detail_attempts"] == 1
+
+
+def test_contrato_so_com_outros_documentos_nao_e_sem_arquivo(world):
+    # O contrato cadastrado no tipo errado e lido pela fase 6; o status acompanha.
+    detailer, repo, client = world
+    key = compra_key(8)
+    repo.add_contrato(contrato_id(8), key)
+    client.arquivos[contrato_id(8)] = [{"sequencialDocumento": 1, "tipoDocumentoNome": "Outros Documentos"}]
+    client.itens[key] = [item(1)]
+    client.resultados[(key, 1)] = [resultado(1)]
+
+    detailer.run()
+
+    assert repo.status("contrato", contrato_id(8)) == DetailStatus.OK
 
 
 def test_ata_removida_do_pncp_vira_sem_arquivo(world):

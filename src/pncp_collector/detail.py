@@ -47,13 +47,13 @@ from .detail_rules import (
     DetailStats,
     decide_document_status,
     decide_items_status,
-    has_target_file,
     homologated_items,
     items_needing_results,
     mark_winner,
     revisit_statuses,
     target_file_types,
 )
+from .file_rules import has_file_to_read
 from .memory import release_heap
 from .ids import (
     CompraRef,
@@ -263,7 +263,7 @@ class Detailer:
             return out
 
         out.arquivos = [normalize_arquivo(raw, doc.tipo, doc.id, targets) for raw in raw_files]
-        out.has_file = has_target_file(out.arquivos, targets)
+        out.has_file = has_file_to_read(doc.tipo, [a.get("tipo_documento_nome") for a in out.arquivos])
         return out
 
     def _persist_documents(

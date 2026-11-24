@@ -7,7 +7,6 @@ from pncp_collector.detail_rules import (
     DEFAULT_REVISIT,
     decide_document_status,
     decide_items_status,
-    has_target_file,
     homologated_items,
     is_target_file_type,
     is_valid_result,
@@ -36,11 +35,9 @@ def test_override_por_config():
     assert target_file_types(config, "ata") == {"Ata de Registro de Preço", "Outros Documentos"}
 
 
-def test_conjunto_vazio_aceita_qualquer_tipo_mas_nao_lista_vazia():
+def test_conjunto_vazio_aceita_qualquer_tipo():
     assert is_target_file_type("Outros Documentos", frozenset())
     assert is_target_file_type(None, frozenset())
-    assert has_target_file([{"tipo_documento_nome": "Outros Documentos"}], frozenset())
-    assert not has_target_file([], frozenset())
 
 
 def test_comparacao_exata_com_strip():
@@ -49,20 +46,6 @@ def test_comparacao_exata_com_strip():
     assert not is_target_file_type("contrato", targets)
     assert not is_target_file_type("Contrato (termo inicial)", targets)
     assert not is_target_file_type(None, targets)
-
-
-@pytest.mark.parametrize(
-    "arquivos, expected",
-    [
-        ([{"tipo_documento_nome": "Contrato"}, {"tipo_documento_nome": "Outros Documentos"}], True),
-        ([{"tipo_documento_nome": "Nota de Empenho"}], True),
-        ([{"tipo_documento_nome": "Outros Documentos"}], False),
-        ([{"tipo_documento_nome": "Edital"}], False),
-        ([], False),
-    ],
-)
-def test_has_target_file_contrato(arquivos, expected):
-    assert has_target_file(arquivos, target_file_types(CONFIG, "contrato")) is expected
 
 
 # --- 6.2 homologacao ---------------------------------------------------------------

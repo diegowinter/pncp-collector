@@ -479,7 +479,8 @@ class Arquivo(Base, StampMixin):
     url: Mapped[str | None] = mapped_column(Text)
     data_publicacao_pncp: Mapped[date | None] = mapped_column(Date)
 
-    # Controle nosso: conta como "arquivo alvo" para o status sem_arquivo?
+    # Controle nosso: e do tipo principal do documento (PNCP_TARGET_FILE_TYPES_*)?
+    # O status sem_arquivo nao usa esta coluna: segue a cascata de file_rules.
     is_target_type: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     raw: Mapped[dict] = mapped_column(JSONB)
 

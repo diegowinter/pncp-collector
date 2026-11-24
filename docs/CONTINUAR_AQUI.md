@@ -231,6 +231,17 @@ Use `PYTHONUTF8=1` se o console reclamar de codificação (o spinner do rich usa
     sobe de ~US$ 230 para ~US$ 250 e o disco de ~170 para ~185 GB. Continua valendo o
     próximo passo do item 10: Diego decide se roda a carga; antes, resolver o disco
     (C: com 44 GB livres em 2026-11-23).
+    **`sem_arquivo` passou a seguir a cascata da fase 6 (mesmo dia).** O status olhava só
+    `Contrato` e `Nota de Empenho`, e a fase 6 lê também `Outros Documentos` no terceiro
+    degrau (era o caso do contrato de Timon): 3.488 contratos estavam `sem_arquivo` e
+    mesmo assim na lista de leitura. Agora `sem_arquivo` = nada para ler pela cascata
+    (`file_rules.has_file_to_read`). Banco corrigido por
+    `docs/MIGRACAO_SEM_ARQUIVO_CASCATA.sql` + passo D, sem chamada ao PNCP: contratos
+    `ok` 131.421, `sem_arquivo` 32.822 (32.703 sem arquivo nenhum, 119 só com termo
+    aditivo, apostilamento, rescisão ou relatório final); atas não mudaram (2.349, todas
+    sem arquivo nenhum). Os números de `sem_arquivo` do item 9 são da regra antiga. A
+    lista de arquivos da fase 6 não mudou. Segue sem medir quanto de `Outros Documentos`
+    é o contrato de fato (item 9, letra a).
     Opção guardada se aparecer outro buraco de categoria: rotular as 97 mil descrições da
     peneira ainda sem rótulo.
 

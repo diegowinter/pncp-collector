@@ -30,7 +30,9 @@ def _split_types(value: str) -> frozenset[str]:
 
 
 def target_file_types(config: Settings, documento_tipo: str) -> frozenset[str]:
-    """Conjunto de tipoDocumentoNome que contam. Vazio = qualquer arquivo conta."""
+    """Tipos de arquivo marcados como principais (`arquivos.is_target_type`). Vazio =
+    todo arquivo e marcado. Nao decide o status `sem_arquivo`: esse segue a cascata de
+    `file_rules.has_file_to_read`."""
     raw = config.target_file_types_ata if documento_tipo == ATA else config.target_file_types_contrato
     return _split_types(raw)
 
@@ -46,11 +48,6 @@ def is_target_file_type(tipo_documento_nome: Any, targets: frozenset[str]) -> bo
     if not isinstance(tipo_documento_nome, str):
         return False
     return tipo_documento_nome.strip() in targets
-
-
-def has_target_file(arquivos: list[dict[str, Any]], targets: frozenset[str]) -> bool:
-    """Ha pelo menos um arquivo do tipo alvo? Lista vazia -> False, mesmo com targets vazio."""
-    return any(is_target_file_type(a.get("tipo_documento_nome"), targets) for a in arquivos)
 
 
 # --- homologacao (6.2) ---------------------------------------------------------

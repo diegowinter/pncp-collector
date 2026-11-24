@@ -7,6 +7,7 @@ from pncp_collector.file_rules import (
     ITEM_KEYS,
     detect_extension,
     extraction_cost_usd,
+    has_file_to_read,
     parse_extraction,
     read_tier,
     select_files_to_read,
@@ -50,6 +51,23 @@ def test_contrato_prefere_contrato_depois_nota_depois_outros():
 def test_contrato_so_com_tipos_excluidos_nao_le_nada():
     assert chosen("contrato", "Termo Aditivo", "Termo de Rescisão", None) == []
     assert read_tier("contrato", []) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "tipo, nomes, expected",
+    [
+        ("contrato", ["Contrato", OUTROS], True),
+        ("contrato", ["Nota de Empenho"], True),
+        ("contrato", [OUTROS], True),  # contrato cadastrado no tipo errado: ha o que ler
+        ("contrato", ["Termo Aditivo", "Termo de Rescisão"], False),
+        ("contrato", [], False),
+        ("ata", [OUTROS], True),
+        ("ata", [ATA_DOC], True),
+        ("ata", [], False),
+    ],
+)
+def test_tem_o_que_ler_segue_a_cascata(tipo, nomes, expected):
+    assert has_file_to_read(tipo, nomes) is expected
 
 
 # --- chave de armazenamento -----------------------------------------------------

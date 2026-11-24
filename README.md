@@ -179,16 +179,21 @@ dos arquivos.
 | Status | Quando |
 |---|---|
 | `sem_identificacao` | número de controle fora do formato, ou contrato sem compra mesmo após o fallback |
-| `sem_arquivo` | a lista de arquivos não tem nenhum do tipo alvo (inclui 404 = documento removido) |
+| `sem_arquivo` | o documento não tem arquivo para ler pela cascata da fase 6 (inclui 404 = documento removido) |
 | `erro` | falha de rede/5xx esgotou as tentativas em qualquer chamada |
 | `sem_homologado` | a compra não tem item `Homologado` (inclui compra sem itens) |
 | `ok` | ≥ 1 item `Homologado` e resultados buscados |
 | `pendente` | ainda não passou pelo passo A, ou a compra ainda não fechou (`results_status = parcial`) |
 
-**Arquivo alvo:** para atas, **qualquer arquivo** conta — no órgão medido, 100 % dos arquivos
-de ata vêm como `Outros Documentos`, com a ata em si no meio (`ATA DIGITALIZADA.pdf`). Para
-contratos, `Contrato` ou `Nota de Empenho` (o instrumento do contrato-por-empenho). Ambos
-configuráveis por `PNCP_TARGET_FILE_TYPES_ATA` / `_CONTRATO`.
+**Arquivo para ler:** o status segue a mesma cascata que escolhe os arquivos da fase 6
+(`file_rules.READ_TIERS`). Ata: a ata, senão `Outros Documentos`. Contrato: `Contrato`,
+senão `Nota de Empenho` (o instrumento do contrato-por-empenho), senão `Outros Documentos`
+(contrato cadastrado no tipo errado, autorização de fornecimento). Documento só com termo
+aditivo, apostilamento, rescisão ou relatório final fica `sem_arquivo`. Até 2026-11-23 o
+contrato só com `Outros Documentos` fechava `sem_arquivo` mesmo sendo lido pela fase 6;
+`docs/MIGRACAO_SEM_ARQUIVO_CASCATA.sql` corrige o que já estava gravado.
+`PNCP_TARGET_FILE_TYPES_ATA` / `_CONTRATO` só marcam a coluna `arquivos.is_target_type`
+(arquivo do tipo principal) e não decidem o status.
 
 **Política de revisita** (o que `detalhar` volta a olhar sem flag):
 

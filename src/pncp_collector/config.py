@@ -53,8 +53,9 @@ class Settings(BaseSettings):
     detail_request_delay: float | None = None  # None = request_delay
     detail_page_size: int = Field(default=500, ge=10, le=500)  # /itens
 
-    # Tipos de arquivo (tipoDocumentoNome) que contam como "arquivo alvo",
-    # separados por virgula; vazio = qualquer arquivo conta. Os defaults vem
+    # Tipos de arquivo (tipoDocumentoNome) marcados como principais em
+    # arquivos.is_target_type, separados por virgula; vazio = todo arquivo. O status
+    # sem_arquivo nao depende disto (cascata de file_rules). Os defaults vem
     # da medicao em docs/API_DETALHE.md, § 1.2: as atas do orgao amostrado
     # sao 100% "Outros Documentos", e contrato-por-empenho so tem a nota.
     target_file_types_ata: str = ""

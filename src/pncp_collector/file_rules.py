@@ -61,6 +61,13 @@ def read_tier(documento_tipo: str, nomes: Sequence[Any]) -> frozenset[str]:
     return frozenset()
 
 
+def has_file_to_read(documento_tipo: str, nomes: Sequence[Any]) -> bool:
+    """O documento tem o que ler? E a regra do status `sem_arquivo` da fase 2: a mesma
+    cascata que escolhe os arquivos da fase 6, para o status nao dizer "sem arquivo"
+    de um contrato cujo unico arquivo veio como "Outros Documentos"."""
+    return bool(read_tier(documento_tipo, nomes))
+
+
 def select_files_to_read(
     documento_tipo: str,
     files: Sequence[T],
