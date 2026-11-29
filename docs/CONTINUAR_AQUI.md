@@ -245,6 +245,62 @@ Use `PYTHONUTF8=1` se o console reclamar de codificação (o spinner do rich usa
     Opção guardada se aparecer outro buraco de categoria: rotular as 97 mil descrições da
     peneira ainda sem rótulo.
 
+## Primeiro ciclo completo na fatia viatura + não letal (2026-11-28 e 29)
+
+Rodada experimental, só nas compras com item de viatura, arma não letal ou taser
+(`scripts/fatia_viatura_nao_letal.py`, descartável). **Nada disto está commitado.**
+
+1. **Fase 6, extração dos PDFs** (Gemini em lote): 27.645 PDFs, 27.332 lidos, 117.131 itens,
+   US$ 49,91. A conta do Gemini é pré-paga e tem teto mensal: acabou o crédito duas vezes.
+2. **Fase 7, casamento item x ata/contrato** (`match_rules`, `matching`, `match_prompt`).
+   Regra corrigida em 29/11: mesmo fornecedor e mesmo preço NÃO bastam, porque o documento
+   lista também os itens que não são de interesse. Precisa de mais um sinal (número do item,
+   descrição parecida, quantidade igual maior que 1, ou compra de um item só); sem ele a
+   ligação fica `fraco`. Na fatia: 22.879 preços casados de 32.115.
+3. **Fase 8, catálogo CATMAT/CATSER** (`catalog`, `catalog_rules`; variante temporária
+   `catalog_openrouter` + `openrouter`, enquanto o Gemini está sem crédito): 26.103 descrições,
+   94% com classe, 52% com item, US$ 8,96. A escolha do ITEM por esse caminho ficou fraca
+   (o modelo via 2 itens por classe e o item ficava preso à classe).
+4. **Categorias das classes do catálogo**: as 15.265 classes foram lidas por subagentes do
+   Claude Code (Sonnet) e 122 receberam uma das nossas categorias. Está em
+   `catalog_classes.category` e em `docs/catalogo_classes_categorias.csv`.
+5. **Pacote de entrega**, também com subagentes Sonnet, em dois passos, sem custo de API:
+   triagem + código (cada subagente com o catálogo inteiro da família na frente) e depois a
+   descrição enriquecida (limpa, sem marca). 14.273 descrições avaliadas; decisões em
+   `package_reviews` (tabela criada pelo script, sem modelo ORM) e material completo em
+   `data/export/pacote_dados/` (instruções, lotes, decisões e scripts).
+   Resultado: `data/export/pacote_plaseg_viatura_nao_letal.xlsx` com 9.427 preços
+   (8.716 viaturas, 551 armas não letais, 160 munições não letais).
+
+6. **Correções de 2026-11-29 (tarde)**, a pedido de Diego:
+   - preço sem arquivo da ata ou do contrato publicado no PNCP **sai do pacote** (regra de
+     Diego: o item tem de estar associado a um documento com arquivo); 403 preços;
+   - a trava "a linha do PDF só vale se tiver palavra em comum com o PNCP" descartava linhas
+     certas ("Automóvel" contra "Veículo automotivo, sedan híbrido...") e foi removida: o
+     casamento já exige sinal. Os 1.285 preços afetados ou com código genérico voltaram aos
+     subagentes com a linha do PDF e o objeto do documento (`rw_*`, `p2rw_*` em
+     `data/export/pacote_dados/`): 675 ganharam código específico; 81 saíram, a maioria
+     porque a linha do PDF não era o item (casamento errado que a trava escondia).
+   Pacote final: 9.091 preços, todos com arquivo, todos com código (381 ainda no item
+   genérico da classe, por falta de texto ou de item no catálogo).
+
+A lista completa dos obstáculos desta rodada, com o que foi remendado e o que precisa ser
+revisto desde a fundação, está em `docs/OBSTACULOS_CICLO_2026-11-29.md`. Ler antes de
+retomar qualquer etapa.
+
+O que falta para isso virar pipeline:
+- o passo 5 foi feito à mão (subagentes lançados numa conversa); as decisões gravadas servem de
+  gabarito para treinar a etapa automática, como foi feito com o classificador de itens;
+- o classificador local marca como `viatura` muito seguro, locação e peça (43% de um lote
+  aleatório saiu na triagem); retreinar com as decisões de `package_reviews`;
+- numa fatia, as etapas pagas depois dos PDFs devem filtrar por ITEM, não só por compra;
+- contratos de fornecedor sem preço de interesse na compra (3.138, US$ 5,00) podem ser
+  pulados antes de ler o PDF, pela capa;
+- os preços `fraco` e `pendente` do casamento continuam fora (resgate pelo PDF não feito);
+- `plaseg_export.py` (export no formato antigo) ficou para a base inteira, mas o pacote
+  entregue saiu de `data/export/pacote_dados/monta_pacote.py`; unificar;
+- registrar `package_reviews` em `models.py` e numa migração.
+
 ## Armadilhas já vistas
 
 - Compra com 5.551 itens estourava os 65.535 parâmetros do Postgres: `upsert` agora grava em
