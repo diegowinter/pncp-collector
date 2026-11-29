@@ -1,6 +1,7 @@
 import json
 from contextlib import contextmanager
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -36,7 +37,13 @@ class MemoryRepo:
     def commit(self):
         self.commits += 1
 
-    def select_files_to_download(self, min_interest, *, tipo=None, max_attempts=None, limit=None, refresh=False, sample=False):
+    def rollback(self):
+        self.rollbacks = getattr(self, "rollbacks", 0) + 1
+
+    def select_files_to_download(
+        self, min_interest, *, tipo=None, max_attempts=None, limit=None, refresh=False, sample=False, compra_keys=None
+    ):
+        self.compra_keys = compra_keys
         rows = [
             r
             for r in self.files.values()
@@ -127,6 +134,14 @@ def test_download_grava_no_disco_e_guarda_a_chave_relativa(tmp_path):
     update = repo.last[row(1).key]
     assert update["size_bytes"] == len(PDF) and len(update["sha256"]) == 64
     assert repo.runs[0]["stats"]["downloaded"] == 2
+    assert repo.compra_keys is None  # sem fatia: a base toda
+
+
+def test_download_repassa_a_fatia_de_compras(tmp_path):
+    repo = MemoryRepo([row(1)])
+    fetch = {"https://pncp/1": Fetched(PDF, "application/pdf", None)}.__getitem__
+    build(FileDownloader, repo, fetch, tmp_path).run(0.5, compra_keys=["00394429000101-1-000001/2025"])
+    assert repo.compra_keys == ["00394429000101-1-000001/2025"]
 
 
 def test_download_com_erro_registra_e_e_retomado_ate_o_limite(tmp_path):
@@ -221,9 +236,13 @@ def test_extracao_resposta_ruim_vira_erro_mas_conta_o_custo(tmp_path):
 
 def test_extracao_falha_da_api_e_documento_sem_itens(tmp_path):
     repo = MemoryRepo([downloaded(tmp_path, 1), downloaded(tmp_path, 2)])
-    client = FakeGemini([GeminiError(400, "pdf invalido"), '{"itens": []}'])
+    vazio = '{"itens": [], "sem_itens": "so_valor_global", "valor_global": 686000}'
+    client = FakeGemini([GeminiError(400, "pdf invalido"), vazio])
     stats = build(ItemExtractor, repo, client, tmp_path, extraction_concurrency=1).run()
     assert (stats.errors, stats.extracted, stats.without_items) == (1, 1, 1)
+    assert stats.empty_reasons == {"so_valor_global": 1}
+    assert repo.extractions[row(2).key]["empty_reason"] == "so_valor_global"
+    assert repo.extractions[row(2).key]["global_value"] == Decimal("686000.00")
     assert "input_tokens" not in repo.extractions[row(1).key]
     assert repo.extractions[row(2).key]["item_count"] == 0
 
@@ -291,6 +310,26 @@ def test_gemini_erro_definitivo_e_sem_chave():
     assert info.value.status_code == 400
 
 
+def test_gemini_upload_que_cai_recomeca_em_sessao_nova(tmp_path):
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        if request.url.path == "/upload/v1beta/files":
+            n = calls.count("/upload/v1beta/files")
+            return httpx.Response(200, headers={"x-goog-upload-url": f"https://up.test/sessao{n}"})
+        if request.url.path == "/sessao1":
+            raise httpx.WriteError("conexao caiu")
+        return httpx.Response(200, json={"file": {"name": "files/ok"}})
+
+    path = tmp_path / "pedidos.jsonl"
+    path.write_text("{}", encoding="utf-8")
+    with GeminiClient("chave", transport=httpx.MockTransport(handler)) as client:
+        client._sleep = lambda attempt: None
+        assert client.upload_jsonl(path, "x") == "files/ok"
+    assert calls == ["/upload/v1beta/files", "/sessao1", "/upload/v1beta/files", "/sessao2"]
+
+
 # --- modo de lote ---------------------------------------------------------------
 
 
@@ -310,11 +349,20 @@ class FakeBatchGemini:
         return "files/1"
 
     def create_batch(self, file_name, display_name):
+        self.remote = {file_name: display_name}
         return "batches/abc"
 
     def get_batch(self, name):
         ok = self.done and not self.state_error
-        return BatchState(name, "X", self.done, "files/out" if ok else None, self.state_error, {})
+        raw = {"metadata": {"inputConfig": {"fileName": "files/1"}}}
+        return BatchState(name, "X", self.done, "files/out" if ok else None, self.state_error, raw)
+
+    def list_files(self):
+        return [{"name": name, "displayName": display} for name, display in getattr(self, "remote", {}).items()]
+
+    def delete_file(self, name):
+        self.remote.pop(name, None)
+        self.deleted = getattr(self, "deleted", []) + [name]
 
     def batch_results(self, responses_file):
         for line in self.lines:
@@ -342,6 +390,8 @@ def test_lote_envia_marca_enviado_e_coleta_pela_metade_do_preco(tmp_path):
 
     waiting = extractor.collect_batches()  # lote ainda rodando: nada muda
     assert (waiting.pending_batches, waiting.pending_files, waiting.selected) == (1, 2, 0)
+    client.remote["files/alheio"] = "outro-projeto"
+    assert extractor.clean_remote_files(client, repo) == 0 and "files/1" in client.remote  # lote ainda le
     assert repo.extractions[row(1).key]["status"] == ExtractionStatus.ENVIADO
 
     client.done = True
@@ -351,6 +401,69 @@ def test_lote_envia_marca_enviado_e_coleta_pela_metade_do_preco(tmp_path):
     rec = repo.extractions[row(1).key]
     assert rec["status"] == ExtractionStatus.OK and rec["items"][0]["desc"] == "Colete" and rec["attempts"] == 1
     assert extractor.collect_batches().selected == 0
+    assert client.deleted == ["files/1"] and list(client.remote) == ["files/alheio"]  # coletado: pedidos apagados
+    client.remote["files/velho"] = "pncp-itens-pedidos-antigo"
+    assert extractor.clean_remote_files(client, repo) == 1 and list(client.remote) == ["files/alheio"]
+
+
+def test_acompanhar_lotes_pergunta_ate_todos_voltarem(tmp_path):
+    repo = MemoryRepo([downloaded(tmp_path, 1), downloaded(tmp_path, 2)])
+    client = FakeBatchGemini(done=False)
+    extractor = build(ItemExtractor, repo, client, tmp_path, extraction_batch_poll_seconds=7)
+    extractor.submit_batches()
+    naps = []
+
+    def sleep(seconds):  # o lote termina depois da segunda espera
+        naps.append(seconds)
+        client.done = len(naps) >= 2
+
+    stats = extractor.watch_batches(sleep=sleep)
+
+    assert naps == [7, 7]
+    assert (stats.selected, stats.extracted, stats.items) == (2, 2, 2)
+    assert (stats.pending_batches, stats.pending_files) == (0, 0)
+    assert repo.extractions[row(1).key]["status"] == ExtractionStatus.OK
+    assert extractor.watch_batches(sleep=sleep).selected == 0 and naps == [7, 7]  # nada pendente: nao espera
+
+
+def test_lote_numero_infinito_do_modelo_vira_vazio(tmp_path):
+    # preco com centenas de digitos: o Python le como infinito e o Postgres recusa no JSONB
+    repo = MemoryRepo([downloaded(tmp_path, 1)])
+    absurdo = '{"fornecedor": null, "itens": [{"desc": "Viatura", "qtd": 2, "vu": 1e999, "vt": NaN}]}'
+    client = FakeBatchGemini(answers={"contrato|00394429000101-2-000001/2025|1": absurdo})
+    extractor = build(ItemExtractor, repo, client, tmp_path)
+    extractor.submit_batches()
+    stats = extractor.collect_batches()
+    item = repo.extractions[row(1).key]["items"][0]
+    assert (stats.extracted, stats.items) == (1, 1)
+    assert (item["qtd"], item["vu"], item["vt"]) == (2.0, None, None)
+    json.dumps(repo.extractions[row(1).key]["items"], allow_nan=False)  # nada nao finito sobra
+
+
+def test_lote_linha_recusada_pelo_banco_nao_derruba_as_outras(tmp_path):
+    class Picky(MemoryRepo):
+        def upsert_file_extractions(self, records):
+            if any(r.get("raw") == {"ruim": True} for r in records):
+                raise RuntimeError("banco recusou")
+            super().upsert_file_extractions(records)
+
+    repo = Picky([downloaded(tmp_path, 1), downloaded(tmp_path, 2)])
+    client = FakeBatchGemini()
+    results = client.batch_results
+
+    def with_bad_row(responses_file):  # o primeiro arquivo volta com algo que o banco recusa
+        for n, (key, result, error) in enumerate(results(responses_file)):
+            yield key, replace(result, raw={"ruim": True}) if n == 0 else result, error
+
+    client.batch_results = with_bad_row
+    extractor = build(ItemExtractor, repo, client, tmp_path)
+    extractor.submit_batches()
+    stats = extractor.watch_batches(sleep=lambda seconds: None)
+    assert (stats.selected, stats.extracted, stats.errors) == (2, 1, 1)
+    bad, good = repo.extractions[row(1).key], repo.extractions[row(2).key]
+    assert bad["status"] == ExtractionStatus.ERRO and "banco recusou" in bad["error"] and bad["raw"] is None
+    assert good["status"] == ExtractionStatus.OK
+    assert repo.rollbacks >= 2 and "stats" in repo.runs[-1]  # desfez a falha e registrou o fim
 
 
 def test_lote_erro_por_arquivo_sem_resposta_e_lote_que_falhou(tmp_path):

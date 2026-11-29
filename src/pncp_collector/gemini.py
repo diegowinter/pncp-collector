@@ -29,7 +29,7 @@ import json
 import logging
 import random
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -96,6 +96,12 @@ class BatchState:
     @property
     def succeeded(self) -> bool:
         return self.done and self.error is None and self.responses_file is not None
+
+    @property
+    def input_file(self) -> str | None:
+        """`files/...` do JSONL de pedidos que este lote le."""
+        meta = self.raw.get("metadata") or {}
+        return ((meta.get("inputConfig") or {}).get("fileName")) or None
 
 
 def generate_result(data: dict[str, Any], model: str) -> GeminiResult:
@@ -246,18 +252,45 @@ class GeminiClient:
             generation["thinkingConfig"] = {"thinkingLevel": self.thinking_level}
         return {"contents": [{"parts": [inline, {"text": prompt}]}], "generationConfig": generation}
 
-    def _send(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
+    def embed_texts(self, texts: Sequence[str], model: str, dims: int) -> tuple[list[list[float]], int]:
+        """Vetores de ate 100 textos numa chamada (limite da API). Devolve (vetores, tokens)."""
+        body = {
+            "requests": [
+                {"model": f"models/{model}", "content": {"parts": [{"text": t}]}, "output_dimensionality": dims}
+                for t in texts
+            ]
+        }
+        data = self._send("POST", f"/v1beta/models/{model}:batchEmbedContents", json=body).json()
+        vectors = [e.get("values") or [] for e in data.get("embeddings") or []]
+        if len(vectors) != len(texts) or any(len(v) != dims for v in vectors):
+            raise GeminiError(None, f"vetores devolvidos: {len(vectors)} de {len(texts)}")
+        return vectors, _int((data.get("usageMetadata") or {}).get("promptTokenCount"))
+
+    def batch_text_request(
+        self, prompt: str, schema: dict[str, Any], max_output_tokens: int | None = None
+    ) -> dict[str, Any]:
+        """Pedido so de texto (sem PDF) para o lote, no formato `generateContent`."""
+        generation: dict[str, Any] = {"responseMimeType": "application/json", "responseJsonSchema": schema}
+        cap = max_output_tokens or self.max_output_tokens
+        if cap:
+            generation["maxOutputTokens"] = cap
+        if self.thinking_level:
+            generation["thinkingConfig"] = {"thinkingLevel": self.thinking_level}
+        return {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": generation}
+
+    def _send(self, method: str, url: str, *, retry: bool = True, **kwargs: Any) -> httpx.Response:
+        tries = self.max_retries if retry else 1
         attempt = 0
         while True:
             attempt += 1
             try:
                 response = self._client.request(method, url, **kwargs)
             except httpx.TransportError as exc:
-                if attempt >= self.max_retries:
+                if attempt >= tries:
                     raise GeminiError(None, f"{type(exc).__name__}: {exc}") from exc
                 self._sleep(attempt)
                 continue
-            if response.status_code in RETRY_STATUSES and attempt < self.max_retries:
+            if response.status_code in RETRY_STATUSES and attempt < tries:
                 self._sleep(attempt)
                 continue
             if response.status_code >= 400:
@@ -265,8 +298,23 @@ class GeminiClient:
             return response
 
     def upload_jsonl(self, path: Path, display_name: str) -> str:
-        """Sobe o JSONL de pedidos pela Files API (upload retomavel). Devolve `files/...`."""
-        size = path.stat().st_size
+        """Sobe o JSONL de pedidos pela Files API (upload retomavel). Devolve `files/...`.
+
+        Se o envio cai no meio, a sessao de upload do Google morre junto ("Upload has
+        already been terminated"): a nova tentativa abre outra sessao, do comeco."""
+        data = path.read_bytes()
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                return self._upload_once(data, display_name)
+            except GeminiError as exc:
+                if attempt >= self.max_retries or exc.status_code in (401, 403, 429):
+                    raise
+                self._sleep(attempt)
+
+    def _upload_once(self, data: bytes, display_name: str) -> str:
+        size = len(data)
         start = self._send(
             "POST",
             "/upload/v1beta/files",
@@ -281,18 +329,18 @@ class GeminiClient:
         upload_url = start.headers.get("x-goog-upload-url")
         if not upload_url:
             raise GeminiError(start.status_code, "upload sem x-goog-upload-url")
-        with path.open("rb") as fh:
-            done = self._send(
-                "POST",
-                upload_url,
-                headers={
-                    "X-Goog-Upload-Offset": "0",
-                    "X-Goog-Upload-Command": "upload, finalize",
-                    "Content-Length": str(size),
-                    "Content-Type": "application/jsonl",
-                },
-                content=fh.read(),
-            )
+        done = self._send(
+            "POST",
+            upload_url,
+            retry=False,  # repetir na mesma sessao nao funciona; quem repete e upload_jsonl
+            headers={
+                "X-Goog-Upload-Offset": "0",
+                "X-Goog-Upload-Command": "upload, finalize",
+                "Content-Length": str(size),
+                "Content-Type": "application/jsonl",
+            },
+            content=data,
+        )
         name = (done.json().get("file") or {}).get("name")
         if not name:
             raise GeminiError(done.status_code, f"upload sem nome de arquivo: {done.text[:300]}")
@@ -309,6 +357,22 @@ class GeminiClient:
         if not name:
             raise GeminiError(response.status_code, f"lote sem nome: {response.text[:300]}")
         return name
+
+    def list_files(self) -> Iterator[dict[str, Any]]:
+        """Arquivos guardados na Files API do projeto (o limite e de 20 GB)."""
+        token: str | None = None
+        while True:
+            params: dict[str, Any] = {"pageSize": 100}
+            if token:
+                params["pageToken"] = token
+            data = self._send("GET", "/v1beta/files", params=params).json()
+            yield from data.get("files") or []
+            token = data.get("nextPageToken")
+            if not token:
+                return
+
+    def delete_file(self, name: str) -> None:
+        self._send("DELETE", f"/v1beta/{name}")
 
     def get_batch(self, name: str) -> BatchState:
         data = self._send("GET", f"/v1beta/{name}").json()

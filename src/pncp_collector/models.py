@@ -20,6 +20,7 @@ from sqlalchemy import (
     DateTime,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -517,6 +518,10 @@ class FileExtraction(Base, StampMixin):
     supplier_ni: Mapped[str | None] = mapped_column(Text)
     items: Mapped[list | None] = mapped_column(JSONB)
     item_count: Mapped[int | None] = mapped_column(Integer)
+    #: so com item_count = 0: por que nao ha itens (file_rules.EMPTY_REASONS:
+    #: so_valor_global, outro_documento, ilegivel) e o valor total que o documento cita
+    empty_reason: Mapped[str | None] = mapped_column(String(20), index=True)
+    global_value: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     thought_tokens: Mapped[int | None] = mapped_column(Integer)
@@ -527,6 +532,139 @@ class FileExtraction(Base, StampMixin):
     batch_name: Mapped[str | None] = mapped_column(String(120), index=True)
 
 
+class ItemMatch(Base, StampMixin):
+    """Fase 7: ligacao de um preco homologado (item de interesse + fornecedor) com o
+    documento em que ele esta. Regras em `match_rules`. Tabela nossa: tudo em ingles,
+    valores em portugues. Uma oferta pode ter varias ligacoes (ata e contratos)."""
+
+    __tablename__ = "item_matches"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    compra_key: Mapped[str] = mapped_column(String(80))
+    numero_item: Mapped[int] = mapped_column(Integer)
+    sequencial_resultado: Mapped[int] = mapped_column(Integer)
+    documento_tipo: Mapped[str] = mapped_column(String(10))
+    documento_id: Mapped[str] = mapped_column(String(80))
+    #: 0 = contrato ligado so pela capa do PNCP, sem arquivo lido
+    sequencial_documento: Mapped[int] = mapped_column(Integer)
+    #: posicao do item em `file_extractions.items`; None = o documento inteiro
+    extracted_index: Mapped[int | None] = mapped_column(Integer)
+    #: regra que decidiu (ver match_rules), p.ex. "fornecedor+preco+numero"
+    method: Mapped[str] = mapped_column(String(40), index=True)
+    #: unico | grupo (empate entre itens de mesmo preco) | fraco (so a capa do contrato)
+    kind: Mapped[str] = mapped_column(String(10), index=True)
+    #: etapa que criou a ligacao: regra | llm_texto | llm_pdf
+    stage: Mapped[str] = mapped_column(String(12), index=True)
+
+
+class ItemMatchStatus(Base, StampMixin):
+    """Fase 7: situacao do casamento de cada preco homologado de interesse."""
+
+    __tablename__ = "item_match_status"
+
+    compra_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    numero_item: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sequencial_resultado: Mapped[int] = mapped_column(Integer, primary_key=True)
+    #: casado | grupo | fraco | pendente (match_rules)
+    status: Mapped[str] = mapped_column(String(12), index=True)
+    #: so com `pendente`: por que nada casou
+    reason: Mapped[str | None] = mapped_column(String(40), index=True)
+    stage: Mapped[str] = mapped_column(String(12), index=True)
+    match_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class ItemMatchRequest(Base, StampMixin):
+    """Fase 7: pedido ao modelo para os precos em aberto de uma compra (`match_prompt`).
+    Guarda o lote em que foi enviado, o que os apelidos do pedido querem dizer e a
+    resposta bruta, para reprocessar sem pagar de novo."""
+
+    __tablename__ = "item_match_requests"
+
+    compra_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    #: compra com precos demais vai em mais de um pedido
+    part: Mapped[int] = mapped_column(Integer, primary_key=True)
+    stage: Mapped[str] = mapped_column(String(12), index=True)
+    #: enviado | ok | erro (os mesmos de ExtractionStatus)
+    status: Mapped[str] = mapped_column(String(12), index=True)
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    batch_name: Mapped[str | None] = mapped_column(String(120), index=True)
+    request_map: Mapped[dict] = mapped_column(JSONB)
+    model: Mapped[str | None] = mapped_column(String(60))
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    thought_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    raw: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class CatalogItem(Base, StampMixin):
+    """Fase 8: item ativo do catalogo federal (CATMAT material, CATSER servico)."""
+
+    __tablename__ = "catalog_items"
+
+    tipo: Mapped[str] = mapped_column(String(10), primary_key=True)  # material | servico
+    codigo: Mapped[int] = mapped_column(Integer, primary_key=True)
+    descricao: Mapped[str] = mapped_column(Text)
+    #: classe: PDM no CATMAT, classe (ou grupo, se nao houver) no CATSER
+    class_code: Mapped[int] = mapped_column(Integer, index=True)
+
+
+class CatalogClass(Base, StampMixin):
+    """Fase 8: classe do catalogo (PDM do CATMAT, classe do CATSER) e o vetor do nome."""
+
+    __tablename__ = "catalog_classes"
+
+    tipo: Mapped[str] = mapped_column(String(10), primary_key=True)
+    class_code: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    #: de onde a classe pende no catalogo (classe e grupo do CATMAT; grupo e divisao do CATSER)
+    context: Mapped[str | None] = mapped_column(Text)
+    item_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary)  # float32, little-endian
+    embedding_model: Mapped[str | None] = mapped_column(String(60))
+    #: categoria do projeto (item_rules) da classe, ou "outros"; nulo = classe nao avaliada
+    category: Mapped[str | None] = mapped_column(String(40))
+    #: alta | media (nulo quando a categoria e "outros")
+    category_confidence: Mapped[str | None] = mapped_column(String(10))
+    #: quem decidiu a categoria (p.ex. claude-sonnet-subagente)
+    category_source: Mapped[str | None] = mapped_column(String(40))
+
+
+class ItemCatalogMatch(Base, StampMixin):
+    """Fase 8: classificacao de uma DESCRICAO de item no catalogo (regras em
+    `catalog_rules`). Como em `item_labels`, a chave e a descricao normalizada: a mesma
+    descricao em centenas de compras e classificada uma vez."""
+
+    __tablename__ = "item_catalog_matches"
+
+    descricao_norm: Mapped[str] = mapped_column(Text, primary_key=True)
+    descricao: Mapped[str] = mapped_column(Text)
+    material_ou_servico: Mapped[str | None] = mapped_column(String(2))
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary)
+    embedding_model: Mapped[str | None] = mapped_column(String(60))
+    #: {"classes": [[tipo, codigo]], "items": [[tipo, codigo, classe]]} enviados ao modelo
+    candidates: Mapped[dict | None] = mapped_column(JSONB)
+    #: pendente | enviado (num lote do Gemini) | ok | erro
+    status: Mapped[str] = mapped_column(String(12), default="pendente", server_default="pendente", index=True)
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    batch_name: Mapped[str | None] = mapped_column(String(120), index=True)
+    #: resultado: catalogo, classe (com o nome, para consulta direta) e item; None = nenhum serve
+    catalog_tipo: Mapped[str | None] = mapped_column(String(10))
+    class_code: Mapped[int | None] = mapped_column(Integer, index=True)
+    class_name: Mapped[str | None] = mapped_column(Text)
+    item_code: Mapped[int | None] = mapped_column(Integer, index=True)
+    confidence: Mapped[str | None] = mapped_column(String(10), index=True)
+    model: Mapped[str | None] = mapped_column(String(60))
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    raw: Mapped[dict | None] = mapped_column(JSONB)
+
+
+Index("ix_item_matches_item", ItemMatch.compra_key, ItemMatch.numero_item)
+Index("ix_item_matches_documento", ItemMatch.documento_tipo, ItemMatch.documento_id)
 Index("ix_itens_situacao_compra", Item.situacao_compra_item_nome, Item.compra_key)
 
 

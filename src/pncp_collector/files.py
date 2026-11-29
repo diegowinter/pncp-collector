@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -54,6 +55,7 @@ logger = logging.getLogger(__name__)
 DOWNLOAD_DATASET = "arquivos_download"
 EXTRACTION_DATASET = "arquivos_extracao"
 BATCH_SIZE = 50
+REMOTE_PREFIX = "pncp-itens-"  # nome dos JSONL de pedidos na Files API do Gemini
 RETRY_STATUSES = {408, 425, 429, 500, 502, 503, 504}
 DOWNLOAD_TRIES = 3
 
@@ -67,11 +69,20 @@ def _chunks(items: Sequence[Any], size: int) -> Iterator[Sequence[Any]]:
         yield items[start : start + size]
 
 
+def _money(value: float | None) -> Decimal | None:
+    """Valor com 2 casas que cabe em NUMERIC(18,2); fora disso e lixo do modelo."""
+    if value is None or not math.isfinite(value) or abs(value) >= 1e16:
+        return None
+    return Decimal(f"{value:.2f}")
+
+
 def _no_nul(value: Any) -> Any:
-    """Tira o caractere NUL de tudo que vai para o banco: o modelo as vezes o devolve
-    (PDF com texto sujo) e o Postgres recusa em TEXT e JSONB."""
+    """Limpa o que o Postgres recusa em TEXT e JSONB: o caractere NUL (PDF com texto
+    sujo) e numero nao finito (Infinity, NaN), que vira None."""
     if isinstance(value, str):
         return value.replace("\x00", "")
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
     if isinstance(value, list):
         return [_no_nul(v) for v in value]
     if isinstance(value, dict):
@@ -183,7 +194,9 @@ class FileDownloader(_Stage):
         limit: int | None = None,
         refresh: bool = False,
         sample: bool = False,
+        compra_keys: Sequence[str] | None = None,
     ) -> DownloadStats:
+        """`compra_keys` restringe o download a essas compras; sem ele, a base toda."""
         stats = DownloadStats()
         started = time.perf_counter()
         with self.repository_factory() as repo:
@@ -195,6 +208,7 @@ class FileDownloader(_Stage):
                 limit=limit,
                 refresh=refresh,
                 sample=sample,
+                compra_keys=compra_keys,
             )
             stats.selected = len(rows)
             if rows:
@@ -388,6 +402,8 @@ class ItemExtractor(_Stage):
             "items": None,
             "item_count": None,
             "supplier_ni": None,
+            "empty_reason": None,
+            "global_value": None,
         }
 
     def _with_result(self, record: dict[str, Any], result: GeminiResult, *, batch: bool = False) -> dict[str, Any]:
@@ -406,6 +422,8 @@ class ItemExtractor(_Stage):
                 "items": extraction.itens,
                 "item_count": len(extraction.itens),
                 "supplier_ni": extraction.fornecedor,
+                "empty_reason": extraction.empty_reason,
+                "global_value": _money(extraction.global_value),
             }
         cost = extraction_cost_usd(
             self.config.gemini_model,
@@ -457,12 +475,48 @@ class ItemExtractor(_Stage):
             )
             stats.selected = len(rows)
             if rows:
-                with self.client_factory(self.config) as client:
-                    for chunk in self._batch_chunks(rows):
-                        self._submit_one(client, repo, chunk, stats)
+                chunks = list(self._batch_chunks(rows))
+                with self.client_factory(self.config) as client, make_progress(self.console) as progress:
+                    task = progress.add_task("Envio (arquivos)", total=len(rows), detail=f"lotes 0/{len(chunks)}")
+                    self.clean_remote_files(client, repo)
+                    for done, chunk in enumerate(chunks, start=1):
+                        while True:
+                            try:
+                                self._submit_one(client, repo, chunk, stats)
+                                break
+                            except GeminiError as exc:
+                                if "file_storage_bytes" not in str(exc):
+                                    raise
+                            # 20 GB cheios no Google: so libera quando o --coletar grava um lote
+                            if not self.clean_remote_files(client, repo):
+                                progress.update(task, detail="armazenamento cheio; esperando o --coletar")
+                                time.sleep(self.config.extraction_batch_poll_seconds)
+                        progress.update(
+                            task,
+                            advance=len(chunk),
+                            detail=f"lotes {done}/{len(chunks)}  {stats.bytes / 1e9:.1f} GB  erros {stats.errors}",
+                        )
             stats.seconds = time.perf_counter() - started
             repo.finish_run(run_id, stats.as_dict())
         return stats
+
+    def clean_remote_files(self, client: Any, repo: Any) -> int:
+        """Apaga do Google os JSONL de pedidos de lotes ja coletados e devolve quantos
+        apagou. O Google guarda cada um por 30 dias e so cabem 20 GB por projeto. Fica
+        o que um lote pendente ainda le; na duvida sobre qual e, nao apaga nada."""
+        in_use: set[str] = set()
+        for name in repo.pending_batches():
+            input_file = client.get_batch(name).input_file
+            if not input_file:
+                return 0
+            in_use.add(input_file)
+        deleted = 0
+        for remote in list(client.list_files()):
+            ours = str(remote.get("displayName") or "").startswith(REMOTE_PREFIX)
+            if ours and remote.get("name") not in in_use:
+                client.delete_file(remote["name"])
+                deleted += 1
+        return deleted
 
     def _batch_chunks(self, rows: Sequence[FileRow]) -> Iterator[list[FileRow]]:
         """Fatias que respeitam o maximo de arquivos e de bytes por lote. O tamanho vem
@@ -505,7 +559,7 @@ class ItemExtractor(_Stage):
                     sent.append(row)
                     stats.bytes += len(pdf)
             if sent:
-                display = f"pncp-itens-{jsonl.stem}"
+                display = f"{REMOTE_PREFIX}{jsonl.stem}"
                 name = client.create_batch(client.upload_jsonl(jsonl, display), display)
                 stats.batches.append(name)
                 stats.sent += len(sent)
@@ -537,6 +591,49 @@ class ItemExtractor(_Stage):
                         self._collect_one(client, repo, name, keys, stats)
             stats.seconds = time.perf_counter() - started
             repo.finish_run(run_id, stats.as_dict())
+        return stats
+
+    def watch_batches(self, sleep: Callable[[float], None] = time.sleep) -> ExtractionStats:
+        """`collect_batches` em laco: pergunta pelos lotes a cada
+        PNCP_EXTRACTION_BATCH_POLL_SECONDS ate todos voltarem, gravando cada um assim
+        que termina. Pode ser interrompido (Ctrl+C) e chamado de novo: o que ja foi
+        coletado esta gravado e os lotes seguem rodando no Google."""
+        stats = ExtractionStats(model=self.config.gemini_model, batch=True)
+        started = time.perf_counter()
+        interval = self.config.extraction_batch_poll_seconds
+        with self.repository_factory() as repo:
+            run_id = repo.start_run(EXTRACTION_DATASET)
+            pending = repo.pending_batches()
+            total_batches = len(pending)
+            collected: set[str] = set()
+            try:
+                if pending:
+                    with self.client_factory(self.config) as client, make_progress(self.console) as progress:
+                        task = progress.add_task(
+                            "Lotes (arquivos)", total=sum(len(k) for k in pending.values()), detail=""
+                        )
+                        while pending:
+                            stats.pending_batches = stats.pending_files = 0
+                            for name, keys in pending.items():
+                                before = stats.selected
+                                self._collect_one(client, repo, name, keys, stats)
+                                progress.update(task, advance=stats.selected - before)
+                            collected.update(name for name in pending if name not in repo.pending_batches())
+                            pending = repo.pending_batches()  # o --lote pode estar enviando mais
+                            total_batches = len(collected) + len(pending)
+                            cost = f"US$ {stats.cost_usd:.2f}" if stats.cost_known else "US$ ?"
+                            progress.update(
+                                task,
+                                total=stats.selected + sum(len(k) for k in pending.values()),
+                                detail=f"lotes {len(collected)}/{total_batches}  "
+                                f"itens {stats.items}  {cost}  erros {stats.errors}",
+                            )
+                            if pending:
+                                sleep(interval)
+            finally:
+                repo.rollback()  # transacao que falhou nao pode impedir o registro do fim
+                stats.seconds = time.perf_counter() - started
+                repo.finish_run(run_id, stats.as_dict())
         return stats
 
     def _collect_one(
@@ -572,11 +669,38 @@ class ItemExtractor(_Stage):
         else:
             reason = f"lote {state.state or 'sem estado'}: {state.error or 'sem resultado'}"
         records.extend(base(key) | self._error_fields(GeminiError(None, reason)) for key in waiting.values())
-        for record in records:
-            self._account(record, stats)
         for chunk in _chunks(records, BATCH_SIZE):
-            repo.upsert_file_extractions(chunk)
-        repo.commit()
+            for record in self._save(repo, chunk):
+                self._account(record, stats)
+        if state.input_file:  # tudo gravado: o JSONL de pedidos so ocupa espaco no Google
+            try:
+                client.delete_file(state.input_file)
+            except GeminiError as exc:
+                logger.warning("nao apagou %s: %s", state.input_file, exc)
+
+    def _save(self, repo: Any, records: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Grava um bloco e devolve as linhas como ficaram no banco. Se o banco recusar
+        o bloco, desfaz e grava linha a linha: so a linha ruim vira erro, e o resto do
+        lote (e do acompanhamento) segue."""
+        try:
+            repo.upsert_file_extractions(records)
+            repo.commit()
+            return list(records)
+        except Exception:
+            repo.rollback()
+            if len(records) == 1:
+                raise
+        saved: list[dict[str, Any]] = []
+        for record in records:
+            try:
+                saved.extend(self._save(repo, [record]))
+            except Exception as exc:
+                logger.warning("extracao recusada pelo banco: %s", exc)
+                failed = record | self._error_fields(exc) | {"raw": None}
+                repo.upsert_file_extractions([failed])
+                repo.commit()
+                saved.append(failed)
+        return saved
 
 
     @staticmethod
@@ -586,6 +710,8 @@ class ItemExtractor(_Stage):
             stats.items += record["item_count"]
             if record["item_count"] == 0:
                 stats.without_items += 1
+                reason = record.get("empty_reason") or "sem motivo"
+                stats.empty_reasons[reason] = stats.empty_reasons.get(reason, 0) + 1
         else:
             stats.errors += 1
         stats.input_tokens += record.get("input_tokens") or 0
@@ -610,6 +736,8 @@ def render_extraction_summary(console: Console, stats: ExtractionStats) -> None:
     table.add_row("Arquivos coletados" if stats.batch else "Arquivos selecionados", str(stats.selected))
     table.add_row("Extraidos", str(stats.extracted))
     table.add_row("    sem lista de itens", str(stats.without_items))
+    for reason, count in sorted(stats.empty_reasons.items(), key=lambda kv: -kv[1]):
+        table.add_row(f"        {reason}", str(count))
     table.add_row("Erros", str(stats.errors))
     table.add_row("Itens", str(stats.items))
     table.add_row("Tokens de entrada", f"{stats.input_tokens:,}")

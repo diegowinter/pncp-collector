@@ -109,6 +109,8 @@ class Settings(BaseSettings):
     # Fase 6 (arquivos). Raiz local dos arquivos baixados; o banco guarda so a
     # chave relativa (`arquivos.storage_key`), a mesma que nomeia o objeto num bucket.
     files_dir: str = "data/arquivos"
+    # Onde o export no formato PLASEG grava os arquivos (`plaseg_export`).
+    export_dir: str = "data/export"
     # Arquivo em erro deixa de ser tentado apos N vezes; None = sempre.
     download_max_attempts: int | None = Field(default=3, ge=1)
     # Extracao de itens pelo Gemini. A chave NUNCA vai no codigo nem no repositorio.
@@ -128,6 +130,12 @@ class Settings(BaseSettings):
     # Modo de lote: cada lote e um arquivo JSONL com os PDFs dentro (limite do Gemini:
     # 2 GB por arquivo; o base64 aumenta o PDF em 1/3). O JSONL sobe de uma vez, da memoria.
     extraction_batch_max_files: int = Field(default=500, ge=1)
+    # --coletar pergunta pelos lotes de tempos em tempos ate todos voltarem
+    extraction_batch_poll_seconds: float = Field(default=120.0, ge=1.0)
+    #: fase 8 (catalogo): modelo e tamanho dos vetores. Os do catalogo e os das descricoes
+    #: tem de vir do mesmo modelo; trocar aqui recalcula os dois. A escolha usa gemini_model.
+    catalog_embedding_model: str = "gemini-embedding-2"
+    catalog_embedding_dims: int = Field(default=768, ge=128, le=3072)
     extraction_batch_max_bytes: int = Field(default=300_000_000, ge=1_000_000)
 
     # Recortes opcionais da consulta.

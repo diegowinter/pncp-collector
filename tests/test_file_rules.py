@@ -124,6 +124,16 @@ def test_parse_normaliza_itens_e_numeros():
 def test_parse_documento_sem_itens_e_valido():
     out = parse_extraction('{"itens": []}')
     assert out.itens == [] and out.fornecedor is None
+    assert out.empty_reason is None and out.global_value is None
+
+
+def test_parse_sem_itens_traz_motivo_e_valor_global():
+    out = parse_extraction('{"itens":[],"sem_itens":"SO_VALOR_GLOBAL","valor_global":"151.257,00"}')
+    assert out.empty_reason == "so_valor_global" and out.global_value == 151257.0
+    # motivo fora da lista nao e gravado; com itens, motivo e valor sao ignorados
+    assert parse_extraction('{"itens":[],"sem_itens":"sei la"}').empty_reason is None
+    com_itens = parse_extraction('{"itens":[{"desc":"x"}],"sem_itens":"ilegivel","valor_global":9}')
+    assert com_itens.empty_reason is None and com_itens.global_value is None
 
 
 @pytest.mark.parametrize("text", ["", "nao sei", '{"outra": 1}', '{"itens": "x"}'])

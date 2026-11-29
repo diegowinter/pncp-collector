@@ -23,6 +23,7 @@ aditivo, apostilamento, rescisao e relatorio final.
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -164,8 +165,13 @@ EXTRACTION_PROMPT = (
     "mais de um fornecedor; senao null.\n"
     "- Campo ausente no documento: null.\n"
     "- `fornecedor`: CNPJ ou CPF (so digitos) do fornecedor do documento, se for unico.\n"
-    "- Documento sem lista de itens (so valor global, extrato, folha de assinatura, "
-    "manifestacao): devolva `itens` vazio.\n"
+    "- Documento sem lista de itens: devolva `itens` vazio e diga por que em `sem_itens`: "
+    "`so_valor_global` (e a ata, o contrato ou o empenho, mas so informa o objeto e o "
+    "valor total, sem itens discriminados), `outro_documento` (nao e o instrumento: "
+    "portaria, oficio, publicacao em diario oficial, extrato, termo de convocacao, "
+    "manifestacao, folha de assinatura) ou `ilegivel` (nao foi possivel ler o conteudo). "
+    "Nesse caso informe tambem `valor_global`, o valor total do documento, se houver.\n"
+    "- Com itens na lista, nao envie `sem_itens` nem `valor_global`.\n"
     "Formato: JSON minificado, em uma unica linha, sem espacos nem quebras de linha "
     "entre os elementos. Omita as chaves cujo valor seria null.\n"
     "Responda so o JSON."
@@ -177,6 +183,8 @@ EXTRACTION_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "fornecedor": _NULLABLE_STRING,
+        "sem_itens": _NULLABLE_STRING,
+        "valor_global": _NULLABLE_NUMBER,
         "itens": {
             "type": "array",
             "items": {
@@ -201,10 +209,17 @@ EXTRACTION_SCHEMA: dict[str, Any] = {
 ITEM_KEYS = ("n", "lote", "desc", "marca", "un", "qtd", "vu", "vt", "forn")
 
 
+#: Por que um documento voltou sem itens (`file_extractions.empty_reason`).
+EMPTY_REASONS = ("so_valor_global", "outro_documento", "ilegivel")
+
+
 @dataclass(frozen=True)
 class Extraction:
     fornecedor: str | None
     itens: list[dict[str, Any]]
+    #: so quando `itens` vem vazio: o motivo (EMPTY_REASONS) e o valor total citado
+    empty_reason: str | None = None
+    global_value: float | None = None
 
 
 def _digits(value: Any) -> str | None:
@@ -220,17 +235,21 @@ def _ni(value: Any) -> str | None:
 
 
 def _number(value: Any) -> float | None:
+    """Numero finito ou None. O modelo ja devolveu preco com centenas de digitos, que
+    o Python le como infinito e o Postgres recusa no JSONB."""
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
-        return float(value)
-    text = str(value).strip().replace("R$", "").replace(" ", "")
-    if "," in text:  # 1.234,56
-        text = text.replace(".", "").replace(",", ".")
-    try:
-        return float(text)
-    except ValueError:
-        return None
+        number = float(value)
+    else:
+        text = str(value).strip().replace("R$", "").replace(" ", "")
+        if "," in text:  # 1.234,56
+            text = text.replace(".", "").replace(",", ".")
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+    return number if math.isfinite(number) else None
 
 
 def _text(value: Any) -> str | None:
@@ -274,7 +293,17 @@ def parse_extraction(text: str) -> Extraction:
                 "forn": _ni(raw.get("forn")),
             }
         )
-    return Extraction(fornecedor=_ni(data.get("fornecedor")), itens=itens)
+    reason = global_value = None
+    if not itens:
+        reason = (_text(data.get("sem_itens")) or "").lower()
+        reason = reason if reason in EMPTY_REASONS else None
+        global_value = _number(data.get("valor_global"))
+    return Extraction(
+        fornecedor=_ni(data.get("fornecedor")),
+        itens=itens,
+        empty_reason=reason,
+        global_value=global_value,
+    )
 
 
 # --- custo ----------------------------------------------------------------------
@@ -347,6 +376,8 @@ class ExtractionStats:
     selected: int = 0
     extracted: int = 0
     without_items: int = 0
+    #: dos sem itens, quantos por motivo (EMPTY_REASONS; None = modelo nao disse)
+    empty_reasons: dict[str, int] = field(default_factory=dict)
     errors: int = 0
     items: int = 0
     input_tokens: int = 0
@@ -370,6 +401,7 @@ class ExtractionStats:
             "selected": self.selected,
             "extracted": self.extracted,
             "without_items": self.without_items,
+            "empty_reasons": dict(self.empty_reasons),
             "errors": self.errors,
             "items": self.items,
             "input_tokens": self.input_tokens,

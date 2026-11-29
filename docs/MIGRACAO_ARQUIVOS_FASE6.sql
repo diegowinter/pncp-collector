@@ -48,3 +48,10 @@ CREATE INDEX IF NOT EXISTS ix_file_extractions_status ON file_extractions (statu
 -- resposta nao e coletada, `status` fica 'enviado'.
 ALTER TABLE file_extractions ADD COLUMN IF NOT EXISTS batch_name VARCHAR(120);
 CREATE INDEX IF NOT EXISTS ix_file_extractions_batch_name ON file_extractions (batch_name);
+
+-- Motivo do documento sem itens (2026-11-28): quando `item_count` = 0, o modelo diz se
+-- o arquivo so traz o valor global, se nao e o instrumento ou se esta ilegivel, e o
+-- valor total que o documento cita. Extracao anterior a esta data fica com NULL.
+ALTER TABLE file_extractions ADD COLUMN IF NOT EXISTS empty_reason VARCHAR(20);
+ALTER TABLE file_extractions ADD COLUMN IF NOT EXISTS global_value NUMERIC(18, 2);
+CREATE INDEX IF NOT EXISTS ix_file_extractions_empty_reason ON file_extractions (empty_reason);

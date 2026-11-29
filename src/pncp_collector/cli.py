@@ -13,6 +13,9 @@ from rich.console import Console
 from rich.logging import RichHandler
 from rich.table import Table
 
+from pathlib import Path
+
+from .catalog import CatalogClassifier, CatalogLoader, render_catalog_summary
 from .config import settings
 from .db import (
     DetailRepository,
@@ -30,10 +33,13 @@ from .files import (
     render_batch_submit_summary,
     render_extraction_summary,
 )
+from .gemini import GeminiError
 from .item_classifier import ItemClassifier, render_predict_summary, render_train_summary
 from .item_labeling import SLICES, ItemLabeler, render_label_summary
+from .matching import ItemMatcher, ModelMatcher, render_match_summary, render_model_match_summary
 from .models import LabelStatus, TriageStatus
 from .pipeline import Collector, render_summary
+from .plaseg_export import export as export_plaseg, render_export_summary
 from .triage import Triager, render_triage_summary
 
 REFERENCE_HELP = (
@@ -503,7 +509,11 @@ def extrair_itens(
     ] = False,
     coletar: Annotated[
         bool,
-        typer.Option("--coletar", help="Busca as respostas dos lotes ja enviados e grava os itens."),
+        typer.Option(
+            "--coletar",
+            help="Acompanha os lotes ja enviados: pergunta de tempos em tempos e grava os "
+            "itens de cada lote que volta, ate o ultimo. Ctrl+C interrompe sem perder nada.",
+        ),
     ] = False,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -513,7 +523,8 @@ def extrair_itens(
     `--limit 20 --amostra` para medir tokens e custo por arquivo. Retomavel.
 
     Sem opcao, chama o Gemini arquivo a arquivo e grava na hora. Com --lote, envia e
-    marca os arquivos como enviados; --coletar grava o que ja voltou.
+    marca os arquivos como enviados; --coletar fica acompanhando e grava cada lote
+    assim que ele volta (intervalo em PNCP_EXTRACTION_BATCH_POLL_SECONDS).
     """
     _setup_logging(verbose)
     _check_tipo(tipo)
@@ -527,15 +538,27 @@ def extrair_itens(
         console.print("[red]--max-cost so vale na chamada avulsa; no lote use --limit.[/red]")
         raise typer.Exit(code=2)
     if coletar:
-        render_extraction_summary(console, ItemExtractor(settings, console).collect_batches())
+        extractor = ItemExtractor(settings, console)
+        try:
+            stats = extractor.watch_batches()
+        except KeyboardInterrupt:
+            console.print("[yellow]Interrompido. O que ja voltou esta gravado; rode --coletar de novo para seguir.[/yellow]")
+            raise typer.Exit(code=130) from None
+        render_extraction_summary(console, stats)
         return
     if lote:
-        render_batch_submit_summary(
-            console,
-            ItemExtractor(settings, console).submit_batches(
+        try:
+            sent = ItemExtractor(settings, console).submit_batches(
                 tipo=tipo, limit=limit, refresh=refresh, sample=amostra
-            ),
-        )
+            )
+        except GeminiError as exc:
+            console.print(f"[red]Envio interrompido pelo Gemini: {exc}[/red]")
+            console.print(
+                "Os lotes ja enviados estao gravados. Resolvido o motivo, rode --lote de novo: "
+                "ele continua do que falta."
+            )
+            raise typer.Exit(code=1) from None
+        render_batch_submit_summary(console, sent)
         return
     config = settings
     if max_cost is not None:
@@ -544,6 +567,104 @@ def extrair_itens(
         tipo=tipo, limit=limit, refresh=refresh, sample=amostra
     )
     render_extraction_summary(console, stats)
+
+
+@app.command("casar-itens")
+def casar_itens(
+    modelo: Annotated[
+        bool,
+        typer.Option(
+            "--modelo",
+            help="Manda ao Gemini, em lote, os precos que as regras nao fecharam, espera a "
+            "resposta e grava. Interrompido, e so rodar de novo.",
+        ),
+    ] = False,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Com --modelo: maximo de compras enviadas (piloto).")
+    ] = None,
+    reaplicar: Annotated[
+        bool,
+        typer.Option(
+            "--reaplicar",
+            help="Le de novo as respostas do modelo ja guardadas, sem custo (quando a conferencia muda).",
+        ),
+    ] = False,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Fase 7: liga cada preco homologado de interesse ao documento em que ele esta.
+
+    Sem opcao, so regras, sem modelo e sem custo (`match_rules`): fornecedor, preco,
+    numero do item, quantidade, lote e, nos contratos, o valor global da capa. Grava em
+    `item_matches` e `item_match_status`. Pode ser rodado de novo a qualquer momento.
+    Com --modelo, a etapa seguinte: so texto (sem PDF), em lote (`match_prompt`).
+    """
+    _setup_logging(verbose)
+    if reaplicar:
+        render_model_match_summary(console, ModelMatcher(settings, console).reapply(_interest_threshold()))
+        return
+    if modelo:
+        try:
+            stats = ModelMatcher(settings, console).run(_interest_threshold(), limit=limit)
+        except GeminiError as exc:
+            console.print(f"[red]Interrompido pelo Gemini: {exc}[/red]")
+            raise typer.Exit(code=1) from None
+        except KeyboardInterrupt:
+            console.print("[yellow]Interrompido. O que ja voltou esta gravado; rode de novo para seguir.[/yellow]")
+            raise typer.Exit(code=130) from None
+        render_model_match_summary(console, stats)
+        return
+    render_match_summary(console, ItemMatcher(settings, console).run(_interest_threshold()))
+
+
+@app.command("carregar-catalogo")
+def carregar_catalogo(
+    materiais: Annotated[Path, typer.Option("--materiais", help="Parquet do CATMAT (itens de material).")],
+    servicos: Annotated[Path, typer.Option("--servicos", help="Parquet do CATSER (servicos).")],
+) -> None:
+    """Fase 8: grava no banco os itens ativos e as classes do catalogo federal. Sem custo."""
+    counts = CatalogLoader(settings, console).run(materiais, servicos)
+    console.print(f"Catalogo no banco: {counts['items']:,} itens em {counts['classes']:,} classes.")
+
+
+@app.command("classificar-catalogo")
+def classificar_catalogo(
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Poe na fila so N descricoes novas (piloto).")
+    ] = None,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Fase 8: classifica as descricoes dos itens de interesse no CATMAT/CATSER.
+
+    Grava a classe (PDM do CATMAT, classe do CATSER) e, quando existe um compativel, o
+    item do catalogo, em `item_catalog_matches`. Vetores do Gemini para achar candidatos
+    e Gemini em lote para escolher. Um comando so, retomavel: interrompido, rode de novo.
+    """
+    _setup_logging(verbose)
+    try:
+        stats = CatalogClassifier(settings, console).run(_interest_threshold(), limit=limit)
+    except GeminiError as exc:
+        console.print(f"[red]Interrompido pelo Gemini: {exc}[/red]")
+        raise typer.Exit(code=1) from None
+    except KeyboardInterrupt:
+        console.print("[yellow]Interrompido. O que ja voltou esta gravado; rode de novo para seguir.[/yellow]")
+        raise typer.Exit(code=130) from None
+    render_catalog_summary(console, stats)
+
+
+@app.command("exportar-plaseg")
+def exportar_plaseg(
+    saida: Annotated[
+        Path | None, typer.Option("--saida", help="Pasta dos arquivos. Padrao: PNCP_EXPORT_DIR (data/export).")
+    ] = None,
+) -> None:
+    """Grava em arquivo (XLSX e CSV), no formato PLASEG, os precos casados e classificados.
+
+    Uma linha por preco homologado que a fase 7 casou com ata ou contrato e que a fase 8
+    pos numa classe do catalogo. Nao grava nada no banco e nao tem custo (`plaseg_export`).
+    """
+    with _repository() as repo:
+        stats = export_plaseg(repo, saida or Path(settings.export_dir))
+    render_export_summary(console, stats)
 
 
 @app.command()

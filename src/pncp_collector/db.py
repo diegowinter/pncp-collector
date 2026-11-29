@@ -9,20 +9,38 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
 
-from sqlalchemy import Engine, Text, bindparam, case, cast, create_engine, delete, func, select, text, update
+from sqlalchemy import (
+    Engine,
+    Text,
+    bindparam,
+    case,
+    cast,
+    create_engine,
+    delete,
+    func,
+    null,
+    select,
+    text,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from .config import Settings, settings as default_settings
 from .ids import parse_compra_key, url_publica_compra
+from .item_rules import normalize_descricao
 
 from .detail_rules import parse_interest_threshold
 from .file_rules import select_files_to_read
+from .match_rules import CASADO, FRACO, GRUPO, NO_DOCUMENT, NO_FILE, PENDENTE, STAGE_RULES, Document, Offer
 from .models import (
     Arquivo,
     Ata,
     Base,
     CollectionDay,
+    CatalogClass,
+    CatalogItem,
     CollectionDayProgress,
     CollectionRun,
     Compra,
@@ -33,7 +51,11 @@ from .models import (
     FileExtraction,
     ITEM_INTEREST_THRESHOLD_KEY,
     Item,
+    ItemCatalogMatch,
     ItemLabel,
+    ItemMatch,
+    ItemMatchRequest,
+    ItemMatchStatus,
     ItemResultado,
     ItemsStatus,
     LabelStatus,
@@ -320,6 +342,9 @@ class DetailRepository:
 
     def commit(self) -> None:
         self.session.commit()
+
+    def rollback(self) -> None:
+        self.session.rollback()
 
     # --- execucao ------------------------------------------------------------
 
@@ -791,24 +816,37 @@ class DetailRepository:
         Arquivo.file_ext,
     )
 
-    def files_to_read(self, min_interest: float, tipo: str | None = None) -> list[FileRow]:
+    def files_to_read(
+        self,
+        min_interest: float,
+        tipo: str | None = None,
+        compra_keys: Sequence[str] | None = None,
+    ) -> list[FileRow]:
         """Arquivos que a cascata de `file_rules` manda ler, nos documentos do recorte
         (compra com preco valido em item de interesse; o mesmo do passo A filtrado),
-        ja baixados ou nao. A cascata e por documento, entao o documento vem inteiro."""
+        ja baixados ou nao. A cascata e por documento, entao o documento vem inteiro.
+        `compra_keys` restringe o recorte a essas compras (trabalho numa fatia)."""
         out: list[FileRow] = []
+        wanted = set(compra_keys) if compra_keys is not None else None
         for doc_tipo, model in DOCUMENT_MODELS.items():
             if tipo not in (None, doc_tipo):
                 continue
             pk = model.numero_controle_pncp_ata if doc_tipo == "ata" else model.numero_controle_pncp
-            in_scope = select(pk).where(
+            in_scope = select(pk, model.numero_controle_pncp_compra).where(
                 model.numero_controle_pncp_compra.in_(self._valid_price_compras(min_interest))
-            )
+            ).subquery()
             query = (
-                select(*self._FILE_COLUMNS)
-                .where(Arquivo.documento_tipo == doc_tipo, Arquivo.documento_id.in_(in_scope))
+                select(*self._FILE_COLUMNS, in_scope.c[1])
+                .join(in_scope, Arquivo.documento_id == in_scope.c[0])
+                .where(Arquivo.documento_tipo == doc_tipo)
                 .order_by(Arquivo.documento_id, Arquivo.sequencial_documento)
             )
-            rows = [FileRow(*row) for row in self.session.execute(query)]
+            # A fatia e filtrada aqui, e nao no SQL: sao milhares de chaves.
+            rows = [
+                FileRow(*row[:-1])
+                for row in self.session.execute(query)
+                if wanted is None or row[-1] in wanted
+            ]
             for _, files in groupby(rows, key=lambda r: r.documento_id):
                 out.extend(select_files_to_read(doc_tipo, list(files)))
         return out
@@ -822,12 +860,13 @@ class DetailRepository:
         limit: int | None = None,
         refresh: bool = False,
         sample: bool = False,
+        compra_keys: Sequence[str] | None = None,
     ) -> list[FileRow]:
         """Dos arquivos a ler, os que faltam baixar. Em erro, so ate `max_attempts`.
         `sample` troca a ordem do banco por uma pseudoaleatoria estavel."""
         rows = [
             r
-            for r in self.files_to_read(min_interest, tipo)
+            for r in self.files_to_read(min_interest, tipo, compra_keys)
             if r.url
             and (
                 refresh
@@ -905,6 +944,433 @@ class DetailRepository:
         for row in rows:
             groups.setdefault(frozenset(row), []).append(row)
         return sum(upsert(self.session, FileExtraction, group) for group in groups.values())
+
+    # --- fase 7: casamento item x documento ------------------------------------
+
+    def match_scope(self, min_interest: float, compra_keys: Sequence[str] | None = None) -> list[str]:
+        """Compras do recorte (preco valido em item de interesse), em ordem estavel.
+        `compra_keys` restringe a essas compras (trabalho numa fatia)."""
+        keys = set(self.session.scalars(self._valid_price_compras(min_interest).distinct()))
+        if compra_keys is not None:
+            keys &= set(compra_keys)
+        return sorted(keys)
+
+    def compra_item_totals(self, compra_keys: Sequence[str]) -> dict[str, int]:
+        """Quantos itens cada compra tem ao todo, de interesse ou nao (`match_compra`)."""
+        query = (
+            select(Item.compra_key, func.count())
+            .where(Item.compra_key.in_(list(compra_keys)))
+            .group_by(Item.compra_key)
+        )
+        return {key: total for key, total in self.session.execute(query)}
+
+    def match_inputs(
+        self, min_interest: float, compra_keys: Sequence[str]
+    ) -> tuple[dict[str, list[Offer]], dict[str, list[Document]]]:
+        """Os dois lados do casamento destas compras: ofertas (preco valido de item de
+        interesse) e documentos (arquivos com extracao, mais os contratos sem arquivo
+        lido, que entram so com a capa)."""
+        keys = list(compra_keys)
+        number = lambda value: None if value is None else float(value)  # noqa: E731
+        offers: dict[str, list[Offer]] = {}
+        query = (
+            select(
+                ItemResultado.compra_key,
+                ItemResultado.numero_item,
+                ItemResultado.sequencial_resultado,
+                ItemResultado.ni_fornecedor,
+                ItemResultado.quantidade_homologada,
+                ItemResultado.valor_unitario_homologado,
+                ItemResultado.valor_total_homologado,
+                Item.descricao,
+                Item.predicted_category,
+            )
+            .join(
+                Item,
+                (Item.compra_key == ItemResultado.compra_key) & (Item.numero_item == ItemResultado.numero_item),
+            )
+            .where(
+                ItemResultado.is_valid.is_(True),
+                ItemResultado.compra_key.in_(keys),
+                *self._interest_item(min_interest),
+            )
+            .order_by(ItemResultado.compra_key, ItemResultado.numero_item, ItemResultado.sequencial_resultado)
+        )
+        for row in self.session.execute(query):
+            offers.setdefault(row[0], []).append(
+                Offer(row[0], row[1], row[2], row[3], number(row[4]), number(row[5]), number(row[6]), row[7], row[8])
+            )
+        documents: dict[str, list[Document]] = {}
+        read: set[str] = set()
+        for doc_tipo, model in DOCUMENT_MODELS.items():
+            is_contract = doc_tipo == "contrato"
+            pk = model.numero_controle_pncp if is_contract else model.numero_controle_pncp_ata
+            cover = (
+                (Contrato.ni_fornecedor, Contrato.valor_global, Contrato.objeto_contrato)
+                if is_contract
+                else (null(), null(), Ata.objeto_contratacao)
+            )
+            query = (
+                select(
+                    model.compra_key,
+                    FileExtraction.documento_id,
+                    FileExtraction.sequencial_documento,
+                    FileExtraction.supplier_ni,
+                    FileExtraction.items,
+                    FileExtraction.global_value,
+                    *cover,
+                )
+                .join(model, pk == FileExtraction.documento_id)
+                .where(FileExtraction.documento_tipo == doc_tipo, model.compra_key.in_(keys))
+                .order_by(FileExtraction.documento_id, FileExtraction.sequencial_documento)
+            )
+            for row in self.session.execute(query):
+                documents.setdefault(row[0], []).append(
+                    Document(
+                        doc_tipo, row[1], row[2], row[3], row[4] or (), row[6], number(row[7]), number(row[5]), row[8]
+                    )
+                )
+                if is_contract:
+                    read.add(row[1])
+        query = select(
+            Contrato.compra_key,
+            Contrato.numero_controle_pncp,
+            Contrato.ni_fornecedor,
+            Contrato.valor_global,
+            Contrato.objeto_contrato,
+        ).where(Contrato.compra_key.in_(keys)).order_by(Contrato.numero_controle_pncp)
+        for key, doc_id, supplier, value, subject in self.session.execute(query):
+            if doc_id not in read:
+                documents.setdefault(key, []).append(
+                    Document(
+                        "contrato", doc_id, NO_FILE, pncp_supplier=supplier, pncp_value=number(value), subject=subject
+                    )
+                )
+        return offers, documents
+
+    def open_match_offers(
+        self, compra_keys: Sequence[str] | None = None, max_attempts: int | None = None
+    ) -> dict[str, dict[tuple[str, int, int], str]]:
+        """Precos que as regras deixaram em aberto e que tem documento para o modelo
+        olhar -> situacao de cada um, por compra. Fica de fora a compra ja enviada ou
+        respondida (a que deu erro volta, ate `max_attempts`)."""
+        done = select(ItemMatchRequest.compra_key).where(
+            ItemMatchRequest.status != ExtractionStatus.ERRO
+            if max_attempts is None
+            else (ItemMatchRequest.status != ExtractionStatus.ERRO) | (ItemMatchRequest.attempts >= max_attempts)
+        )
+        query = select(
+            ItemMatchStatus.compra_key,
+            ItemMatchStatus.numero_item,
+            ItemMatchStatus.sequencial_resultado,
+            ItemMatchStatus.status,
+        ).where(
+            ItemMatchStatus.stage == STAGE_RULES,
+            ItemMatchStatus.status.in_((GRUPO, FRACO))
+            | ((ItemMatchStatus.status == PENDENTE) & (ItemMatchStatus.reason != NO_DOCUMENT)),
+            ItemMatchStatus.compra_key.not_in(done),
+        )
+        wanted = set(compra_keys) if compra_keys is not None else None
+        out: dict[str, dict[tuple[str, int, int], str]] = {}
+        for key, item, seq, status in self.session.execute(query):
+            if wanted is None or key in wanted:
+                out.setdefault(key, {})[(key, item, seq)] = status
+        return out
+
+    def answered_match_requests(
+        self, compra_keys: Sequence[str] | None = None
+    ) -> list[tuple[str, int, dict[str, Any], dict[str, Any]]]:
+        """Pedidos ja respondidos, com o mapa de apelidos e a resposta bruta guardada."""
+        query = select(
+            ItemMatchRequest.compra_key, ItemMatchRequest.part, ItemMatchRequest.request_map, ItemMatchRequest.raw
+        ).where(ItemMatchRequest.raw.is_not(None)).order_by(ItemMatchRequest.compra_key, ItemMatchRequest.part)
+        wanted = set(compra_keys) if compra_keys is not None else None
+        return [tuple(row) for row in self.session.execute(query) if wanted is None or row[0] in wanted]
+
+    def reset_model_matches(self, stage: str, compra_keys: Sequence[str]) -> None:
+        """Apaga o que a etapa com modelo gravou nestas compras (as respostas brutas ficam)."""
+        keys = list(compra_keys)
+        self.session.execute(delete(ItemMatch).where(ItemMatch.compra_key.in_(keys), ItemMatch.stage == stage))
+        self.session.execute(
+            delete(ItemMatchStatus).where(ItemMatchStatus.compra_key.in_(keys), ItemMatchStatus.stage == stage)
+        )
+
+    def match_request_attempts(self, compra_keys: Sequence[str]) -> dict[tuple[str, int], int]:
+        query = select(ItemMatchRequest.compra_key, ItemMatchRequest.part, ItemMatchRequest.attempts).where(
+            ItemMatchRequest.compra_key.in_(list(compra_keys))
+        )
+        return {(key, part): attempts for key, part, attempts in self.session.execute(query)}
+
+    def upsert_match_requests(self, rows: Sequence[dict[str, Any]]) -> int:
+        groups: dict[frozenset[str], list[dict[str, Any]]] = {}
+        for row in rows:
+            groups.setdefault(frozenset(row), []).append(row)
+        return sum(upsert(self.session, ItemMatchRequest, group) for group in groups.values())
+
+    def pending_match_batches(self) -> dict[str, dict[tuple[str, int], dict[str, Any]]]:
+        """Lotes do modelo ainda nao coletados -> pedidos de cada um e o mapa de apelidos."""
+        query = select(
+            ItemMatchRequest.batch_name, ItemMatchRequest.compra_key, ItemMatchRequest.part, ItemMatchRequest.request_map
+        ).where(ItemMatchRequest.status == ExtractionStatus.ENVIADO, ItemMatchRequest.batch_name.is_not(None))
+        batches: dict[str, dict[tuple[str, int], dict[str, Any]]] = {}
+        for name, key, part, request_map in self.session.execute(query):
+            batches.setdefault(name, {})[(key, part)] = request_map
+        return batches
+
+    def apply_model_matches(
+        self,
+        stage: str,
+        matches: Sequence[dict[str, Any]],
+        confirmed: Sequence[tuple[str, int, int]],
+        not_there: Sequence[tuple[str, int, int]],
+        final_status: str,
+        final_reason: str,
+    ) -> None:
+        """Grava as ligacoes do modelo. Preco confirmado vira `casado`; preco que o modelo
+        diz nao constar so muda se as regras tambem nao tinham achado nada (`pendente`)."""
+        size = MAX_BIND_PARAMS // 12
+        for start in range(0, len(matches), size):
+            self.session.execute(insert(ItemMatch).values(list(matches[start : start + size])))
+
+        def of(keys: Sequence[tuple[str, int, int]]) -> Any:
+            return tuple_(
+                ItemMatchStatus.compra_key, ItemMatchStatus.numero_item, ItemMatchStatus.sequencial_resultado
+            ).in_(list(keys))
+
+        for start in range(0, len(confirmed), 5000):
+            self.session.execute(
+                update(ItemMatchStatus)
+                .where(of(confirmed[start : start + 5000]))
+                .values(status=CASADO, reason=None, stage=stage)
+            )
+        for start in range(0, len(not_there), 5000):
+            self.session.execute(
+                update(ItemMatchStatus)
+                .where(of(not_there[start : start + 5000]), ItemMatchStatus.status == PENDENTE)
+                .values(status=final_status, reason=final_reason, stage=stage)
+            )
+
+    def replace_rule_matches(
+        self, compra_keys: Sequence[str], matches: Sequence[dict[str, Any]], statuses: Sequence[dict[str, Any]]
+    ) -> None:
+        """Regrava o que as REGRAS decidiram nestas compras. O que uma etapa com modelo
+        ja decidiu (outro `stage`) fica como esta."""
+        keys = list(compra_keys)
+        self.session.execute(
+            delete(ItemMatch).where(ItemMatch.compra_key.in_(keys), ItemMatch.stage == STAGE_RULES)
+        )
+        self.session.execute(
+            delete(ItemMatchStatus).where(
+                ItemMatchStatus.compra_key.in_(keys), ItemMatchStatus.stage == STAGE_RULES
+            )
+        )
+        for model, rows in ((ItemMatch, matches), (ItemMatchStatus, statuses)):
+            size = MAX_BIND_PARAMS // 12
+            for start in range(0, len(rows), size):
+                statement = insert(model).values(list(rows[start : start + size]))
+                self.session.execute(statement.on_conflict_do_nothing())
+
+    # --- fase 8: catalogo (CATMAT/CATSER) ----------------------------------------
+
+    def replace_catalog(self, items: Sequence[dict[str, Any]], classes: Sequence[dict[str, Any]]) -> None:
+        """Carrega o catalogo. Classe que ja tinha vetor e nao mudou de nome o conserva."""
+        upsert(self.session, CatalogItem, items)
+        upsert(self.session, CatalogClass, classes)
+
+    def catalog_counts(self) -> dict[str, int]:
+        items = self.session.scalar(select(func.count()).select_from(CatalogItem)) or 0
+        classes = self.session.scalar(select(func.count()).select_from(CatalogClass)) or 0
+        return {"items": items, "classes": classes}
+
+    def catalog_classes(self, model: str | None = None, missing: bool = False) -> list[Any]:
+        """Classes do catalogo: (tipo, class_code, name, context, embedding). `missing`
+        devolve so as que nao tem vetor deste `model`."""
+        query = select(
+            CatalogClass.tipo, CatalogClass.class_code, CatalogClass.name, CatalogClass.context, CatalogClass.embedding
+        ).order_by(CatalogClass.tipo, CatalogClass.class_code)
+        if missing:
+            query = query.where(CatalogClass.embedding.is_(None) | (CatalogClass.embedding_model != model))
+        return list(self.session.execute(query))
+
+    def catalog_class_names(self) -> dict[tuple[str, int], str]:
+        query = select(CatalogClass.tipo, CatalogClass.class_code, CatalogClass.name)
+        return {(tipo, code): name for tipo, code, name in self.session.execute(query)}
+
+    def save_class_embeddings(self, rows: Sequence[dict[str, Any]]) -> None:
+        upsert(self.session, CatalogClass, rows)
+
+    def catalog_items(self) -> list[Any]:
+        """(tipo, codigo, class_code, descricao) de todo o catalogo, para a busca por palavras."""
+        query = select(CatalogItem.tipo, CatalogItem.codigo, CatalogItem.class_code, CatalogItem.descricao)
+        return list(self.session.execute(query.order_by(CatalogItem.tipo, CatalogItem.codigo)))
+
+    def catalog_item_descriptions(self, keys: Sequence[tuple[str, int]]) -> dict[tuple[str, int], str]:
+        out: dict[tuple[str, int], str] = {}
+        keys = list(keys)
+        for start in range(0, len(keys), 5000):
+            query = select(CatalogItem.tipo, CatalogItem.codigo, CatalogItem.descricao).where(
+                tuple_(CatalogItem.tipo, CatalogItem.codigo).in_(keys[start : start + 5000])
+            )
+            out.update({(tipo, code): text for tipo, code, text in self.session.execute(query)})
+        return out
+
+    def catalog_class_items(self, classes: Sequence[tuple[str, int]]) -> dict[tuple[str, int], list[tuple[int, str]]]:
+        """Todos os itens de cada classe pedida: {(tipo, classe): [(codigo, descricao)]}."""
+        out: dict[tuple[str, int], list[tuple[int, str]]] = {}
+        keys = list(classes)
+        for start in range(0, len(keys), 5000):
+            query = (
+                select(CatalogItem.tipo, CatalogItem.class_code, CatalogItem.codigo, CatalogItem.descricao)
+                .where(tuple_(CatalogItem.tipo, CatalogItem.class_code).in_(keys[start : start + 5000]))
+                .order_by(CatalogItem.tipo, CatalogItem.codigo)
+            )
+            for tipo, class_code, codigo, descricao in self.session.execute(query):
+                out.setdefault((tipo, class_code), []).append((codigo, descricao))
+        return out
+
+    def seed_catalog_matches(
+        self, min_interest: float, compra_keys: Sequence[str] | None = None, limit: int | None = None
+    ) -> int:
+        """Cria a linha `pendente` de cada descricao distinta dos itens de interesse com
+        preco valido (as que ainda nao existem). `limit`: so as N primeiras numa ordem
+        pseudoaleatoria estavel (piloto). Devolve quantas criou."""
+        query = (
+            select(Item.compra_key, Item.descricao, Item.material_ou_servico)
+            .where(Item.descricao.is_not(None), *self._interest_item(min_interest))
+            .where(Item.compra_key.in_(self._valid_price_compras(min_interest)))
+        )
+        wanted = set(compra_keys) if compra_keys is not None else None
+        found: dict[str, dict[str, Any]] = {}
+        for key, descricao, kind in self.session.execute(query):
+            if wanted is not None and key not in wanted:
+                continue
+            norm = normalize_descricao(descricao)
+            if norm and norm not in found:
+                found[norm] = {"descricao_norm": norm, "descricao": descricao, "material_ou_servico": kind}
+        existing = set(self.session.scalars(select(ItemCatalogMatch.descricao_norm)))
+        rows = [row for norm, row in found.items() if norm not in existing]
+        rows.sort(key=lambda r: hashlib.md5(r["descricao_norm"].encode()).hexdigest())
+        if limit is not None:
+            rows = rows[:limit]
+        # o INSERT leva tambem as colunas com valor padrao (status, attempts): a conta dos
+        # parametros por linha e do modelo inteiro, nao so das tres chaves enviadas
+        size = MAX_BIND_PARAMS // len(ItemCatalogMatch.__table__.columns)
+        for start in range(0, len(rows), size):
+            statement = insert(ItemCatalogMatch).values(rows[start : start + size])
+            self.session.execute(statement.on_conflict_do_nothing())
+        return len(rows)
+
+    def catalog_matches_to_embed(self, model: str) -> list[Any]:
+        """Descricoes sem vetor deste modelo de vetores."""
+        query = select(ItemCatalogMatch.descricao_norm, ItemCatalogMatch.descricao).where(
+            ItemCatalogMatch.embedding.is_(None) | (ItemCatalogMatch.embedding_model.is_distinct_from(model))
+        )
+        return list(self.session.execute(query.order_by(ItemCatalogMatch.descricao_norm)))
+
+    def catalog_matches_to_send(self, max_attempts: int | None = None) -> list[Any]:
+        """Descricoes com vetor e sem resposta: (norm, descricao, material_ou_servico,
+        embedding, attempts). As que deram erro voltam ate `max_attempts`."""
+        retry = ItemCatalogMatch.status == ExtractionStatus.ERRO
+        if max_attempts is not None:
+            retry &= ItemCatalogMatch.attempts < max_attempts
+        query = select(
+            ItemCatalogMatch.descricao_norm,
+            ItemCatalogMatch.descricao,
+            ItemCatalogMatch.material_ou_servico,
+            ItemCatalogMatch.embedding,
+            ItemCatalogMatch.attempts,
+        ).where(ItemCatalogMatch.embedding.is_not(None), (ItemCatalogMatch.status == "pendente") | retry)
+        return list(self.session.execute(query.order_by(ItemCatalogMatch.descricao_norm)))
+
+    def upsert_catalog_matches(self, rows: Sequence[dict[str, Any]]) -> int:
+        groups: dict[frozenset[str], list[dict[str, Any]]] = {}
+        for row in rows:
+            groups.setdefault(frozenset(row), []).append(row)
+        return sum(upsert(self.session, ItemCatalogMatch, group) for group in groups.values())
+
+    def pending_catalog_batches(self) -> dict[str, dict[str, dict[str, Any]]]:
+        """Lotes do catalogo ainda nao coletados -> {descricao_norm: linha} de cada um."""
+        query = select(
+            ItemCatalogMatch.batch_name,
+            ItemCatalogMatch.descricao_norm,
+            ItemCatalogMatch.descricao,
+            ItemCatalogMatch.candidates,
+        ).where(ItemCatalogMatch.status == ExtractionStatus.ENVIADO, ItemCatalogMatch.batch_name.is_not(None))
+        batches: dict[str, dict[str, dict[str, Any]]] = {}
+        for name, norm, descricao, candidates in self.session.execute(query):
+            batches.setdefault(name, {})[norm] = {"descricao": descricao, "candidates": candidates}
+        return batches
+
+    # --- export no formato PLASEG ---------------------------------------------
+
+    def plaseg_export_inputs(self) -> dict[str, list[Any]]:
+        """O que `plaseg_export.build_rows` precisa, lido de uma vez: precos casados,
+        as ligacoes unicas deles (com a descricao da linha do PDF e o link do arquivo),
+        as capas dos documentos, a classificacao no catalogo e a UF de cada orgao."""
+        run = lambda sql: list(self.session.execute(text(sql)))  # noqa: E731
+        return {
+            "offers": run(
+                """
+                select s.compra_key, s.numero_item, s.sequencial_resultado, i.descricao,
+                       i.unidade_medida, i.valor_unitario_estimado, r.quantidade_homologada,
+                       r.valor_unitario_homologado, r.nome_razao_social_fornecedor, r.data_resultado,
+                       i.predicted_category
+                  from item_match_status s
+                  join itens i on i.compra_key = s.compra_key and i.numero_item = s.numero_item
+                  join itens_resultados r on r.compra_key = s.compra_key and r.numero_item = s.numero_item
+                                         and r.sequencial_resultado = s.sequencial_resultado
+                 where s.status = 'casado'
+                 order by 1, 2, 3
+                """
+            ),
+            "matches": run(
+                """
+                select m.compra_key, m.numero_item, m.sequencial_resultado, m.documento_tipo,
+                       m.documento_id, m.sequencial_documento,
+                       case when m.extracted_index is not null
+                            then e.items -> m.extracted_index ->> 'desc' end,
+                       a.url
+                  from item_matches m
+                  left join file_extractions e on e.documento_tipo = m.documento_tipo
+                       and e.documento_id = m.documento_id and e.sequencial_documento = m.sequencial_documento
+                  left join arquivos a on a.documento_tipo = m.documento_tipo
+                       and a.documento_id = m.documento_id and a.sequencial_documento = m.sequencial_documento
+                 where m.kind = 'unico'
+                 order by m.id
+                """
+            ),
+            "documents": run(
+                """
+                select 'ata', numero_controle_pncp_ata, nome_orgao, cnpj_orgao, null, vigencia_fim, data_assinatura
+                  from atas
+                 where numero_controle_pncp_ata in
+                       (select documento_id from item_matches where kind = 'unico' and documento_tipo = 'ata')
+                 union all
+                select 'contrato', numero_controle_pncp, orgao_entidade_razao_social, orgao_entidade_cnpj,
+                       unidade_orgao_uf_sigla, data_vigencia_fim, data_assinatura
+                  from contratos
+                 where numero_controle_pncp in
+                       (select documento_id from item_matches where kind = 'unico' and documento_tipo = 'contrato')
+                """
+            ),
+            # a capa da ata nao traz UF: vale a que o mesmo orgao mais usa nos contratos
+            "uf_by_cnpj": run(
+                """
+                select orgao_entidade_cnpj, mode() within group (order by unidade_orgao_uf_sigla)
+                  from contratos
+                 where orgao_entidade_cnpj is not null and unidade_orgao_uf_sigla is not null
+                 group by 1
+                """
+            ),
+            "catalog": run(
+                """
+                select descricao_norm, catalog_tipo, class_code, class_name, item_code, confidence
+                  from item_catalog_matches
+                 where status = 'ok' and class_code is not null
+                """
+            ),
+            "class_context": run("select tipo, class_code, context from catalog_classes"),
+        }
 
     def pending_batches(self) -> dict[str, list[tuple[str, str, int]]]:
         """Lotes do Gemini com resposta ainda nao coletada -> chaves dos arquivos de cada um."""
