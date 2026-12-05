@@ -1,0 +1,39 @@
+# Categoria `camera_corporal`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "camera_corporal"
+order = 7                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "ti_comunicacao"
+
+[criterion]
+# Categoria nossa, fora das 14 do pesquisa-de-precos-pncp: pedida em 2026-12-05, porque o
+# item aparece nos planos do PLASEG. Compra e locacao na mesma categoria (a base tinha menos
+# de 30 descricoes); material x servico se separa pelo campo do PNCP e pela unidade.
+includes = "Camera corporal de uso individual do agente de seguranca (bodycam, body worn camera, camera operacional portatil - COP, camera de video individual presa a farda ou ao colete), comprada como equipamento OU contratada como servico: locacao de cameras corporais, solucao integrada de cameras corporais com armazenamento, custodia e gestao das imagens. ENTRA o kit ou sistema completo que inclui as cameras."
+excludes = "dock station, estacao base ou de recarga avulsa, bateria, suporte, presilha, cabo, mini camera de lapela acessoria, software ou licenca isolados, sem as cameras; camera de acao ou esportiva generica (tipo GoPro) sem mencao a uso corporal, individual ou policial; camera fotografica e filmadora (equip_ti); camera de seguranca fixa, CFTV, domo, PTZ, videomonitoramento (servico_seguranca ou outros); colete ou farda com suporte para camera."
+neighbors = ["equip_ti", "equip_comunicacao", "servico_seguranca", "outros"]
+
+[sieve]
+# o plural ("cameras corporais") e os nomes em ingles escapavam; a vizinhanca
+# (camera de acao, portatil, de lapela) entra de proposito, como negativo dificil
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'c[aâ]meras? (de v[ií]deo )?(corpora(l|is)|individua(l|is)|vest[ií]ve(l|is)|de lapela|operaciona(l|is) port|de a[cç][aã]o|port[aá]t(il|eis))',
+    'body ?-?(worn|cam)',
+    'action cam',
+]
+
+[rule]
+# Categoria pequena: a regra de texto e a UNICA que decide (o modelo nao opina).
+# Medido em 2026-12-05 com 20 descricoes de camera corporal: o modelo so reconhecia 9 de 19
+# que nao tinha visto no treino (validacao cruzada) e, por causa do peso que
+# `class_weight=balanced` da a classe rara, marcava 47 itens a toa no banco ("body" de enxoval
+# de bebe, camera de CFTV, dock station); com mil vizinhos rotulados como negativo ainda
+# sobravam 12. A regra pegou 20 de 20, sem falso, em 110 mil rotulos.
+# name: nome inequivoco do item. accessory: comeco de descricao que denuncia acessorio.
+# generic: comeco generico ("Camera Video") que vale se o OBJETO da compra traz o nome.
+name = 'c[aâ]meras? (de v[ií]deos? )?corpora(l|is)|c[aâ]meras? de v[ií]deos? individua(l|is)|c[aâ]meras? operaciona(l|is) port[aá]t|body ?-?(worn|cams?\y)'
+accessory = '^\W*(loca[cç][aã]o (di[aá]ria )?d[eo] )?(m[oó]dulo|dock|esta[cç]([aã]o|[oõ]es)|fonte|suporte|bateria|carregador|cabo|mini|microfone|colete|capa|farda|software|licen[cç]a)'
+generic = '^\W*c[aâ]meras?( de)?( v[ií]deos?)?\y'
+
+[scope]
+# compra e locacao entram; a fase 3 decide como separar
+nature = "ambos"

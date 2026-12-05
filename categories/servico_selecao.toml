@@ -1,0 +1,25 @@
+# Categoria `servico_selecao`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "servico_selecao"
+order = 12                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "servicos"
+
+[criterion]
+includes = "Servico de organizacao e realizacao de concurso publico ou de processo seletivo, inclusive simplificado, para cargo efetivo, temporario ou estagio (logistica, provas, aplicacao, correcao, resultados), teste de aptidao fisica (TAF), avaliacao psicologica ou psicotecnica vinculada a processo seletivo."
+excludes = "curso de capacitacao, treinamento interno, consultoria de RH, pericia medica admissional, exame ocupacional."
+neighbors = []
+
+[sieve]
+# TAF e avaliacao psicologica servem tambem a testes_proficiencia
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'concurso p[uú]blico',
+    'processo seletivo',
+    'sele[cç][aã]o p[uú]blica',
+    'aptid[aã]o f[ií]sica',
+    '\ytaf\y',
+    'psicot[eé]cnic',
+    'avalia[cç][aã]o psicol',
+]
+
+[scope]
+nature = "servico"

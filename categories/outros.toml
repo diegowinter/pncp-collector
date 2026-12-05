@@ -1,0 +1,8 @@
+# Categoria `outros`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "outros"
+order = 16                # posicao na lista que o rotulador le; `outros` por ultimo
+
+[criterion]
+includes = "Qualquer item que nao se encaixe estritamente numa das categorias acima: acessorios, pecas, componentes, suprimentos, baterias, carregadores, cabos, antenas, coldres, cintos, miras, lanternas, ferramentas, mobiliario, material de escritorio, medicamentos e material hospitalar, alimentos, material de construcao, cameras de seguranca fixas e CFTV, acessorios de camera corporal, monitores, projetores, telefones, software, locacoes e servicos em geral. EM CASO DE DUVIDA, ESCOLHA outros."
+excludes = ""
+neighbors = []

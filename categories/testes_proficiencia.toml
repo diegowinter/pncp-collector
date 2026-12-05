@@ -1,0 +1,17 @@
+# Categoria `testes_proficiencia`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "testes_proficiencia"
+order = 14                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "servicos"
+
+[criterion]
+includes = "Servico de aplicacao avulsa de testes e avaliacoes de proficiencia, aptidao ou capacidade (psicologica, psicotecnica, educacional, cognitiva, TAF), sem ser a organizacao de um concurso inteiro."
+excludes = "concurso completo (servico_selecao), curso, treinamento, exame medico ocupacional."
+neighbors = []
+
+[sieve]
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+]
+
+[scope]
+nature = "servico"

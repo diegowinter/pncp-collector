@@ -1,0 +1,261 @@
+"""Categorias de item: carga de `categories/<nome>.toml`. Sem rede e sem banco.
+
+Cada categoria e definida num arquivo so (formato em docs/plano_pipeline/CONTRATOS.md,
+secao 7): criterio que o rotulador le, termos da peneira, regra de texto (categoria
+pequena), escopo, classes do catalogo e nome do grupo na exportacao. Os dicionarios de
+`item_rules` (CATEGORIAS, SIEVE_PATTERN, CATEGORY_RULES) e de `triage_rules` (GRUPOS) sao
+montados daqui; nenhum outro lugar do codigo lista categoria.
+
+`_cover_groups.toml` guarda o texto dos grupos da capa; quais categorias cada grupo cobre
+vem do campo `cover_group` de cada categoria.
+
+O estado da categoria (`rascunho` ... `ativa`) NAO mora aqui: fica na tabela `categories`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import tomllib
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+__all__ = [
+    "Category",
+    "CategoryError",
+    "OUTROS",
+    "catalog_class_rows",
+    "category_rules",
+    "cover_groups",
+    "criteria",
+    "default_dir",
+    "load",
+    "sieve_pattern",
+]
+
+OUTROS = "outros"
+COVER_GROUPS_FILE = "_cover_groups.toml"
+CRITERION_SEPARATOR = " NAO ENTRA: "
+NATURES = ("aquisicao", "servico", "ambos")
+
+_TOP_KEYS = {
+    "name",
+    "order",
+    "export_group",
+    "secondary_groups",
+    "cover_group",
+    "criterion",
+    "sieve",
+    "rule",
+    "scope",
+    "matching",
+    "catalog",
+    "comparison_types",
+}
+
+
+class CategoryError(ValueError):
+    """Arquivo de categoria invalido. A mensagem diz o arquivo e o campo."""
+
+
+@dataclass(frozen=True)
+class Category:
+    name: str
+    order: int
+    includes: str
+    excludes: str = ""
+    neighbors: tuple[str, ...] = ()
+    cover_group: str | None = None
+    export_group: str | None = None
+    secondary_groups: tuple[str, ...] = ()
+    #: alternativas da peneira, em regex do Postgres (`\y` = fronteira de palavra)
+    sieve: tuple[str, ...] = ()
+    #: (nome inequivoco, comeco de acessorio, comeco generico) ou None
+    rule: tuple[str, str, str] | None = None
+    scope: dict[str, Any] = field(default_factory=dict)
+    matching: dict[str, Any] = field(default_factory=dict)
+    catalog: dict[str, Any] = field(default_factory=dict)
+    comparison_types: tuple[dict[str, Any], ...] = ()
+    #: md5 do arquivo; vai para `categories.config_hash`
+    config_hash: str = ""
+
+    @property
+    def criterion(self) -> str:
+        """O texto unico que o rotulador le (entra + nao entra)."""
+        if not self.excludes:
+            return self.includes
+        return f"{self.includes}{CRITERION_SEPARATOR}{self.excludes}"
+
+    @property
+    def nature(self) -> str:
+        return self.scope.get("nature", "aquisicao")
+
+
+def default_dir() -> Path:
+    """`PNCP_CATEGORIES_DIR`, ou a pasta `categories/` na raiz do repositorio."""
+    from .config import settings
+
+    if settings.categories_dir:
+        return Path(settings.categories_dir)
+    return Path(__file__).resolve().parents[2] / "categories"
+
+
+def load(directory: Path | str | None = None) -> dict[str, Category]:
+    """Todas as categorias, na ordem do campo `order` (`outros` por ultimo)."""
+    folder = Path(directory) if directory else default_dir()
+    # a assinatura (nome, data, tamanho) entra na chave: arquivo editado recarrega
+    signature = tuple(
+        (p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in sorted(folder.glob("*.toml"))
+    )
+    return dict(_load(str(folder), signature))
+
+
+@lru_cache(maxsize=8)
+def _load(directory: str, signature: tuple) -> tuple[tuple[str, Category], ...]:
+    folder = Path(directory)
+    paths = sorted(p for p in folder.glob("*.toml") if not p.name.startswith("_"))
+    if not paths:
+        raise CategoryError(f"nenhum arquivo de categoria em {folder}")
+    groups = _read_cover_groups(folder)
+    categories = [_parse(path) for path in paths]
+    categories.sort(key=lambda c: c.order)
+
+    orders = [c.order for c in categories]
+    if len(set(orders)) != len(orders):
+        raise CategoryError(f"{folder}: campo `order` repetido: {sorted(orders)}")
+    names = {c.name for c in categories}
+    if OUTROS not in names or categories[-1].name != OUTROS:
+        raise CategoryError(f"{folder}: `{OUTROS}` tem de existir e ter o maior `order`")
+    for c in categories:
+        if c.name != OUTROS and c.cover_group not in groups:
+            raise CategoryError(
+                f"{c.name}.toml: cover_group {c.cover_group!r} nao esta em {COVER_GROUPS_FILE}"
+            )
+        unknown = set(c.neighbors) - names
+        if unknown:
+            raise CategoryError(f"{c.name}.toml: neighbors desconhecidos: {sorted(unknown)}")
+    return tuple((c.name, c) for c in categories)
+
+
+def _parse(path: Path) -> Category:
+    raw = path.read_bytes()
+    try:
+        data = tomllib.loads(raw.decode("utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise CategoryError(f"{path.name}: {exc}") from exc
+
+    def fail(message: str) -> CategoryError:
+        return CategoryError(f"{path.name}: {message}")
+
+    unknown = set(data) - _TOP_KEYS
+    if unknown:
+        raise fail(f"campos desconhecidos: {sorted(unknown)}")
+    name = data.get("name")
+    if name != path.stem:
+        raise fail(f"name = {name!r} difere do nome do arquivo")
+    if not isinstance(data.get("order"), int):
+        raise fail("falta `order` (inteiro)")
+    criterion = data.get("criterion") or {}
+    if not criterion.get("includes"):
+        raise fail("falta criterion.includes")
+
+    sieve = tuple((data.get("sieve") or {}).get("patterns") or ())
+    rule_table = data.get("rule") or {}
+    rule = None
+    if any(rule_table.get(k) for k in ("name", "accessory", "generic")):
+        missing = [k for k in ("name", "accessory", "generic") if not rule_table.get(k)]
+        if missing:
+            raise fail(f"[rule] incompleta, falta: {missing}")
+        rule = (rule_table["name"], rule_table["accessory"], rule_table["generic"])
+    for pattern in (*sieve, *(rule or ())):
+        try:
+            re.compile(pattern.replace(r"\y", r"\b"))
+        except re.error as exc:
+            raise fail(f"regex invalida {pattern!r}: {exc}") from exc
+
+    scope = dict(data.get("scope") or {})
+    if scope.get("nature", "aquisicao") not in NATURES:
+        raise fail(f"scope.nature tem de ser um de {NATURES}")
+    catalog = dict(data.get("catalog") or {})
+    for row in catalog.get("classes") or ():
+        if not isinstance(row, dict) or not {"tipo", "class_code"} <= set(row):
+            raise fail("catalog.classes: cada classe precisa de `tipo` e `class_code`")
+
+    return Category(
+        name=name,
+        order=data["order"],
+        includes=criterion["includes"],
+        excludes=criterion.get("excludes") or "",
+        neighbors=tuple(criterion.get("neighbors") or ()),
+        cover_group=data.get("cover_group"),
+        export_group=data.get("export_group"),
+        secondary_groups=tuple(data.get("secondary_groups") or ()),
+        sieve=sieve,
+        rule=rule,
+        scope=scope,
+        matching=dict(data.get("matching") or {}),
+        catalog=catalog,
+        comparison_types=tuple(data.get("comparison_types") or ()),
+        config_hash=hashlib.md5(raw).hexdigest(),
+    )
+
+
+def _read_cover_groups(folder: Path) -> dict[str, dict[str, str]]:
+    path = folder / COVER_GROUPS_FILE
+    if not path.exists():
+        raise CategoryError(f"falta {path}")
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    for group, meta in data.items():
+        if not isinstance(meta, dict) or not meta.get("includes") or "excludes" not in meta:
+            raise CategoryError(f"{COVER_GROUPS_FILE}: [{group}] precisa de includes e excludes")
+    return data
+
+
+# --- os dicionarios que o resto do codigo usa -------------------------------------
+
+
+def criteria(directory: Path | str | None = None) -> dict[str, str]:
+    """categoria -> criterio, na ordem do rotulador (`item_rules.CATEGORIAS`)."""
+    return {name: c.criterion for name, c in load(directory).items()}
+
+
+def sieve_pattern(directory: Path | str | None = None) -> str:
+    """A regex da peneira (`item_rules.SIEVE_PATTERN`): as alternativas de todas as
+    categorias, unidas por `|`."""
+    return "|".join(p for c in load(directory).values() for p in c.sieve)
+
+
+def category_rules(directory: Path | str | None = None) -> dict[str, tuple[str, str, str]]:
+    """categoria pequena -> (nome, acessorio, generico) (`item_rules.CATEGORY_RULES`)."""
+    return {name: c.rule for name, c in load(directory).items() if c.rule}
+
+
+def cover_groups(directory: Path | str | None = None) -> dict[str, dict[str, Any]]:
+    """grupo da capa -> {entra, nao_entra, categorias} (`triage_rules.GRUPOS`)."""
+    folder = Path(directory) if directory else default_dir()
+    categories = load(folder)
+    return {
+        group: {
+            "entra": meta["includes"],
+            "nao_entra": meta["excludes"],
+            "categorias": [c.name for c in categories.values() if c.cover_group == group],
+        }
+        for group, meta in _read_cover_groups(folder).items()
+    }
+
+
+def catalog_class_rows(directory: Path | str | None = None) -> list[dict[str, Any]]:
+    """As classes do catalogo de todas as categorias, uma linha por classe:
+    {tipo, class_code, category, confidence}. E o que vai em `catalog_classes.category`."""
+    return [
+        {
+            "tipo": row["tipo"],
+            "class_code": int(row["class_code"]),
+            "category": c.name,
+            "confidence": row.get("confidence"),
+        }
+        for c in load(directory).values()
+        for row in c.catalog.get("classes") or ()
+    ]

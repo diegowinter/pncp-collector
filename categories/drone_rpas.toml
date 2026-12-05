@@ -1,0 +1,26 @@
+# Categoria `drone_rpas`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "drone_rpas"
+order = 10                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "drone_bicicleta"
+
+[criterion]
+includes = "Drone completo (multirrotor, asa fixa, com camera termica, 4K ou zoom, com alto-falante ou holofote), sistema completo de drone ou estacao de controle terrestre."
+excludes = "aeromodelo recreativo, helice, bateria, controle remoto avulso, gimbal, camera avulsa, software isolado, peca, servico de voo ou de pulverizacao com drone."
+neighbors = []
+
+[sieve]
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    '\ydrone',
+    '\yrpas\y',
+    '\yvant\y',
+    'aeronave remot',
+    'multirrotor',
+]
+
+[catalog]
+# Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
+# subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
+classes = [
+    { tipo = "material", class_code = 16741, confidence = "media" },  # veículos teleguiados
+]

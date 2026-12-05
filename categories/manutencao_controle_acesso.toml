@@ -1,0 +1,22 @@
+# Categoria `manutencao_controle_acesso`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "manutencao_controle_acesso"
+order = 15                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "servicos"
+
+[criterion]
+includes = "Servico de instalacao, manutencao ou locacao de sistemas e equipamentos de controle de acesso fisico de pessoas: catraca, cancela, torniquete, leitor biometrico, fechadura eletronica, portao ou porta automatizada."
+excludes = "CFTV ou vigilancia eletronica (servico_seguranca), controle de acesso logico de TI, fornecimento do equipamento sem servico."
+neighbors = []
+
+[sieve]
+# termos divididos com servico_seguranca (controle de acesso eletronico)
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'controle de acesso',
+    'catraca',
+    'cancela',
+    'biometr',
+]
+
+[scope]
+nature = "servico"

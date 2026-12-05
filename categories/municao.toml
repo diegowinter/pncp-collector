@@ -1,0 +1,32 @@
+# Categoria `municao`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "municao"
+order = 3                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "armamento"
+
+[criterion]
+includes = "Municao completa de arma de fogo em qualquer calibre (9mm, .38, .40, .380, 5.56mm, 7.62mm, .308, .50, calibre 12...), municao de elastomero (bala de borracha) e cartucho 40mm de gas lacrimogeneo ou impacto controlado."
+excludes = "espoleta, estojo vazio, projetil avulso, polvora, chumbinho ou BB de arma de pressao, alvo, caixa vazia, cartucho de toner ou de tinta, 'calibre' de cateter, sonda ou fio."
+neighbors = []
+
+[sieve]
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'muni[cç][aã]o',
+    'cartucho (cal|\.|[0-9])',
+    'calibre ?\.?[0-9]',
+    '\.38\y',
+    '\.40\y',
+    '\.380\y',
+]
+
+[catalog]
+# Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
+# subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
+classes = [
+    { tipo = "material", class_code = 10020, confidence = "alta" },  # MUNIÇÃO ARMA DE FOGO EMPUNHÁVEL - MÉDIO PORTE
+    { tipo = "material", class_code = 10021, confidence = "alta" },  # MUNIÇÃO ARMA DE FOGO EMPUNHÁVEL - PEQUENO PORTE
+    { tipo = "material", class_code = 16698, confidence = "media" },  # MUNIÇÃO DE CALIBRE ACIMA DE 30 MM ATÉ 75 MM
+    { tipo = "material", class_code = 16697, confidence = "media" },  # MUNIÇÃO DE CALIBRE ACIMA DE 75 MM
+    { tipo = "material", class_code = 15401, confidence = "media" },  # MUNIÇÃO TREINAMENTO
+    { tipo = "material", class_code = 11255, confidence = "media" },  # PROJÉTIL NÃO LETAL
+]

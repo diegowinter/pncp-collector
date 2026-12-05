@@ -138,6 +138,10 @@ class Settings(BaseSettings):
     catalog_embedding_dims: int = Field(default=768, ge=128, le=3072)
     extraction_batch_max_bytes: int = Field(default=300_000_000, ge=1_000_000)
 
+    # Pasta dos arquivos de categoria (`categories/<nome>.toml`). Vazio = a pasta
+    # `categories/` na raiz do repositorio.
+    categories_dir: str = ""
+
     # Recortes opcionais da consulta.
     cnpj: str | None = None
     codigo_unidade_administrativa: str | None = None

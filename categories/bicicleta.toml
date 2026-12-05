@@ -1,0 +1,22 @@
+# Categoria `bicicleta`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "bicicleta"
+order = 9                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "drone_bicicleta"
+
+[criterion]
+includes = "Bicicleta inteira para uso operacional de seguranca publica (ciclopatrulha, patrulhamento, ronda, guarda municipal, policia), inclusive eletrica."
+excludes = "bicicleta recreativa, ergometrica ou de uso civil generico; capacete, pneu, camara, peca, suporte, bagageiro ou acessorio."
+neighbors = []
+
+[sieve]
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'bicicleta',
+]
+
+[catalog]
+# Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
+# subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
+classes = [
+    { tipo = "material", class_code = 653, confidence = "alta" },  # BICICLETA
+]

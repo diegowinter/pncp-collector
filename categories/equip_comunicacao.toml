@@ -1,0 +1,34 @@
+# Categoria `equip_comunicacao`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "equip_comunicacao"
+order = 6                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "ti_comunicacao"
+
+[criterion]
+includes = "Aparelho de comunicacao completo: radio comunicador portatil (HT, walkie-talkie), radio veicular, radio base fixo (analogico ou digital), smartphone corporativo para comunicacao operacional."
+excludes = "bateria, carregador, fonte, antena avulsa, capa, fone, microfone, headset, PTT, cabo, suporte veicular, clip, acessorio ou peca; telefone fixo, central PABX, repetidor ou estacao repetidora; camera corporal (camera_corporal)."
+neighbors = []
+
+[sieve]
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'r[aá]dio (comunicador|port[aá]til|transceptor|m[oó]vel|base|hts?|digital|veicular)',
+    'transceptor',
+    'walkie',
+    '\yht\y',
+    'smartphone',
+]
+
+[catalog]
+# Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
+# subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
+classes = [
+    { tipo = "material", class_code = 1243, confidence = "media" },  # APARELHO TELEFÔNICO CELULAR
+    { tipo = "material", class_code = 6842, confidence = "media" },  # EQUIPAMENTO PROFISSIONAL DE RADIOCOMUNICACAO EM ONDAS LONGAS, MEDIAS E CURTAS
+    { tipo = "material", class_code = 6843, confidence = "media" },  # EQUIPAMENTO PROFISSIONAL RADIOCOMUNICAÇÃO EM VHF
+    { tipo = "material", class_code = 6733, confidence = "media" },  # EQUIPAMENTO RÁDIO COMUNICAÇÃO SSB - CW EM HF
+    { tipo = "material", class_code = 6732, confidence = "media" },  # EQUIPAMENTO RÁDIOCOMUNICACAO EM SHF
+    { tipo = "material", class_code = 1172, confidence = "alta" },  # RÁDIO TRANSCEPTOR
+    { tipo = "material", class_code = 15345, confidence = "alta" },  # RÁDIO TRANSCEPTOR
+    { tipo = "material", class_code = 18514, confidence = "media" },  # TRANSCEIVER
+    { tipo = "material", class_code = 1381, confidence = "media" },  # TRANSCEPTOR
+]

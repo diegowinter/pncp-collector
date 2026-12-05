@@ -1,0 +1,28 @@
+# Categoria `protecao_balistica`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "protecao_balistica"
+order = 4                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "armamento"
+
+[criterion]
+includes = "Colete, escudo ou capacete de uso operacional em seguranca publica ou defesa. Para COLETE ou ESCUDO e obrigatoria mencao explicita a balistica (balistico, a prova de bala, antibala, blindado, nivel NIJ/NBR II, IIIA, III, IV); sem ela, colete tatico e vestuario_operacional e os demais sao outros. CAPACETE operacional (militar, policial, tatico, antitumulto, balistico) entra sempre."
+excludes = "capacete de obra, de moto, de bombeiro civil, esportivo ou de bicicleta; capa ou porta-colete (vestuario_operacional); placa ou painel balistico avulso (pecas)."
+neighbors = []
+
+[sieve]
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'bal[ií]stic',
+    '\ycolete',
+    'escudo',
+    'capacete',
+]
+
+[catalog]
+# Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
+# subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
+classes = [
+    { tipo = "material", class_code = 4452, confidence = "alta" },  # CAPACETE MILITAR
+    { tipo = "material", class_code = 4453, confidence = "alta" },  # CAPACETE POLICIAL
+    { tipo = "material", class_code = 1431, confidence = "alta" },  # COLETE PROVA TIRO
+    { tipo = "material", class_code = 16943, confidence = "alta" },  # ESCUDO PROTEÇÃO
+]

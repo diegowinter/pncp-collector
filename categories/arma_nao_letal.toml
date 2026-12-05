@@ -1,0 +1,49 @@
+# Categoria `arma_nao_letal`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "arma_nao_letal"
+order = 2                # posicao na lista que o rotulador le; `outros` por ultimo
+export_group = "Arma não letal"
+secondary_groups = ["Munição não letal"]   # municao das mesmas compras; decidida na etapa 7
+cover_group = "armamento"
+
+[criterion]
+includes = "Dispositivo completo e funcional: dispositivo eletrico incapacitante (taser), spray de pimenta (OC), spray lacrimogeneo (CS), bastao retratil, tonfa policial, granada de efeito moral (luz e som)."
+excludes = "granada explosiva ou letal, faca, algema, escudo antitumulto nao balistico, recarga ou cartucho de spray, bateria ou cartucho de taser, pecas e acessorios, bastao de cola, bastao esportivo."
+neighbors = []
+
+[sieve]
+# o taser quase nunca e chamado assim: "dispositivo eletrico incapacitante",
+# "lancadora de dardos energizados" (catalogo federal) ou a marca Spark
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'taser',
+    'arma de choque',
+    'spray (de )?pimenta',
+    'lacrimog',
+    '\ytonfa',
+    'bast[aã]o (retr[aá]til|policial|tonfa)',
+    'incapacitante',
+    'dardos? energizad',
+    '\yspark\y',
+    'eletro-?choque',
+    'n[aã]o[- ]letal',
+    'menos[- ]letal',
+    'menor potencial ofensivo',
+    'granada',
+]
+
+[scope]
+nature = "aquisicao"
+
+[catalog]
+# Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
+# subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
+classes = [
+    { tipo = "material", class_code = 1423, confidence = "alta" },  # APARELHO CHOQUE ELÉTRICO
+    { tipo = "material", class_code = 16657, confidence = "alta" },  # ARMA NÃO LETAL
+    { tipo = "material", class_code = 1425, confidence = "alta" },  # BASTÃO ANTITUMULTO
+    { tipo = "material", class_code = 17996, confidence = "alta" },  # ESPARGIDOR DEFENSIVO
+    { tipo = "material", class_code = 8079, confidence = "alta" },  # GRANADA
+    { tipo = "material", class_code = 8080, confidence = "alta" },  # GRANADAS DE GAS LACRIMOGENIO
+    { tipo = "material", class_code = 8081, confidence = "media" },  # GRANADAS FUMIGENAS
+    { tipo = "material", class_code = 18582, confidence = "alta" },  # TONFA
+]

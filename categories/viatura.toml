@@ -1,0 +1,82 @@
+# Categoria `viatura`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "viatura"
+order = 8                # posicao na lista que o rotulador le; `outros` por ultimo
+export_group = "Viatura"
+cover_group = "viaturas"
+
+[criterion]
+includes = "Veiculo motorizado completo: sedan, SUV, picape, hatchback, motocicleta, van, micro-onibus, caminhao, veiculo especial (comando movel, cela, resgate, unidade movel, ambulancia)."
+excludes = "bicicleta (categoria bicicleta), pneu, camara de ar, peca, oleo, lubrificante, pelicula, giroflex ou sirene avulsa, kit de caracterizacao, radio veicular, equipamento embarcado, locacao de veiculo, manutencao, seguro, combustivel, servico feito com veiculo."
+neighbors = []
+
+[sieve]
+# "veiculo" e "caminhao" sozinhos puxam pneu, peca e locacao (20 mil e 5 mil
+# descricoes); so com o complemento que indica o veiculo inteiro
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'viatura',
+    'motocicleta',
+    'camionete',
+    'caminhonete',
+    'picape',
+    'pick-?up',
+    '\ysuv\y',
+    'sedan',
+    '\yvan\y',
+    'furg[aã]o',
+    '\yve[ií]culo (tipo|automotor|utilit|zero|novo|0 ?km|de passeio|leve|pesado|sedan|hatch|suv|pick|van\y|furg|caminhonete|camionete|picape|4x4|4x2)',
+    'caminh[aã]o (novo|zero|0 ?km|tipo|ba[uú]|bascul|toco|truck|3/4)',
+    'micro-?[oô]nibus',
+    'ambul[aâ]ncia',
+]
+
+[scope]
+# Piso de preco e unidades de locacao: valores do remendo de 29/11 (passo1_lotes.py do pacote).
+# service_field_excludes e proposta de CONTRATOS.md. Nenhum codigo le isto ainda: fase 3.
+nature = "aquisicao"
+min_estimated_price = 5000
+rental_units = ["mes", "meses", "mensal", "mensalidade", "km", "quilometro", "diaria", "dia", "hora", "h", "hr", "hs"]
+service_field_excludes = true
+
+[catalog]
+# Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
+# subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
+classes = [
+    { tipo = "material", class_code = 2396, confidence = "alta" },  # AMBULÂNCIA
+    { tipo = "material", class_code = 3142, confidence = "alta" },  # AUTOMÓVEL
+    { tipo = "material", class_code = 4358, confidence = "alta" },  # CAMINHÃO
+    { tipo = "material", class_code = 4359, confidence = "alta" },  # CAMINHÃO ASPERSOR
+    { tipo = "material", class_code = 4364, confidence = "alta" },  # CAMINHÃO BASCULANTE
+    { tipo = "material", class_code = 647, confidence = "alta" },  # CAMINHÃO CARGA
+    { tipo = "material", class_code = 15294, confidence = "alta" },  # CAMINHÃO REBOQUE
+    { tipo = "material", class_code = 4367, confidence = "alta" },  # CAMINHAO TANQUE PARA DISTRIBUICAO DE COMBUSTIVEL
+    { tipo = "material", class_code = 15699, confidence = "alta" },  # CAMINHÃO TRATOR
+    { tipo = "material", class_code = 4370, confidence = "alta" },  # CAMIONETA TRANSPORTE PASSAGEIRO E CARGA
+    { tipo = "material", class_code = 4595, confidence = "alta" },  # CARRO BLINDADO
+    { tipo = "material", class_code = 4599, confidence = "alta" },  # CARRO COMBATE A INCÊNDIO
+    { tipo = "material", class_code = 4592, confidence = "media" },  # CARRO TANQUE
+    { tipo = "material", class_code = 9718, confidence = "alta" },  # MICROÔNIBUS
+    { tipo = "material", class_code = 16796, confidence = "alta" },  # MOTOCICLETA
+    { tipo = "material", class_code = 10218, confidence = "alta" },  # ÔNIBUS
+    { tipo = "material", class_code = 9921, confidence = "media" },  # QUADRICICLO
+    { tipo = "material", class_code = 13339, confidence = "media" },  # VEICULO AUTOMOTIVO (MOTOR HOME) - COMERCIAL / RESIDENCIAL
+    { tipo = "material", class_code = 13343, confidence = "alta" },  # VEICULO BASCULANTE GRANELEIRO
+    { tipo = "material", class_code = 13344, confidence = "alta" },  # VEÍCULO CARROCERIA ABERTA
+    { tipo = "material", class_code = 13347, confidence = "media" },  # VEICULO EQUIPADO COM BOMBA PARA CONCRETO
+    { tipo = "material", class_code = 16793, confidence = "alta" },  # VEÍCULO ESPECIAL
+    { tipo = "material", class_code = 14408, confidence = "alta" },  # VEÍCULO FURGÃO
+    { tipo = "material", class_code = 13354, confidence = "media" },  # VEICULO PARA TRANSPORTAR AUTOMOVEL / CAMINHAO
+    { tipo = "material", class_code = 13356, confidence = "media" },  # VEICULO PARA TRANSPORTAR CONTAINER
+    { tipo = "material", class_code = 14413, confidence = "alta" },  # VEÍCULO PASSEIO
+    { tipo = "material", class_code = 14414, confidence = "alta" },  # VEÍCULO PERUA
+    { tipo = "material", class_code = 14419, confidence = "alta" },  # VEÍCULO PICK-UP
+    { tipo = "material", class_code = 14329, confidence = "alta" },  # VEÍCULO TRANSPORTE
+    { tipo = "material", class_code = 804, confidence = "media" },  # VEÍCULO TRANSPORTE ANIMAL
+    { tipo = "material", class_code = 16426, confidence = "alta" },  # VEÍCULO TRANSPORTE CARGA
+    { tipo = "material", class_code = 648, confidence = "alta" },  # VEÍCULO TRANSPORTE PESSOAL
+    { tipo = "material", class_code = 805, confidence = "alta" },  # VEÍCULO TRANSPORTE PRESO
+    { tipo = "material", class_code = 14415, confidence = "alta" },  # VEÍCULO UTILITÁRIO
+    { tipo = "material", class_code = 14411, confidence = "alta" },  # VEÍCULO VAN
+    { tipo = "material", class_code = 649, confidence = "alta" },  # VIATURA TRANSPORTE ESPECIALIZADO CISTERNA
+    { tipo = "material", class_code = 650, confidence = "alta" },  # VIATURA TRANSPORTE ESPECIALIZADO FRIGORÍFICO
+]

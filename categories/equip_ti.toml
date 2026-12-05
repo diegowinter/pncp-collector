@@ -1,0 +1,73 @@
+# Categoria `equip_ti`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "equip_ti"
+order = 5                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "ti_comunicacao"
+
+[criterion]
+includes = "Equipamento de TI completo: computador desktop, workstation, notebook, laptop, tablet, impressora, scanner de documentos, servidor de rede, storage, NAS, camera fotografica digital profissional, filmadora digital."
+excludes = "camera corporal ou bodycam (camera_corporal), camera de seguranca ou CFTV, monitor avulso, projetor, teclado, mouse, toner, cartucho de tinta, papel, cabo, fonte, HD ou SSD avulso, memoria, placa, peca, suprimento ou periferico, software, licenca, servico de impressao ou outsourcing."
+neighbors = []
+
+[sieve]
+# "impressora" e "computador" sozinhos puxam toner, cabo e mesa (16 mil e 9 mil);
+# "nas" e preposicao e "9 mm" e medida de parafuso: fora
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'notebook',
+    'laptop',
+    'microcomputador',
+    'desktop',
+    'workstation',
+    'tablet',
+    'scanner',
+    'storage',
+    'computador (desktop|port[aá]til|pessoal|completo|tipo|all in one|de mesa|avan[cç]ado|b[aá]sico|intermedi)',
+    'impressora (multifuncional|laser|jato|t[eé]rmica|3d|matricial|monocrom|colorida|tipo|de etiqueta|port[aá]til)',
+    'servidor (de rede|tipo|rack|torre)',
+]
+
+[catalog]
+# Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
+# subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
+classes = [
+    { tipo = "material", class_code = 13811, confidence = "alta" },  # "COMPUTADOR - ESTAÇÃO TRABALHO"
+    { tipo = "material", class_code = 5521, confidence = "alta" },  # "COMPUTADOR"
+    { tipo = "material", class_code = 7086, confidence = "alta" },  # "ESTAÇÃO TRABALHO PROCESSAMENTO DE DADOS"
+    { tipo = "material", class_code = 14796, confidence = "media" },  # "MICROCOMPUTADOR PESSOAL - HANDHELD"
+    { tipo = "material", class_code = 9726, confidence = "alta" },  # "MICROCOMPUTADOR PESSOAL NOTEBOOK"
+    { tipo = "material", class_code = 14786, confidence = "alta" },  # "MICROCOMPUTADOR PRODUÇÃO"
+    { tipo = "material", class_code = 14176, confidence = "alta" },  # "MICROCOMPUTADOR"
+    { tipo = "material", class_code = 17652, confidence = "alta" },  # "SERVIDOR APLICATIVO"
+    { tipo = "material", class_code = 14811, confidence = "alta" },  # "SERVIDOR ARQUIVO"
+    { tipo = "material", class_code = 12050, confidence = "alta" },  # "SERVIDOR DE REDE"
+    { tipo = "material", class_code = 239, confidence = "media" },  # "SERVIDOR IMPRESSÃO"
+    { tipo = "material", class_code = 14360, confidence = "media" },  # CÂMARA DE VÍDEO
+    { tipo = "material", class_code = 17951, confidence = "alta" },  # CÂMARA FOTOGRÁFICA
+    { tipo = "material", class_code = 13849, confidence = "alta" },  # CÂMERA DIGITAL
+    { tipo = "material", class_code = 14570, confidence = "alta" },  # CÂMERA FOTOGRÁFICA DIGITAL
+    { tipo = "material", class_code = 15692, confidence = "media" },  # CÂMERA VÍDEO
+    { tipo = "material", class_code = 15089, confidence = "media" },  # CONJUNTO COMPUTACIONAL INTEGRADO
+    { tipo = "material", class_code = 14420, confidence = "media" },  # DIGITALIZADOR DE IMAGEM
+    { tipo = "material", class_code = 1024, confidence = "media" },  # FILMADORA/MONITOR PORTÁTIL
+    { tipo = "material", class_code = 15875, confidence = "media" },  # FOTOCOPIADORA IMPRESSORA
+    { tipo = "material", class_code = 8309, confidence = "media" },  # IMPRESSORA - CARTÃO / CRACHÁ
+    { tipo = "material", class_code = 8320, confidence = "media" },  # IMPRESSORA 3D
+    { tipo = "material", class_code = 8311, confidence = "media" },  # IMPRESSORA CÓDIGO DE BARRAS
+    { tipo = "material", class_code = 8316, confidence = "alta" },  # IMPRESSORA DIGITAL
+    { tipo = "material", class_code = 16534, confidence = "media" },  # IMPRESSORA ETIQUETA
+    { tipo = "material", class_code = 8310, confidence = "media" },  # IMPRESSORA IDENTIFICADORA
+    { tipo = "material", class_code = 223, confidence = "alta" },  # IMPRESSORA JATO TINTA
+    { tipo = "material", class_code = 224, confidence = "alta" },  # IMPRESSORA LASER
+    { tipo = "material", class_code = 225, confidence = "alta" },  # IMPRESSORA MATRICIAL
+    { tipo = "material", class_code = 15287, confidence = "alta" },  # IMPRESSORA MONOCROMÁTICA
+    { tipo = "material", class_code = 226, confidence = "alta" },  # IMPRESSORA MULTIFUNCIONAL
+    { tipo = "material", class_code = 8313, confidence = "media" },  # IMPRESSORA TÉRMICA
+    { tipo = "material", class_code = 993, confidence = "alta" },  # MÁQUINA FOTOGRÁFICA
+    { tipo = "material", class_code = 6661, confidence = "alta" },  # MICROCOMPUTADOR
+    { tipo = "material", class_code = 6484, confidence = "alta" },  # MICROCOMPUTADOR ALL IN ONE
+    { tipo = "material", class_code = 9725, confidence = "alta" },  # MICROCOMPUTADOR PESSOAL TIPO LAPTOP
+    { tipo = "material", class_code = 8435, confidence = "alta" },  # NOTEBOOK
+    { tipo = "material", class_code = 238, confidence = "alta" },  # SCANNER
+    { tipo = "material", class_code = 10293, confidence = "alta" },  # SERVIDOR
+    { tipo = "material", class_code = 19246, confidence = "alta" },  # TABLET
+]

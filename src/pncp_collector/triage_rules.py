@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from . import categories
 from .models import TriageStatus
 
 __all__ = ["TriageStatus", "Clarity", "GRUPOS", "build_questions", "build_state", "decide"]
@@ -39,99 +40,12 @@ class Clarity:
 # Grupo -> (descricao do que ENTRA, do que NAO ENTRA, categorias de item cobertas).
 # As regras de entra/nao entra sao o resumo das do classificador de itens
 # (pesquisa-de-precos-pncp, core/classification/categories.py), para que a capa
-# e o item usem o mesmo criterio.
-GRUPOS: dict[str, dict[str, Any]] = {
-    "armamento": {
-        "entra": (
-            "Arma de fogo completa (pistola, revolver, fuzil, espingarda, carabina); arma nao "
-            "letal (taser/arma de choque, spray OC/CS, bastao/tonfa, granada de efeito moral); "
-            "municao de qualquer calibre, bala de borracha, cartucho 40mm; colete ou escudo "
-            "balistico (nivel NIJ/NBR, 'balistico', 'a prova de bala'); capacete operacional "
-            "(policial, tatico, antitumulto, balistico)."
-        ),
-        "nao_entra": (
-            "Carregador, coldre, mira, luneta, estojo, kit de limpeza, alvo, replica ou airsoft, "
-            "algema, colete tatico sem mencao balistica, capacete de moto, de obra ou de bombeiro."
-        ),
-        "categorias": ["arma_fogo", "arma_nao_letal", "municao", "protecao_balistica"],
-    },
-    "vestuario_operacional": {
-        # "Uniforme" sozinho dispara em merendeira e gari; o que distingue e o
-        # usuario ser forca de seguranca (validado em docs/validacao).
-        "entra": (
-            "Fardamento ou uniforme TATICO/OPERACIONAL de forca de seguranca (policia, guarda "
-            "municipal, defesa civil, bombeiros, agentes de transito, forcas armadas), coturno, "
-            "capa de colete, cinto de guarnicao."
-        ),
-        "nao_entra": (
-            "Uniforme de merendeira, cozinheira, gari/coleta de lixo, motorista escolar, agente "
-            "de saude, servidor administrativo ou aluno; uniforme social ou escolar; insignia ou "
-            "bordado avulso; EPI de obra, limpeza ou saude; jaleco; camiseta promocional."
-        ),
-        "categorias": ["vestuario_operacional"],
-    },
-    "viaturas": {
-        "entra": (
-            "Veiculo motorizado completo: sedan, SUV, picape, hatch, motocicleta, van, "
-            "micro-onibus, veiculo especial (comando movel, cela, resgate, unidade movel, "
-            "ambulancia)."
-        ),
-        "nao_entra": (
-            "Pneu, peca, oleo, lubrificante, pelicula, giroflex ou sirene avulsa, kit de "
-            "caracterizacao, locacao de veiculo, combustivel, manutencao de frota, seguro; "
-            "servico de transporte ou coleta FEITO com veiculos (coleta de lixo, transporte "
-            "escolar, servico veterinario com veiculo)."
-        ),
-        "categorias": ["viatura"],
-    },
-    "ti_comunicacao": {
-        "entra": (
-            "Equipamento de TI completo: desktop, notebook, tablet, impressora, scanner, "
-            "servidor; aparelho de comunicacao completo: radio HT portatil, radio veicular, "
-            "radio base; camera corporal de uso individual do agente (bodycam, body worn "
-            "camera, camera operacional portatil), comprada ou locada, inclusive solucao com "
-            "armazenamento e gestao das imagens."
-        ),
-        "nao_entra": (
-            "Toner, cartucho, monitor avulso, teclado, mouse, projetor, camera de seguranca fixa "
-            "ou CFTV, telefone "
-            "fixo, PABX, repetidora, bateria ou antena de radio, software, licenca, link de "
-            "dados, telefonia movel, servico de TI."
-        ),
-        "categorias": ["equip_ti", "equip_comunicacao", "camera_corporal"],
-    },
-    "drone_bicicleta": {
-        "entra": (
-            "Drone/RPAS completo (multirrotor ou asa fixa, com camera) ou estacao de controle; "
-            "bicicleta inteira para uso operacional (ciclopatrulha), inclusive eletrica."
-        ),
-        "nao_entra": (
-            "Bateria ou helice de drone, capacete de ciclista, bicicleta ergometrica, "
-            "patinete."
-        ),
-        "categorias": ["drone_rpas", "bicicleta"],
-    },
-    "servicos": {
-        "entra": (
-            "Organizacao de concurso publico, teste de aptidao fisica (TAF) ou avaliacao "
-            "psicologica de processo seletivo; vigilancia ou monitoramento eletronico (CFTV, "
-            "central de alarme, controle de acesso); aplicacao avulsa de testes de proficiencia "
-            "ou aptidao; instalacao, manutencao ou locacao de controle de acesso fisico "
-            "(catraca, cancela, biometria, fechadura eletronica)."
-        ),
-        "nao_entra": (
-            "Vigilancia humana presencial, escolta, transporte de valores, brigada de incendio, "
-            "portaria ou recepcao; curso de capacitacao; exame medico ocupacional; servico de "
-            "instalacao de cameras; limpeza; manutencao predial; TI em geral."
-        ),
-        "categorias": [
-            "servico_selecao",
-            "servico_seguranca",
-            "testes_proficiencia",
-            "manutencao_controle_acesso",
-        ],
-    },
-}
+# e o item usem o mesmo criterio. O texto de cada grupo mora em
+# `categories/_cover_groups.toml`; as categorias cobertas vem do campo `cover_group`
+# do arquivo de cada categoria (modulo `categories`). Nao se edita aqui.
+# Em "vestuario_operacional", "uniforme" sozinho dispara em merendeira e gari; o que
+# distingue e o usuario ser forca de seguranca (validado em docs/validacao).
+GRUPOS: dict[str, dict[str, Any]] = categories.cover_groups()
 
 # Grupos que sozinhos (sem a pergunta global) levam a compra a `potencial`. So os
 # de PRODUTO: o grupo `servicos` dispara em qualquer "prestacao de servicos"

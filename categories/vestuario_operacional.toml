@@ -1,0 +1,32 @@
+# Categoria `vestuario_operacional`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "vestuario_operacional"
+order = 11                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "vestuario_operacional"
+
+[criterion]
+includes = "Vestuario e equipamento individual textil de uso operacional de forca de seguranca (policia, guarda municipal, bombeiros, defesa civil, transito, forcas armadas): capa ou porta-colete, colete tatico SEM mencao balistica, farda ou fardamento operacional, gandola, calca tatica, coturno ou bota tatica, luva tatica, cinto de guarnicao."
+excludes = "colete balistico (protecao_balistica), capacete (protecao_balistica), uniforme social ou administrativo, uniforme escolar ou de merendeira, gari ou agente de saude, EPI de obra ou de limpeza (botina de seguranca, luva de raspa), vestuario civil, insignia, distintivo, brasao, bordado, tarjeta ou emblema avulso."
+neighbors = []
+
+[sieve]
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'coturno',
+    'fardamento',
+    '\yfarda\y',
+    'gandola',
+    'cal[cç]a t[aá]tica',
+    'cinto de guarni',
+    'porta[- ]colete',
+]
+
+[catalog]
+# Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
+# subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
+classes = [
+    { tipo = "material", class_code = 17272, confidence = "media" },  # CANELEIRA ANTITUMULTO
+    { tipo = "material", class_code = 13401, confidence = "alta" },  # CAPA COLETE BALÍSTICO
+    { tipo = "material", class_code = 1417, confidence = "media" },  # COTURNO
+    { tipo = "material", class_code = 14488, confidence = "alta" },  # COTURNO COMBATE INCÊNDIO
+    { tipo = "material", class_code = 13407, confidence = "alta" },  # VESTUÁRIO PARA COMBATE
+]

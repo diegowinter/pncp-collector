@@ -1,0 +1,35 @@
+# Categoria `arma_fogo`: tudo o que a define mora aqui (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
+name = "arma_fogo"
+order = 1                # posicao na lista que o rotulador le; `outros` por ultimo
+cover_group = "armamento"
+
+[criterion]
+includes = "A arma de fogo em si: pistola, revolver, fuzil, espingarda, carabina, submetralhadora, rifle, em qualquer calibre, inclusive a que dispara municao nao letal."
+excludes = "cano, ferrolho, gatilho, carregador avulso, mira, red dot, luneta, coldre, cinto tatico, porta-carregador, kit de limpeza, alvo, replica, airsoft, simulacro, pistola de cola, pistola de pintura ou de pulverizacao."
+neighbors = []
+
+[sieve]
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+patterns = [
+    'pistola',
+    'rev[oó]lver',
+    'fuzil',
+    'carabina',
+    'espingarda',
+    'submetralhadora',
+]
+
+[catalog]
+# Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
+# subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
+classes = [
+    { tipo = "material", class_code = 2994, confidence = "alta" },  # ARMA DE FOGO - EMPUNHÁVEL - MÉDIO PORTE
+    { tipo = "material", class_code = 2995, confidence = "alta" },  # ARMA DE FOGO DE PEQUENO PORTE - REVÓLVER / PISTOLA
+    { tipo = "material", class_code = 16660, confidence = "media" },  # ARMAS DE FOGO DE CALIBRE ACIMA DE 125MM ATÉ 150MM
+    { tipo = "material", class_code = 16658, confidence = "media" },  # ARMAS DE FOGO DE CALIBRE ACIMA DE 30MM ATÉ 75MM
+    { tipo = "material", class_code = 16659, confidence = "media" },  # ARMAS DE FOGO DE CALIBRE ACIMA DE 75MM ATÉ 125MM
+    { tipo = "material", class_code = 7889, confidence = "alta" },  # FUZIS
+    { tipo = "material", class_code = 9707, confidence = "alta" },  # METRALHADORAS
+    { tipo = "material", class_code = 10799, confidence = "alta" },  # PISTOLA
+    { tipo = "material", class_code = 11747, confidence = "alta" },  # RIFLES
+]

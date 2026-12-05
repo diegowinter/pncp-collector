@@ -1,0 +1,26 @@
+# Grupos da capa (triagem por objeto, triage_rules.GRUPOS). Quais categorias cada grupo cobre
+# vem do campo `cover_group` do arquivo de cada categoria; aqui fica so o texto do grupo.
+
+[armamento]
+includes = "Arma de fogo completa (pistola, revolver, fuzil, espingarda, carabina); arma nao letal (taser/arma de choque, spray OC/CS, bastao/tonfa, granada de efeito moral); municao de qualquer calibre, bala de borracha, cartucho 40mm; colete ou escudo balistico (nivel NIJ/NBR, 'balistico', 'a prova de bala'); capacete operacional (policial, tatico, antitumulto, balistico)."
+excludes = "Carregador, coldre, mira, luneta, estojo, kit de limpeza, alvo, replica ou airsoft, algema, colete tatico sem mencao balistica, capacete de moto, de obra ou de bombeiro."
+
+[vestuario_operacional]
+includes = "Fardamento ou uniforme TATICO/OPERACIONAL de forca de seguranca (policia, guarda municipal, defesa civil, bombeiros, agentes de transito, forcas armadas), coturno, capa de colete, cinto de guarnicao."
+excludes = "Uniforme de merendeira, cozinheira, gari/coleta de lixo, motorista escolar, agente de saude, servidor administrativo ou aluno; uniforme social ou escolar; insignia ou bordado avulso; EPI de obra, limpeza ou saude; jaleco; camiseta promocional."
+
+[viaturas]
+includes = "Veiculo motorizado completo: sedan, SUV, picape, hatch, motocicleta, van, micro-onibus, veiculo especial (comando movel, cela, resgate, unidade movel, ambulancia)."
+excludes = "Pneu, peca, oleo, lubrificante, pelicula, giroflex ou sirene avulsa, kit de caracterizacao, locacao de veiculo, combustivel, manutencao de frota, seguro; servico de transporte ou coleta FEITO com veiculos (coleta de lixo, transporte escolar, servico veterinario com veiculo)."
+
+[ti_comunicacao]
+includes = "Equipamento de TI completo: desktop, notebook, tablet, impressora, scanner, servidor; aparelho de comunicacao completo: radio HT portatil, radio veicular, radio base; camera corporal de uso individual do agente (bodycam, body worn camera, camera operacional portatil), comprada ou locada, inclusive solucao com armazenamento e gestao das imagens."
+excludes = "Toner, cartucho, monitor avulso, teclado, mouse, projetor, camera de seguranca fixa ou CFTV, telefone fixo, PABX, repetidora, bateria ou antena de radio, software, licenca, link de dados, telefonia movel, servico de TI."
+
+[drone_bicicleta]
+includes = "Drone/RPAS completo (multirrotor ou asa fixa, com camera) ou estacao de controle; bicicleta inteira para uso operacional (ciclopatrulha), inclusive eletrica."
+excludes = "Bateria ou helice de drone, capacete de ciclista, bicicleta ergometrica, patinete."
+
+[servicos]
+includes = "Organizacao de concurso publico, teste de aptidao fisica (TAF) ou avaliacao psicologica de processo seletivo; vigilancia ou monitoramento eletronico (CFTV, central de alarme, controle de acesso); aplicacao avulsa de testes de proficiencia ou aptidao; instalacao, manutencao ou locacao de controle de acesso fisico (catraca, cancela, biometria, fechadura eletronica)."
+excludes = "Vigilancia humana presencial, escolta, transporte de valores, brigada de incendio, portaria ou recepcao; curso de capacitacao; exame medico ocupacional; servico de instalacao de cameras; limpeza; manutencao predial; TI em geral."
