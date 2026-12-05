@@ -1,0 +1,116 @@
+# Fase 6: código do catálogo e descrição enriquecida
+
+## Resumo para o Diego
+
+Na entrega de 29/11, o código do catálogo e a descrição final foram feitos por mim, com
+ajudantes, numa conversa. Esta fase faz o sistema fazer isso sozinho, e melhor: hoje 19
+de cada 100 linhas têm código que contradiz a descrição (moto zero km com código de moto
+2005). Meta: 5 de cada 100. Custo: a medir; eu trago o valor antes.
+Depende das suas respostas às perguntas 1 e 3 do painel.
+
+## Para começar (agente)
+
+- Ler, nesta ordem: `CLAUDE.md` (raiz), `ESTADO.md`, este arquivo, `CONTRATOS.md`,
+  `MAPA_DO_CODIGO.md` e `GABARITO.md`.
+- Conferir no `ESTADO.md` se há resposta nova do Diego nas perguntas do painel.
+- `git status` e `uv run pytest`: árvore e testes no estado que a fase anterior deixou.
+- Fase 1 pronta. Melhor depois da fase 5 (menos linha errada chegando aqui).
+- Ver no `ESTADO.md` as respostas às perguntas 1 (modelo pago) e 3 (quem valida os tipos).
+- Medir os candidatos nas mesmas 500 descrições **antes** de escolher; levar ao Diego uma
+  tabela de três linhas (acerto, custo por mil, recomendação).
+- Catálogos compactos: `avulsos/pacote_2026-11-29/catalogo_*.txt`.
+
+# Detalhe (para o agente)
+
+**Objetivo:** a etapa `codificar` faz sozinha o que em 29/11 foi feito por subagentes numa
+conversa: confirma o escopo com a linha do PDF, escolhe o código CATMAT/CATSER e escreve a
+descrição enriquecida.
+
+## Ponto de partida (seções 4, 6 e 7 do levantamento)
+
+- A etapa automática atual acerta a classe em 65% e o item em 11% das linhas entregues.
+  Para item, não serve.
+- O código final (dos subagentes) tem **atributo contraditório em 19%** das linhas, cerca
+  de 1.560: é o erro mais frequente da entrega. Exemplo: código 320118 (moto cross, ano
+  2005, 14 cv) em 141 motos zero km.
+- 57 descrições idênticas receberam códigos diferentes. O mesmo tipo de veículo está em
+  classes irmãs (sedan em duas, van em três), o que quebra qualquer comparação por classe.
+- Descrição enriquecida: inventa em 2,4%, perde o essencial em 1,0%, vazia em 0,8%.
+- Há 15.471 decisões gravadas em `package_reviews` e o catálogo compacto por família.
+
+## Entregas
+
+1. **Decisão por descrição, guardada.** A unidade de trabalho é a descrição específica
+   distinta (linha do PDF + texto do PNCP + objeto do documento). Decidida uma vez, vale
+   para todo preço com a mesma descrição e não paga de novo. Isso também acaba com
+   "mesma descrição, códigos diferentes".
+2. **Descrição específica escolhida, não empilhada.** Entre a linha do PDF e o texto do
+   PNCP, usa-se a que nomeia o produto e tem mais atributo; a marca do PDF entra no campo
+   próprio. Linha que não descreve produto ("Item 06", só a cor) não vira descrição.
+3. **Escolha do código com o catálogo da família na frente**, como os subagentes fizeram,
+   mas por API e em lote. O modelo vê a família inteira (não dois candidatos por classe).
+4. **Conferidor de atributos por código.** Extrai os atributos fixos do item do catálogo
+   (tração, combustível, lugares, cilindrada, potência, carroceria, ano) e compara com a
+   descrição. Contradição derruba o código para o genérico da classe. A lista de atributos
+   de cada categoria fica no arquivo dela. Códigos com ano de fabricação antigo fixo ficam
+   numa lista de bloqueio.
+5. **Tipo de comparação.** Cada categoria define seus tipos (sedan, hatch, picape cabine
+   dupla, van de passageiros, moto até 160 cc...) e quais classes do catálogo caem em cada
+   um. A linha publicada leva o tipo, e é por ele que se agrupa preço.
+6. **Descrição enriquecida com trava:** só é gerada quando a específica descreve produto;
+   não pode afirmar atributo ausente da específica (conferido por código, pelos termos de
+   atributo); nada de tipo deduzido do nome comercial; sem corte mecânico no fim.
+7. **Última porta de escopo**: com a linha do PDF na frente, a etapa confirma ou derruba o
+   escopo que a etapa 3 deixou como `indefinido`, e acerta o grupo em não letal (arma ou
+   munição). O motivo fica gravado.
+8. **Escolha do modelo por medição**, antes de fixar: três candidatos nas mesmas 500
+   descrições do gabarito (Gemini em lote; Jev pelo endpoint de decisões, escolhendo entre
+   códigos candidatos; e a etapa atual como piso). Critério: acerto contra o gabarito
+   corrigido e custo por mil descrições.
+9. **Catálogo atualizado** e validade dos códigos já entregues conferida contra ele.
+
+## Metas
+
+| Medida | Hoje | Meta |
+|---|---|---|
+| Código com atributo contraditório | 19% | 5% |
+| Descrições idênticas com códigos diferentes | 57 | 0 |
+| Classe errada | 0,3% | 0,3% ou menos |
+| Linhas publicadas sem tipo de comparação | todas | 0 |
+| Enriquecida que inventa | 2,4% | 0,5% |
+| Enriquecida vazia de sentido | 0,8% | 0 |
+| Descrições decididas à mão ou por subagente numa rodada | 14.273 | 0 |
+| Custo por mil descrições novas | não medido | medido e com teto em `settings` |
+| Linhas com código genérico da classe | 2,9% | declarado; pode subir, e é aceitável |
+
+A última linha é de propósito: código genérico certo vale mais que específico errado.
+
+## Fora desta fase
+
+Treinar modelo local para escolher código (são 250 mil itens de catálogo; o caminho é
+modelo de linguagem com resposta guardada). Fica como estudo se o custo incomodar.
+
+## Riscos
+
+- O gabarito tem erro (os próprios 19%). A medição usa as 817 linhas da auditoria, que
+  têm veredito por quesito, e não a concordância cega com `package_reviews`.
+- Os tipos de comparação são decisão de negócio: proponho a lista de viatura e não letal
+  e você ou o Prof. Pedro valida (decisão 4 do README).
+- Segunda exceção à regra "modelo fechado só para treino" (decisão 2 do README).
+
+## Pronto quando
+
+- `medir`: código com atributo contraditório de 19% para 5% ou menos (com conferência nova).
+- Consulta: nenhuma `description_key` com dois códigos.
+- Toda linha de `export_rows` com `tipo_comparacao`.
+- Uma rodada de `atualizar` sem nenhuma decisão manual.
+
+## Para encerrar (agente)
+
+1. Rodar os testes e as medições das metas; anotar antes → depois.
+2. Corrigir `CONTRATOS.md` e `MAPA_DO_CODIGO.md` no que o código passou a fazer diferente.
+3. `ESTADO.md`: mudar a situação da fase no painel, acrescentar a entrada no diário
+   técnico (molde lá) e atualizar "Preciso de você" se surgiu decisão.
+4. Commit com as entregas da fase (convenção em `CLAUDE.md`; sem push).
+5. Mensagem final ao Diego no molde curto de `CLAUDE.md`: feito, funcionou, preciso de
+   você, próximo passo.

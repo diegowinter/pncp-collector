@@ -1,5 +1,9 @@
 # pncp-collector: continuar o trabalho em outro PC
 
+> **Histórico (até 2026-11-29).** Desde 2026-12-05 o ponto de entrada de uma sessão nova é
+> `CLAUDE.md` na raiz e `docs/plano_pipeline/ESTADO.md`. Este arquivo fica como registro das
+> decisões e medições anteriores; não é mais atualizado.
+
 Prompt de passagem escrito em 2026-11-16 por Claude, na sessão do PC antigo, para a sessão
 nova. Peça ao Claude para ler `docs/CONTINUAR_AQUI.md` na primeira mensagem. Quem fala com
 você é Diego Winter; o projeto é dele. A memória da sessão antiga está em
@@ -301,6 +305,35 @@ O que falta para isso virar pipeline:
   entregue saiu de `data/export/pacote_dados/monta_pacote.py`; unificar;
 - registrar `package_reviews` em `models.py` e numa migração.
 
+## Categoria nova: câmera corporal (2026-12-05)
+
+Pedido do Prof. Pedro: câmera corporal é muito usada no PLASEG, como produto ou como serviço
+de fornecimento. Virou a categoria `camera_corporal` (compra e locação/solução integrada na
+mesma categoria). O passo a passo para a próxima categoria está no README, seção
+"Acrescentar uma categoria".
+
+- A categoria é decidida **só** pela regra de texto `item_rules.CATEGORY_RULES`; o modelo
+  não pode escolhê-la (com 20 exemplos ele marcou 47 itens à toa e perdeu metade das câmeras).
+- Rótulos: `triar-itens --padrao REGEX` rotulou 1.330 descrições (US$ 0,17); 5 corrigidas à
+  mão (`label_model = 'manual-2026-12-05'`).
+- Modelo `itens-20261205-173455` (o anterior está em `models/backup-itens-20261123-135437`).
+  Previsão do banco inteiro: 67 min. Interesse >= 0,5 foi de 166.220 para 174.245 itens
+  (15.282 entraram, 7.257 saíram, efeito do retreino com os rótulos novos).
+- `detalhar --only-step CAD` depois da previsão: 9.481 resultados, 8.199 arquivos listados,
+  1h24.
+- Resultado: 24 itens em 22 compras, todos lidos e confirmados. 20 com preço homologado
+  válido (18 compras); 4 sem resultado (3 em andamento, 1 cancelado).
+- Rodada expressa das fases 6 e 7 só nessas 18 compras (`scripts/fatia_camera_corporal.py`,
+  descartável): 99 arquivos baixados, 98 PDFs lidos pelo Gemini em chamada avulsa por
+  US$ 0,46 (`PNCP_EXTRACTION_MAX_ATTEMPTS=1` para não repetir os 313 arquivos antigos em
+  erro). Casamento: 16 casados, 2 fracos, 2 pendentes (os dois itens da compra
+  03389126000198-1-000154/2024, Motorola).
+- Saída: `data/export/camera_corporal_2026-12-05/camera_corporal_itens.csv` (fora do git).
+- Não feito: catálogo (fase 8) e export no formato do pacote para a categoria; preço de
+  locação (por mês) e de compra (por unidade) estão na mesma lista, separar pela unidade.
+- O retreino mexeu no interesse das outras categorias: os ~15 mil itens que entraram já têm
+  preço e lista de arquivos, mas PDFs, extração e casamento deles seguem a fila normal.
+
 ## Armadilhas já vistas
 
 - Compra com 5.551 itens estourava os 65.535 parâmetros do Postgres: `upsert` agora grava em
@@ -321,7 +354,7 @@ O que falta para isso virar pipeline:
 - `README.md`: seções Triagem por objeto (fase 3), Rotulagem de itens (fase 4),
   Classificador local de itens (fase 5), Banco, Configuração.
 - `docs/validacao/README.md`: gabaritos humanos (200 compras de capa; 300 descrições de item).
-- `src/pncp_collector/item_rules.py`: as 15 categorias e a regex da peneira.
+- `src/pncp_collector/item_rules.py`: as 16 categorias (15 de interesse + outros), a regex da peneira e as regras por texto.
 - `src/pncp_collector/item_classifier.py`: treino e previsão.
 - `scripts/baixar_itens.py`: passo B para todas as compras.
 - Migrações para banco já existente: `docs/MIGRACAO_*.sql` (o dump já tem tudo aplicado).
