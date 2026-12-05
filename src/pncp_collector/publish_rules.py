@@ -1,0 +1,623 @@
+"""Regras puras das etapas `codificar` e `publicar` (plano do pipeline, fase 1).
+
+Sem rede e sem banco. Aqui mora o que o pacote de 2026-11-29 fazia em scripts avulsos
+(`avulsos/pacote_2026-11-29/`: `prepara.py`, `passo1_lotes.py`, `retrabalho_prepara.py`,
+`monta_pacote.py`), trazido como estava, mais o destino de cada preco-alvo:
+
+  - qual categoria ativa tem o item como alvo (`target_category`);
+  - a chave da decisao de uma descricao, igual a do pacote (`package_keys`), para que as
+    decisoes gravadas em `package_reviews` continuem valendo;
+  - a decisao da etapa automatica para a descricao que o pacote nao cobre
+    (`automatic_decision`);
+  - o destino do preco: publicado, andando ou retido com motivo (`decide`), e a linha de
+    exportacao (`build_row`);
+  - o filtro de preco muito longe da mediana da classe (`price_band_removals`).
+
+Os motivos de `retido` sao a lista fechada de docs/plano_pipeline/CONTRATOS.md, secao 5.
+Nenhuma regra nova de escopo, casamento ou codigo: isso e das fases 3 a 6.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import statistics
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from .ids import parse_ata_key, parse_compra_key, parse_contrato_key
+from .item_rules import normalize_descricao
+from .match_rules import CASADO, FRACO, GRUPO, NO_DOCUMENT, PENDENTE
+from .models import PriceState
+from .plaseg_export import (
+    BY_MODEL,
+    BY_NEAREST,
+    LOW_CONFIDENCE,
+    OTHER_LINKS,
+    _best,
+    clean_text,
+    end_of_term,
+    plain_upper,
+    specific_description,
+)
+
+# --- nomes das etapas e valores gravados --------------------------------------------
+
+CAPAS, ITENS, CLASSIFICAR, PRECOS = "capas", "itens", "classificar", "precos"
+PDFS, CASAR, CODIFICAR, PUBLICAR = "pdfs", "casar", "codificar", "publicar"
+
+DENTRO, FORA = "dentro", "fora"
+BY_PACKAGE = "package_reviews"
+BY_AUTOMATIC = "catalogo_automatico"
+SEM_PAR = "sem_par"  # o "nao consta" do modelo (match_prompt.SEM_PAR)
+
+# motivos de `retido` (CONTRATOS.md, secao 5)
+FORA_ESCOPO = "fora_escopo"
+SEM_ARQUIVO = "sem_arquivo"
+DOCUMENTO_ILEGIVEL = "documento_ilegivel"
+NAO_CASOU = "nao_casou"
+CASAMENTO_FRACO = "casamento_fraco"
+SEM_CODIGO = "sem_codigo"
+PRECO_FORA_DA_FAIXA = "preco_fora_da_faixa"
+
+# avisos na linha publicada (CONTRATOS.md, secao 6); os demais sao das fases 5 e 6
+WARN_SEM_UF = "sem_uf"
+WARN_DERIVADO = "contrato_derivado_de_ata"
+
+#: nome do grupo na chave do pacote de 2026-11-29 (prepara.py), quando difere da categoria
+LEGACY_GROUP = {"arma_nao_letal": "nao_letal"}
+#: `package_reviews.decision` -> coluna Grupo PLASEG (monta_pacote.GROUPS)
+PACKAGE_GROUPS = {"viatura": "Viatura", "arma_nao_letal": "Arma não letal", "municao_nao_letal": "Munição não letal"}
+
+PRICE_FACTOR = 20  # sai o preco 20 vezes acima ou abaixo da mediana da classe
+MIN_CLASS = 5  # so em classe com ao menos 5 precos
+UNIT_OF_MEASURE_NOTE = "unidade de medida"  # observacao do revisor: preco por grama, ml
+
+
+def compile_pg(pattern: str) -> re.Pattern[str]:
+    """Regex escrita na sintaxe do Postgres (`\\y` = fronteira de palavra), para o Python."""
+    return re.compile(pattern.replace(r"\y", r"\b"), re.IGNORECASE)
+
+
+# --- item-alvo de categoria ativa ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TargetRule:
+    category: str
+    #: descricao que bate entra na categoria, qualquer que seja a prevista
+    extra: re.Pattern[str] | None = None
+    #: categoria prevista -> regex: so itens dessa categoria que batem
+    from_categories: Mapping[str, re.Pattern[str]] = field(default_factory=dict)
+
+
+def target_rules(categories: Mapping[str, Any], active: Iterable[str]) -> list[TargetRule]:
+    """Uma regra por categoria ativa, na ordem do arquivo de categoria (`order`).
+    `categories` e o que `categories.load()` devolve; le o campo `[target]`."""
+    wanted = set(active)
+    rules = []
+    for name, category in categories.items():
+        if name not in wanted:
+            continue
+        target = getattr(category, "target", None) or {}
+        extra = target.get("extra_pattern")
+        rules.append(
+            TargetRule(
+                name,
+                compile_pg(extra) if extra else None,
+                {k: compile_pg(v) for k, v in (target.get("from_categories") or {}).items()},
+            )
+        )
+    return rules
+
+
+def target_category(predicted: str | None, descricao: str | None, rules: Sequence[TargetRule]) -> str | None:
+    """Categoria ativa que tem o item como alvo, ou None. A categoria prevista vale antes
+    das regras de texto: viatura que cita "spark" continua viatura."""
+    for rule in rules:
+        if predicted == rule.category:
+            return rule.category
+    text = descricao or ""
+    for rule in rules:
+        if rule.extra is not None and rule.extra.search(text):
+            return rule.category
+        pattern = rule.from_categories.get(predicted or "")
+        if pattern is not None and pattern.search(text):
+            return rule.category
+    return None
+
+
+# --- chave da decisao (a do pacote de 2026-11-29) -----------------------------------
+
+
+@dataclass(frozen=True)
+class PackageKeys:
+    #: descricao do PNCP + descricao especifica (prepara.py)
+    base: str
+    #: descricao do PNCP + linha do PDF + objeto do documento (retrabalho_prepara.py)
+    rework: str
+    api: str
+    specific: str
+    #: "pdf" quando a especifica e a linha do PDF, senao "pncp"
+    source_text: str
+
+
+def _md5(text: str) -> str:
+    return hashlib.md5(text.encode()).hexdigest()
+
+
+def package_keys(category: str, descricao: str | None, pdf_desc: str | None, document_object: str | None) -> PackageKeys:
+    """As duas chaves que o pacote usou para uma descricao. A do retrabalho vale antes: a
+    decisao dele substituiu a da descricao antiga nos precos que cobria."""
+    group = LEGACY_GROUP.get(category, category)
+    api = clean_text(descricao)
+    specific, _ = specific_description(descricao, pdf_desc)
+    pdf = clean_text(pdf_desc) if pdf_desc else ""
+    obj = clean_text(document_object)
+    norm = normalize_descricao
+    return PackageKeys(
+        base=_md5(f"{group}|{norm(api)}|{norm(specific)}")[:12],
+        rework="r" + _md5(f"{group}|{norm(api)}|{norm(pdf)}|{norm(obj)}")[:11],
+        api=api,
+        specific=specific,
+        source_text="pdf" if specific != api else "pncp",
+    )
+
+
+def enrichment_key(specific: str | None) -> str:
+    """Chave da descricao enriquecida do passo 3 do pacote (`p3_lotes.key`): um texto por
+    descricao especifica distinta."""
+    return "e" + _md5(normalize_descricao(" ".join((specific or "").split())))[:11]
+
+
+# --- escopo ---------------------------------------------------------------------------
+
+_SCOPE_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (kind, re.compile(pattern))
+    for kind, pattern in (
+        ("seguro", r"\bseguros?\b|apolice|sinistro"),
+        ("locacao", r"locac|alugu|\bunidade\b|\bmensal|\bdiaria"),
+        ("usado", r"leil|\busad|\bvenda\b|alienac|inservi|sucata"),
+        ("maquina", r"trator|retroescav|escavadeira|carregadeira|motonivel|maquina|compactador|empilhadeira|implemento"),
+        ("peca", r"\bpecas?\b|acessorio|\bpneu|\bbateria|componente"),
+        ("servico", r"servico|manutenc|transporte|\bfrete|conserto|reparo|instalac"),
+    )
+)
+
+
+def _plain(text: str | None) -> str:
+    return plain_upper(text).lower()
+
+
+def scope_reason(kind: str | None, note: str | None) -> str:
+    """`fora_escopo:<tipo>` a partir do texto livre que o revisor ou a regra do pacote
+    escreveu ("locação ou serviço", "unidade MÊS", "retroescavadeira"). O texto original
+    vai em `price_status.detail`; aqui so a gaveta da lista fechada."""
+    text = _plain(f"{kind or ''} {note or ''}")
+    for name, pattern in _SCOPE_KINDS:
+        if pattern.search(text):
+            return f"{FORA_ESCOPO}:{name}"
+    return f"{FORA_ESCOPO}:outro"
+
+
+def is_rental_unit(unit: str | None, rental_units: Iterable[str]) -> bool:
+    """A unidade e de locacao (mes, km, diaria, hora)? Palavra inteira, sem acento, com
+    ou sem plural: o que `passo1_lotes.RENTAL` fazia, lido de `scope.rental_units`."""
+    wanted = {_plain(u) for u in rental_units}
+    for token in re.findall(r"[a-z]+", _plain(unit)):
+        if token in wanted or token.rstrip("s") in wanted:
+            return True
+    return False
+
+
+# --- decisao de uma descricao ---------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Decision:
+    """Uma linha de `description_decisions`."""
+
+    description_key: str
+    category: str
+    scope_final: str
+    decided_by: str
+    descricao: str | None = None
+    descricao_especifica: str | None = None
+    source_text: str | None = None
+    note: str | None = None
+    grupo_plaseg: str | None = None
+    catalog_tipo: str | None = None
+    item_code: int | None = None
+    class_code: int | None = None
+    code_confidence: str | None = None
+    code_source: str | None = None
+    item_kind: str | None = None
+    enriched_description: str | None = None
+
+    def as_row(self) -> dict[str, Any]:
+        return dict(vars(self))
+
+
+def family_categories(category: Any) -> set[str]:
+    """Categorias cujas classes do catalogo contam como "da familia": a propria e as que
+    alimentam o alvo dela (`target.from_categories`: municao em arma_nao_letal)."""
+    return {category.name, *((category.target or {}).get("from_categories") or {})}
+
+
+def automatic_decision(
+    category: Any,
+    keys: PackageKeys,
+    found: Sequence[Any] | None,
+    class_category: Mapping[tuple[str, int], str],
+    nearest: Any | None = None,
+) -> Decision | None:
+    """Decisao da etapa automatica para a descricao que o pacote nao cobre, ou None se a
+    descricao ainda nao passou pelo catalogo (falta a etapa paga).
+
+    `found` = (catalog_tipo, class_code, class_name, item_code, confidence) de
+    `item_catalog_matches`. `class_category` = classes do catalogo que os arquivos de
+    categoria listam. O que valia no export automatico de 2026-11-29, mais o descarte
+    por classe de servico do `prepara.py`, agora com motivo gravado:
+
+      - sem classe, ou classe com confianca baixa: dentro, sem codigo (vira `sem_codigo`);
+      - classe de servico em categoria de aquisicao: fora;
+      - classe de outra familia (quando a categoria lista classes): fora;
+      - senao, dentro, com o item que o modelo apontou ou o mais proximo da classe, e
+        confianca `baixa` ate a fase 6.
+    """
+    if found is None:
+        return None
+    tipo, class_code, class_name, item_code, confidence = found
+    base = dict(
+        description_key=keys.base,
+        category=category.name,
+        decided_by=BY_AUTOMATIC,
+        descricao=keys.api,
+        descricao_especifica=keys.specific,
+        source_text=keys.source_text,
+    )
+    if class_code is None or confidence == LOW_CONFIDENCE:
+        note = "sem classe no catalogo" if class_code is None else "classe do catalogo com confianca baixa"
+        return Decision(scope_final=DENTRO, note=note, **base)
+    name = clean_text(class_name)
+    if tipo == "servico" and category.nature == "aquisicao":
+        return Decision(scope_final=FORA, note=f"classe de servico do catalogo: {name}", catalog_tipo=tipo, class_code=class_code, **base)
+    listed = {key for key, owner in class_category.items() if owner == category.name}
+    if listed and class_category.get((tipo, class_code)) not in family_categories(category):
+        return Decision(scope_final=FORA, note=f"classe do catalogo de outra familia: {name}", catalog_tipo=tipo, class_code=class_code, **base)
+    source = BY_MODEL if item_code else None
+    if not item_code and nearest is not None:
+        picked = nearest.pick(tipo, class_code, keys.specific)
+        if picked is not None:
+            item_code, source = picked[0], BY_NEAREST
+    return Decision(
+        scope_final=DENTRO,
+        grupo_plaseg=category.export_group or category.name,
+        catalog_tipo=tipo,
+        item_code=item_code,
+        class_code=class_code,
+        code_confidence=LOW_CONFIDENCE if item_code else None,
+        code_source=source,
+        note=None if item_code else f"classe sem item no catalogo: {name}",
+        **base,
+    )
+
+
+# --- destino de um preco ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Price:
+    """Preco-alvo: resultado valido de item de categoria ativa, com a situacao do casamento."""
+
+    compra_key: str
+    numero_item: int
+    sequencial_resultado: int
+    category: str
+    descricao: str | None = None
+    unidade: str | None = None
+    estimado: Decimal | None = None
+    quantidade: Decimal | None = None
+    valor: Decimal | None = None
+    fornecedor: str | None = None
+    data_resultado: date | None = None
+    match_status: str | None = None
+    match_reason: str | None = None
+    #: campo do PNCP no item: M ou S
+    material_ou_servico: str | None = None
+
+    @property
+    def key(self) -> tuple[str, int, int]:
+        return (self.compra_key, self.numero_item, self.sequencial_resultado)
+
+
+@dataclass
+class Context:
+    """Tudo o que `decide` consulta, ja lido do banco (`publish.load_context`).
+
+    Ligacao (`matches`): tupla (compra_key, numero_item, sequencial_resultado,
+    documento_tipo, documento_id, sequencial_documento, descricao da linha do PDF, url do
+    arquivo, extracted_index, method, vu da linha, qtd da linha), na ordem de gravacao.
+    Documento: (tipo, id, orgao, cnpj, uf, fim da vigencia, assinatura, derivado de ata,
+    objeto). As sete primeiras posicoes das duas sao as de `plaseg_export`."""
+
+    categories: Mapping[str, Any]
+    matches: Mapping[tuple[str, int, int], list[Sequence[Any]]] = field(default_factory=dict)
+    documents: Mapping[tuple[str, str], Sequence[Any]] = field(default_factory=dict)
+    uf_by_cnpj: Mapping[str, str] = field(default_factory=dict)
+    #: documento -> link do arquivo principal (contrato casado so pela capa)
+    cover_link: Mapping[str, str] = field(default_factory=dict)
+    decisions: Mapping[str, Decision] = field(default_factory=dict)
+    #: (tipo, codigo) -> (descricao do item, nome da classe, contexto da classe)
+    catalog_items: Mapping[tuple[str, int], Sequence[Any]] = field(default_factory=dict)
+    #: compra -> (arquivos ainda por ler, quantos deles ja enviados em lote)
+    waiting_files: Mapping[str, tuple[int, int]] = field(default_factory=dict)
+    #: compras com algum arquivo listado em ata ou contrato
+    listed_files: frozenset[str] = frozenset()
+    #: precos que a etapa com modelo ainda vai olhar
+    open_for_model: frozenset[tuple[str, int, int]] = frozenset()
+
+
+@dataclass
+class Outcome:
+    price: Price
+    stage: str
+    status: str
+    reason: str | None = None
+    detail: str | None = None
+    description_key: str | None = None
+    #: so com `publicado` (ou tirado depois pelo filtro de preco): a linha de exportacao
+    row: dict[str, Any] | None = None
+    #: observacao da decisao, para o filtro de preco
+    note: str | None = None
+
+    def status_row(self) -> dict[str, Any]:
+        return {
+            "compra_key": self.price.compra_key,
+            "numero_item": self.price.numero_item,
+            "sequencial_resultado": self.price.sequencial_resultado,
+            "category": self.price.category,
+            "stage": self.stage,
+            "status": self.status,
+            "reason": self.reason,
+            "detail": self.detail[:500] if self.detail else None,
+            "description_key": self.description_key,
+        }
+
+
+@dataclass(frozen=True)
+class Resolved:
+    """O documento que vai na linha de um preco casado e a decisao que vale para ele."""
+
+    best: Sequence[Any] | None
+    keys: PackageKeys | None = None
+    decision: Decision | None = None
+
+
+def resolve(price: Price, ctx: Context) -> Resolved:
+    """Melhor documento (`plaseg_export._best`: ata antes de contrato, com linha do PDF
+    antes de so a capa, o mais recente) e a decisao da descricao: a do retrabalho, senao a
+    da descricao."""
+    best = _best(ctx.matches.get(price.key, []), ctx.documents)
+    if best is None:
+        return Resolved(None)
+    document = ctx.documents[(best[3], best[4])]
+    keys = package_keys(price.category, price.descricao, best[6], document[8] if len(document) > 8 else None)
+    return Resolved(best, keys, ctx.decisions.get(keys.rework) or ctx.decisions.get(keys.base))
+
+
+def _retido(price: Price, stage: str, reason: str, detail: str | None = None, key: str | None = None) -> Outcome:
+    return Outcome(price, stage, PriceState.RETIDO, reason, detail, key)
+
+
+def _unmatched(price: Price, ctx: Context) -> Outcome:
+    """Preco que o casamento nao fechou: esta esperando arquivo, esperando o modelo, ou
+    parou com motivo."""
+    waiting, sent = ctx.waiting_files.get(price.compra_key, (0, 0))
+    status, reason = price.match_status, price.match_reason
+    if waiting:
+        state = PriceState.ESPERANDO if sent >= waiting else PriceState.ANDANDO
+        return Outcome(price, PDFS, state, detail=f"{waiting} arquivo(s) da compra por ler")
+    if status is None:
+        return Outcome(price, CASAR, PriceState.ANDANDO, detail="aguarda o casamento")
+    if status == PENDENTE and reason == NO_DOCUMENT:
+        if price.compra_key in ctx.listed_files:
+            return _retido(price, PDFS, DOCUMENTO_ILEGIVEL, "ha arquivo listado, mas nenhum com itens extraidos")
+        return _retido(price, PRECOS, SEM_ARQUIVO, "nenhum documento da compra com arquivo para ler")
+    if price.key in ctx.open_for_model:
+        return Outcome(price, CASAR, PriceState.ANDANDO, detail=f"regras: {reason or status}; aguarda o casamento com modelo")
+    if status == FRACO:
+        return _retido(price, CASAR, CASAMENTO_FRACO, "so ligacao fraca (capa do contrato ou sem sinal do item)")
+    if status == GRUPO:
+        return _retido(price, CASAR, CASAMENTO_FRACO, "empate entre linhas de mesmo preco")
+    if status == SEM_PAR:
+        return _retido(price, CASAR, NAO_CASOU, "o modelo nao achou o preco nos documentos")
+    return _retido(price, CASAR, NAO_CASOU, f"regras: {reason or status}")
+
+
+def _fora_reason(decision: Decision) -> str:
+    """Motivo de uma decisao `fora`. A do pacote traz texto livre do revisor; a da etapa
+    automatica so sabe a classe do catalogo: classe de servico e seguro, locacao ou
+    servico (o nome da classe pode citar maquina ou peca sem que o item o seja), e classe
+    de outra familia e `outro`."""
+    if decision.decided_by != BY_AUTOMATIC:
+        return scope_reason(decision.item_kind, decision.note)
+    if decision.catalog_tipo != "servico":
+        return f"{FORA_ESCOPO}:outro"
+    reason = scope_reason(None, decision.note)
+    return reason if reason in (f"{FORA_ESCOPO}:seguro", f"{FORA_ESCOPO}:locacao") else f"{FORA_ESCOPO}:servico"
+
+
+def decide(price: Price, ctx: Context) -> Outcome:
+    """Destino de um preco-alvo, sem o filtro de preco (que olha o conjunto: ver
+    `price_band_removals`)."""
+    if price.match_status != CASADO:
+        return _unmatched(price, ctx)
+    found = resolve(price, ctx)
+    best, keys, decision = found.best, found.keys, found.decision
+    if best is None:
+        return _retido(price, CASAR, NAO_CASOU, "casado sem ligacao unica com documento")
+    if decision is None:
+        return Outcome(
+            price, CODIFICAR, PriceState.ANDANDO, detail="descricao nova: aguarda o codigo da etapa automatica", description_key=keys.base
+        )
+    key = decision.description_key
+    if decision.scope_final == FORA:
+        detail = " | ".join(part for part in (decision.item_kind, decision.note) if part) or None
+        return _retido(price, CODIFICAR, _fora_reason(decision), detail, key)
+    category = ctx.categories[price.category]
+    item = ctx.catalog_items.get((decision.catalog_tipo or "material", decision.item_code)) if decision.item_code else None
+    if decision.decided_by == BY_AUTOMATIC:
+        # a regra do pacote (passo1_lotes) decidia por descricao; para descricao nova vale por preco
+        scope = category.scope or {}
+        if is_rental_unit(price.unidade, scope.get("rental_units") or ()):
+            return _retido(price, CODIFICAR, f"{FORA_ESCOPO}:locacao", f"unidade {clean_text(price.unidade)}", key)
+        floor = scope.get("min_estimated_price")
+        if floor is not None and float(price.valor or 0) < float(floor):
+            return _retido(price, CODIFICAR, f"{FORA_ESCOPO}:outro", f"preco abaixo de {floor}", key)
+        if item is None:
+            return _retido(price, CODIFICAR, SEM_CODIGO, decision.note, key)
+    link = best[7] or ctx.cover_link.get(best[4])
+    if not link:  # regra de Diego (2026-11-29): sem arquivo da ata ou do contrato, nao entra
+        return _retido(price, PRECOS, SEM_ARQUIVO, "documento sem arquivo publicado no PNCP", key)
+    row = build_row(price, ctx, best, link, decision, item, keys)
+    return Outcome(price, PUBLICAR, PriceState.PUBLICADO, description_key=key, row=row, note=decision.note)
+
+
+def build_row(
+    price: Price,
+    ctx: Context,
+    best: Sequence[Any],
+    link: str,
+    decision: Decision,
+    item: Sequence[Any] | None,
+    keys: PackageKeys,
+) -> dict[str, Any]:
+    """A linha de `export_rows`, com os valores em tipo proprio (numero, data); o texto no
+    formato do arquivo e montado em `export_file_row`."""
+    tipo, documento_id = best[3], best[4]
+    document = ctx.documents[(tipo, documento_id)]
+    _, _, orgao, cnpj, uf, term_end, signed = document[:7]
+    derived = bool(document[7]) if len(document) > 7 else False
+    compra = parse_compra_key(price.compra_key)
+    ata = parse_ata_key(documento_id) if tipo == "ata" else None
+    contrato = parse_contrato_key(documento_id) if tipo == "contrato" else None
+    linked = ctx.matches.get(price.key, [])
+    others = list(dict.fromkeys(m[7] for m in linked if m[7] and m[7] != link))
+    uf = uf or ctx.uf_by_cnpj.get(cnpj) or None
+    automatic = decision.decided_by == BY_AUTOMATIC
+    service = (decision.catalog_tipo or "material") == "servico"
+    warnings = [name for name, on in ((WARN_SEM_UF, not uf), (WARN_DERIVADO, derived)) if on]
+    extra = list(best[8:12]) + [None] * (4 - len(best[8:12]))
+    return {
+        "compra_key": price.compra_key,
+        "numero_item": price.numero_item,
+        "sequencial_resultado": price.sequencial_resultado,
+        "category": price.category,
+        "codigo_catalogo": decision.item_code if item else None,
+        "material_ou_servico": "Serviço" if service else "Material",
+        "tipo": clean_text(str(item[2] or "").split(";")[0]) if item else "",
+        "nome": clean_text(item[1]) if item else "",
+        "descricao_base": clean_text(item[0]) if item else "",
+        # pacote: a descricao sobre a qual o revisor decidiu; automatica: PDF, senao PNCP
+        "descricao_especifica": keys.specific if automatic else (decision.descricao_especifica or keys.specific),
+        "orgao": clean_text(orgao),
+        "cnpj_orgao": cnpj or "",
+        "uf": uf,
+        "numero_controle_pncp": documento_id,
+        "sequencial_compra": compra.sequencial if compra else None,
+        "sequencial_ata": ata.sequencial_ata if ata else None,
+        "ano": contrato.ano if contrato else compra.ano if compra else None,
+        "item": price.numero_item,
+        "unidade": clean_text(price.unidade),
+        "quantidade": price.quantidade,
+        "valor_homologado": price.valor,
+        "valor_estimado": price.estimado,
+        "fornecedor": clean_text(price.fornecedor),
+        "data_resultado": price.data_resultado,
+        "origem": "Ata" if tipo == "ata" else "Contrato",
+        "fim_vigencia": end_of_term(tipo, term_end, signed),
+        "link_pdf": link,
+        "outros_pdfs": " | ".join(others[:OTHER_LINKS]),
+        "codigo_atribuido_por": (decision.code_source or "") if automatic else BY_PACKAGE,
+        "grupo_plaseg": decision.grupo_plaseg,
+        "tipo_item": decision.item_kind or "",
+        "confianca_codigo": (decision.code_confidence or "") if item else "sem codigo",
+        "descricao_enriquecida": decision.enriched_description or "",
+        "tipo_comparacao": None,
+        "marca": None,
+        "match_method": extra[1],
+        "match_confidence": None,
+        "price_check": None,
+        "valor_unitario_pdf": _decimal(extra[2]),
+        "quantidade_pdf": _decimal(extra[3]),
+        "warnings": warnings,
+        "documento_tipo": tipo,
+        "documento_id": documento_id,
+        "sequencial_documento": best[5],
+        "extracted_index": extra[0],
+        "description_key": decision.description_key,
+    }
+
+
+def _decimal(value: Any) -> Decimal | None:
+    """Numero vindo do JSON da extracao -> as 4 casas da coluna (None se nao for numero)."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = Decimal(str(value))
+    except (ArithmeticError, ValueError):
+        return None
+    if not number.is_finite() or abs(number) >= Decimal(10) ** 14:
+        return None
+    return number.quantize(Decimal("0.0001"))
+
+
+# --- filtro de preco (monta_pacote.py) --------------------------------------------------
+
+
+def price_band_removals(outcomes: Sequence[Outcome]) -> dict[tuple[str, int, int], str]:
+    """Precos publicaveis que saem por estar muito longe da mediana da propria classe
+    (grupo + nome da classe, ou tipo do item quando nao ha codigo): chave -> o porque.
+    Regra do pacote, como estava: preco por unidade de medida (observacao do revisor),
+    preco zerado e, em classe com `MIN_CLASS` precos ou mais, `PRICE_FACTOR` vezes acima
+    ou abaixo da mediana. A fase 5 troca por conferencia contra o PDF."""
+    by_class: dict[tuple[Any, Any], list[float]] = {}
+    rows = [o for o in outcomes if o.row is not None]
+
+    def group(row: Mapping[str, Any]) -> tuple[Any, Any]:
+        return (row["grupo_plaseg"], row["nome"] or row["tipo_item"])
+
+    for outcome in rows:
+        by_class.setdefault(group(outcome.row), []).append(float(outcome.row["valor_homologado"] or 0))
+    removed: dict[tuple[str, int, int], str] = {}
+    for outcome in rows:
+        prices = by_class[group(outcome.row)]
+        price = float(outcome.row["valor_homologado"] or 0)
+        median = statistics.median(prices)
+        reason = None
+        if UNIT_OF_MEASURE_NOTE in (outcome.note or ""):
+            reason = "preco por unidade de medida (grama, ml), nao por peca"
+        elif price <= 0:
+            reason = "preco zerado"
+        elif len(prices) >= MIN_CLASS and price > median * PRICE_FACTOR:
+            reason = f"mais de {PRICE_FACTOR} vezes a mediana da classe ({median:.2f})"
+        elif len(prices) >= MIN_CLASS and price < median / PRICE_FACTOR:
+            reason = f"menos de 1/{PRICE_FACTOR} da mediana da classe ({median:.2f})"
+        if reason:
+            removed[outcome.price.key] = reason
+    return removed
+
+
+def decide_all(prices: Iterable[Price], ctx: Context) -> list[Outcome]:
+    """O destino de todos os precos-alvo, ja com o filtro de preco aplicado."""
+    outcomes = [decide(price, ctx) for price in prices]
+    removed = price_band_removals(outcomes)
+    for outcome in outcomes:
+        why = removed.get(outcome.price.key)
+        if why is not None:
+            outcome.status, outcome.reason, outcome.detail, outcome.row = PriceState.RETIDO, PRECO_FORA_DA_FAIXA, why, None
+    return outcomes

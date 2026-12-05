@@ -43,13 +43,15 @@ de PDF. Em `audit_verdicts`, `stratum` e `weight` = população ÷ amostra do es
 gravados; a conta ponderada de um quesito é
 `sum(weight) filter (where <quesito> = '<valor>') / sum(weight)` com `audit = 'B'`.
 
-**Atenção aos dois primeiros números do plano.** Conferido na fase 0, com os vereditos no
-banco: "sem nenhum apontamento" (58%) e "certas em escopo, casamento e preço" (81%) são a
-conta **bruta** na amostra (57,8% e 80,8%; é o que o `tallyB.py` imprime). A conta
-**ponderada** dá 67,1% e 94,1%. Os outros pontos de partida batem com a ponderada
-(casamento errado 0,6%, sem base 1,4%, preço errado 3,4%, código contraditório 19,0%). A
-fase 1, ao escrever o `medir`, tem de escolher uma das duas contas para essas duas metas e
-acertar o ponto de partida e a meta no README do plano; até lá, comparar bruto com bruto.
+**Os dois primeiros números do plano: vale a conta ponderada (decidido na fase 1).**
+"Sem nenhum apontamento" (58%) e "certas em escopo, casamento e preço" (81%) tinham sido
+divulgados pela conta **bruta** na amostra (57,8% e 80,8%; é o que o `tallyB.py` imprime).
+A conta **ponderada** dá 67,1% e 94,1%, e é a que o `medir` usa, porque é a mesma dos
+outros pontos de partida (casamento errado 0,6%, sem base 1,4%, preço errado 3,4%, código
+contraditório 19,0%) e porque a amostra exagera de propósito os estratos pequenos e
+piores: a bruta descreve a amostra, não a entrega. O README do plano foi acertado para
+67% e 94%. O `medir` imprime a bruta ao lado, para comparar com o número antigo. As metas
+(85% e 97%) ficaram como estavam; mudá-las é decisão do Diego (painel do `ESTADO.md`).
 
 **Auditoria A.** Um CSV por documento e um por erro (`instr_A.md`). Só PDFs de até 10
 páginas. A fase 4 acrescenta 40 PDFs longos.
@@ -79,8 +81,8 @@ entram em treino.
 |---|---|
 | Itens "viatura" que são compra de veículo (44%) | Entre os preços casados de categoria `viatura` que passam o filtro de interesse **atual**: os que têm decisão diferente de `fora` ÷ todos com decisão (incluindo os 5.267 de classe de serviço). Só no conjunto de teste quando houver modelo treinado |
 | Compras de verdade derrubadas pelo escopo | Entre os preços com decisão `viatura` (ou não letal) no teste: os que o filtro atual tira ÷ todos |
-| Linhas sem nenhum apontamento (58%) | Em B, ponderado: linhas com os seis quesitos `ok` ÷ total. Depois de uma correção, conta como "sem apontamento" a linha que continua publicada e cujo problema apontado foi consertado (regra da seção 4) |
-| Certas em escopo, casamento e preço (81%) | Em B, ponderado: os três quesitos `ok` |
+| Linhas sem nenhum apontamento (67%; sem peso, 58%) | Em B, ponderado: linhas com os seis quesitos `ok` ÷ total. Depois de uma correção, conta como "sem apontamento" a linha que continua publicada e cujo problema apontado foi consertado (regra da seção 4) |
+| Certas em escopo, casamento e preço (94%; sem peso, 81%) | Em B, ponderado: os três quesitos `ok` |
 | Casamento errado (0,6%) e sem base (1,4%) | Em B, ponderado: `casamento` = `errado`; `casamento` = `sem_base` |
 | Preço errado na entrega (3,4%) | Em B, ponderado: `preco` diferente de `ok` |
 | Código com atributo contraditório (19%) | Em B, ponderado: `codigo` = `atributo_contraditorio` |
@@ -110,8 +112,25 @@ Os vereditos entram em `audit_verdicts` com `audit = "B2"`, `"B3"`... e a meta d
 recalculada com eles. Sem conferência nova, a fase só pode declarar "problemas antigos
 resolvidos", não a taxa nova.
 
-`medir` imprime, para cada meta: ponto de partida, valor atual, meta, e de qual conjunto
-veio. Quando o valor depende de conferência nova ainda não feita, imprime "a conferir".
+`medir` (em vigor desde a fase 1; regras em `measure.py`) imprime, para cada meta: ponto
+de partida, valor de agora, meta, e de qual conjunto veio. Para as medidas de B, o valor
+de agora é contado sobre as linhas de B que **continuam publicadas e iguais** (mesmo
+documento, mesma linha do PDF, mesmo código); as que mudaram (caso 2 e parte do 4) saem da
+conta e aparecem como "a conferir", e as que saíram da publicação aparecem à parte (com
+apontamento = resolvido; certas no essencial = derrubadas). Sem linha nenhuma na conta, a
+medida imprime "a conferir".
+
+Como o `medir` calcula as que não vêm de B:
+
+- **Itens "viatura" que são compra de veículo**: `price_status` de categoria `viatura`
+  ligado a `description_decisions` pela `description_key`; dentro = decisão `dentro` e
+  motivo que não é `fora_escopo:*` ÷ todos com decisão. Não separa treino de teste (não
+  há modelo de escopo treinado).
+- **Preços que somem sem motivo gravado**: preços-alvo de agora sem linha em
+  `price_status`, mais os `retido` sem `reason`.
+
+Ao fim da fase 1 (2026-12-05), com 807 das 817 linhas de B publicadas e iguais: 67,1%,
+94,1%, 45,0% (8.845 de 19.670), 3,4%, 19,1% e 0 preços sem motivo (eram 5.267).
 
 ### 5. Reproduzir os números de 05/12
 

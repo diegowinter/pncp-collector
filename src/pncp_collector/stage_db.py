@@ -1,0 +1,431 @@
+"""Acesso ao banco das etapas do pipeline (`stages/`), do `status`, do `medir` e do
+`exportar`: o que o `DetailRepository` ja fazia mais as consultas do plano (fase 1).
+
+Tabelas novas: `price_status`, `export_rows`, `description_decisions` (formato em
+docs/plano_pipeline/CONTRATOS.md, secao 3). `price_status` e `export_rows` sao gravadas
+pela diferenca: so a linha que mudou e regravada, entao rodar duas vezes nao altera nada.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import delete, func, select, text, tuple_
+from sqlalchemy.dialects.postgresql import insert
+
+from .db import MAX_BIND_PARAMS, DetailRepository, upsert
+from .models import (
+    BUDGET_USD_DAY_KEY,
+    BUDGET_USD_MONTH_KEY,
+    CategoryRow,
+    CategoryStatus,
+    CollectionRun,
+    Compra,
+    DescriptionDecision,
+    DownloadStatus,
+    ExportRow,
+    ExtractionStatus,
+    FileExtraction,
+    ItemCatalogMatch,
+    ItemMatchRequest,
+    ItemsStatus,
+    PriceStatus,
+    Setting,
+)
+
+STAGE_RUN_PREFIX = "etapa:"
+LEGACY_MATCH_DATASET = "casamento_itens"
+STOPPED_BUDGET = "teto"  # o mesmo valor de `stages.base.STOPPED_BUDGET`
+
+_BUDGET_TEXT = {
+    BUDGET_USD_DAY_KEY: "Teto de gasto das etapas pagas, em dolares por dia. 0 = nenhuma chamada paga.",
+    BUDGET_USD_MONTH_KEY: "Teto de gasto das etapas pagas, em dolares por mes. 0 = nenhuma chamada paga.",
+}
+#: colunas que nao entram na comparacao "a linha mudou?"
+_CONTROL = {"collected_at", "updated_at", "run_id", "published_at"}
+_PRICE_KEY = ("compra_key", "numero_item", "sequencial_resultado")
+
+
+def _content_columns(model: Any) -> list[str]:
+    return [c.name for c in model.__table__.columns if c.name not in _CONTROL and c.name not in _PRICE_KEY]
+
+
+def _same(a: Any, b: Any) -> bool:
+    """Texto vazio e nulo contam como iguais; numero compara pelo valor, nao pelas casas."""
+    a = None if a == "" else a
+    b = None if b == "" else b
+    if a is None or b is None:
+        return a is None and b is None
+    if isinstance(a, Decimal) or isinstance(b, Decimal):
+        return Decimal(str(a)) == Decimal(str(b))
+    return a == b
+
+
+class StageRepository(DetailRepository):
+    # --- parametros (settings) --------------------------------------------------------
+
+    def budget_limits(self, default_day: float, default_month: float) -> tuple[float, float]:
+        """(teto do dia, teto do mes), em dolares. O banco manda; na primeira vez grava o
+        padrao (o do `.env`), que dali em diante so serve de semente."""
+        out = []
+        for key, default in ((BUDGET_USD_DAY_KEY, default_day), (BUDGET_USD_MONTH_KEY, default_month)):
+            row = self.session.get(Setting, key)
+            if row is None:
+                self.session.add(Setting(key=key, value=f"{default:g}", description=_BUDGET_TEXT[key]))
+                self.session.commit()
+                out.append(float(default))
+            else:
+                out.append(float(row.value))
+        return out[0], out[1]
+
+    def spent_usd(self, since: datetime) -> float:
+        """Gasto registrado pelas etapas desde `since` (`collection_runs`, `etapa:*`)."""
+        query = text(
+            "select coalesce(sum((stats->>'cost_usd')::numeric), 0) from collection_runs "
+            "where dataset like :prefix and started_at >= :since and stats ? 'cost_usd'"
+        )
+        return float(self.session.execute(query, {"prefix": f"{STAGE_RUN_PREFIX}%", "since": since}).scalar() or 0)
+
+    def average_cost(self, model: Any, default: float) -> float:
+        """Custo medio, em dolares, de uma unidade ja paga (arquivo, pedido, descricao)."""
+        value = self.session.scalar(select(func.avg(model.cost_usd)).where(model.cost_usd.is_not(None)))
+        return float(value) if value else default
+
+    def active_categories(self) -> list[str]:
+        query = select(CategoryRow.name).where(CategoryRow.status == CategoryStatus.ATIVA).order_by(CategoryRow.name)
+        return list(self.session.scalars(query))
+
+    # --- registro de rodada -----------------------------------------------------------
+
+    def last_stage_runs(self) -> dict[str, CollectionRun]:
+        """A ultima rodada registrada de cada etapa (`etapa:<nome>` -> linha)."""
+        latest = (
+            select(CollectionRun.dataset, func.max(CollectionRun.id).label("id"))
+            .where(CollectionRun.dataset.like(f"{STAGE_RUN_PREFIX}%"))
+            .group_by(CollectionRun.dataset)
+            .subquery()
+        )
+        query = select(CollectionRun).join(latest, CollectionRun.id == latest.c.id)
+        return {run.dataset[len(STAGE_RUN_PREFIX) :]: run for run in self.session.scalars(query)}
+
+    def last_match_start(self, stage_name: str) -> datetime | None:
+        """Inicio da ultima rodada de casamento que terminou (inteira, ou parada so pelo
+        teto de gasto): a da etapa, senao a do comando antigo. Extracao mais nova que isso pede casamento de novo."""
+        query = text(
+            """
+            select max(started_at) from collection_runs
+             where finished_at is not null
+               and ((dataset = :stage and coalesce(stats->>'stopped', '') in ('', :budget))
+                    or (dataset = :legacy and not exists
+                        (select 1 from collection_runs x where x.dataset = :stage and x.finished_at is not null
+                            and coalesce(x.stats->>'stopped', '') in ('', :budget))))
+            """
+        )
+        return self.session.execute(
+            query, {"stage": f"{STAGE_RUN_PREFIX}{stage_name}", "legacy": LEGACY_MATCH_DATASET, "budget": STOPPED_BUDGET}
+        ).scalar()
+
+    # --- pendencias das etapas ---------------------------------------------------------
+
+    def compras_without_items(self, max_attempts: int | None, count_only: bool = False) -> list[Any]:
+        """Compras cujos itens ainda nao foram baixados (pendente, ou erro ate o maximo
+        de tentativas), em ordem estavel. Todas as compras: o item decide, nao a capa.
+        `count_only` devolve so as chaves."""
+        query = select(Compra.compra_key if count_only else Compra).where(
+            Compra.items_status.in_([ItemsStatus.PENDENTE, ItemsStatus.ERRO])
+        )
+        if max_attempts is not None:
+            query = query.where(~((Compra.items_status == ItemsStatus.ERRO) & (Compra.items_attempts >= max_attempts)))
+        return list(self.session.scalars(query.order_by(Compra.compra_key)))
+
+    def match_pending_compras(self, min_interest: float, compra_keys: Iterable[str], since: datetime | None) -> list[str]:
+        """Compras do recorte que as regras do casamento precisam (re)ver: com preco
+        valido de item de interesse ainda sem situacao, ou com extracao gravada depois
+        de `since` (a ultima rodada de casamento)."""
+        wanted = set(compra_keys)
+        found = set(
+            self.session.scalars(
+                text(
+                    """
+                    select distinct r.compra_key
+                      from itens_resultados r
+                      join itens i on i.compra_key = r.compra_key and i.numero_item = r.numero_item
+                      left join item_match_status s on s.compra_key = r.compra_key and s.numero_item = r.numero_item
+                           and s.sequencial_resultado = r.sequencial_resultado
+                     where r.is_valid and s.compra_key is null
+                       and i.predicted_interest >= :limiar
+                       and i.situacao_compra_item_nome = 'Homologado' and i.tem_resultado
+                    """
+                ),
+                {"limiar": min_interest},
+            )
+        )
+        if since is not None:
+            found.update(
+                key
+                for key in self.session.scalars(
+                    text(
+                        """
+                        select a.compra_key from file_extractions e
+                          join atas a on a.numero_controle_pncp_ata = e.documento_id
+                         where e.documento_tipo = 'ata' and e.status = 'ok' and e.extracted_at > :since
+                         union
+                        select c.compra_key from file_extractions e
+                          join contratos c on c.numero_controle_pncp = e.documento_id
+                         where e.documento_tipo = 'contrato' and e.status = 'ok' and e.extracted_at > :since
+                        """
+                    ),
+                    {"since": since},
+                )
+                if key
+            )
+        return sorted(found & wanted)
+
+    def count_waiting_match_requests(self) -> int:
+        return self.session.scalar(
+            select(func.count()).select_from(ItemMatchRequest).where(ItemMatchRequest.status == ExtractionStatus.ENVIADO)
+        ) or 0
+
+    def count_waiting_catalog(self) -> int:
+        return self.session.scalar(
+            select(func.count()).select_from(ItemCatalogMatch).where(ItemCatalogMatch.status == ExtractionStatus.ENVIADO)
+        ) or 0
+
+    def catalog_unanswered(self, norms: Iterable[str]) -> set[str]:
+        """Das descricoes dadas, as que ja estao na fila do catalogo sem resposta `ok`."""
+        wanted = set(norms)
+        query = select(ItemCatalogMatch.descricao_norm).where(ItemCatalogMatch.status != ExtractionStatus.OK)
+        return {norm for norm in self.session.scalars(query) if norm in wanted}
+
+    def seed_catalog_descriptions(self, rows: Sequence[dict[str, Any]]) -> int:
+        """Poe na fila do catalogo as descricoes dadas ({descricao_norm, descricao,
+        material_ou_servico}); as que ja existem ficam como estao."""
+        size = MAX_BIND_PARAMS // len(ItemCatalogMatch.__table__.columns)
+        for start in range(0, len(rows), size):
+            self.session.execute(insert(ItemCatalogMatch).values(list(rows[start : start + size])).on_conflict_do_nothing())
+        return len(rows)
+
+    # --- leitura para `codificar` e `publicar` ----------------------------------------
+
+    def valid_interest_prices(self, min_interest: float) -> list[Any]:
+        """Todo preco valido de item de interesse, com a situacao do casamento. Quem e
+        alvo de categoria ativa e decidido depois, por `publish_rules.target_category`."""
+        return list(
+            self.session.execute(
+                text(
+                    """
+                    select r.compra_key, r.numero_item, r.sequencial_resultado, i.predicted_category,
+                           i.descricao, i.unidade_medida, i.valor_unitario_estimado, r.quantidade_homologada,
+                           r.valor_unitario_homologado, r.nome_razao_social_fornecedor, r.data_resultado,
+                           s.status, s.reason, i.material_ou_servico
+                      from itens_resultados r
+                      join itens i on i.compra_key = r.compra_key and i.numero_item = r.numero_item
+                      left join item_match_status s on s.compra_key = r.compra_key and s.numero_item = r.numero_item
+                           and s.sequencial_resultado = r.sequencial_resultado
+                     where r.is_valid and i.predicted_interest >= :limiar
+                       and i.situacao_compra_item_nome = 'Homologado' and i.tem_resultado
+                     order by 1, 2, 3
+                    """
+                ),
+                {"limiar": min_interest},
+            )
+        )
+
+    def publish_inputs(self) -> dict[str, list[Any]]:
+        """Ligacoes unicas, capas dos documentos, links e UF: o que `publish_rules.Context`
+        precisa alem dos precos. As posicoes iniciais de `matches` e `documents` sao as de
+        `plaseg_export_inputs`, para a escolha do documento ser a mesma."""
+        run = lambda sql: list(self.session.execute(text(sql)))  # noqa: E731
+        return {
+            "matches": run(
+                """
+                select m.compra_key, m.numero_item, m.sequencial_resultado, m.documento_tipo,
+                       m.documento_id, m.sequencial_documento,
+                       case when m.extracted_index is not null
+                            then e.items -> m.extracted_index ->> 'desc' end,
+                       a.url, m.extracted_index, m.method,
+                       case when m.extracted_index is not null
+                            then e.items -> m.extracted_index -> 'vu' end,
+                       case when m.extracted_index is not null
+                            then e.items -> m.extracted_index -> 'qtd' end
+                  from item_matches m
+                  left join file_extractions e on e.documento_tipo = m.documento_tipo
+                       and e.documento_id = m.documento_id and e.sequencial_documento = m.sequencial_documento
+                  left join arquivos a on a.documento_tipo = m.documento_tipo
+                       and a.documento_id = m.documento_id and a.sequencial_documento = m.sequencial_documento
+                 where m.kind = 'unico'
+                 order by m.id
+                """
+            ),
+            "documents": run(
+                """
+                select 'ata', numero_controle_pncp_ata, nome_orgao, cnpj_orgao, null, vigencia_fim, data_assinatura,
+                       false, objeto_contratacao
+                  from atas
+                 where numero_controle_pncp_ata in
+                       (select documento_id from item_matches where kind = 'unico' and documento_tipo = 'ata')
+                 union all
+                select 'contrato', numero_controle_pncp, orgao_entidade_razao_social, orgao_entidade_cnpj,
+                       unidade_orgao_uf_sigla, data_vigencia_fim, data_assinatura, derived_from_ata, objeto_contrato
+                  from contratos
+                 where numero_controle_pncp in
+                       (select documento_id from item_matches where kind = 'unico' and documento_tipo = 'contrato')
+                """
+            ),
+            # a capa da ata nao traz UF: vale a que o mesmo orgao mais usa nos contratos
+            "uf_by_cnpj": run(
+                """
+                select orgao_entidade_cnpj, mode() within group (order by unidade_orgao_uf_sigla)
+                  from contratos
+                 where orgao_entidade_cnpj is not null and unidade_orgao_uf_sigla is not null
+                 group by 1
+                """
+            ),
+            # contrato casado so pela capa: o link e o do arquivo principal dele
+            "cover_links": run(
+                """
+                select documento_id, url from arquivos
+                 where url is not null and documento_id in (select documento_id from item_matches where kind = 'unico')
+                 order by documento_id, is_target_type desc, sequencial_documento
+                """
+            ),
+        }
+
+    def catalog_answers(self) -> dict[str, tuple[Any, ...]]:
+        """descricao normalizada -> (catalog_tipo, class_code, class_name, item_code,
+        confidence) das descricoes que a etapa automatica do catalogo ja respondeu."""
+        query = select(
+            ItemCatalogMatch.descricao_norm,
+            ItemCatalogMatch.catalog_tipo,
+            ItemCatalogMatch.class_code,
+            ItemCatalogMatch.class_name,
+            ItemCatalogMatch.item_code,
+            ItemCatalogMatch.confidence,
+        ).where(ItemCatalogMatch.status == ExtractionStatus.OK)
+        return {row[0]: tuple(row[1:]) for row in self.session.execute(query)}
+
+    def catalog_items_by_code(self, codes: Iterable[tuple[str, int]]) -> dict[tuple[str, int], tuple[Any, ...]]:
+        """(tipo, codigo) -> (descricao do item, nome da classe, contexto da classe)."""
+        wanted = sorted(set(codes))
+        out: dict[tuple[str, int], tuple[Any, ...]] = {}
+        query = text(
+            """
+            select i.tipo, i.codigo, i.descricao, c.name, c.context
+              from catalog_items i
+              join catalog_classes c on c.tipo = i.tipo and c.class_code = i.class_code
+             where i.tipo = :tipo and i.codigo = any(:codes)
+            """
+        )
+        for tipo in sorted({t for t, _ in wanted}):
+            codes_of = [code for t, code in wanted if t == tipo]
+            for row in self.session.execute(query, {"tipo": tipo, "codes": codes_of}):
+                out[(row[0], row[1])] = tuple(row[2:])
+        return out
+
+    def description_decisions(self) -> list[DescriptionDecision]:
+        return list(self.session.scalars(select(DescriptionDecision)))
+
+    def upsert_description_decisions(self, rows: Sequence[dict[str, Any]]) -> int:
+        return upsert(self.session, DescriptionDecision, rows)
+
+    def file_wait_state(
+        self,
+        min_interest: float,
+        compra_keys: Sequence[str],
+        download_max_attempts: int | None,
+        extraction_max_attempts: int | None,
+    ) -> tuple[dict[str, tuple[int, int]], set[str]]:
+        """(compra -> (arquivos ainda por ler, quantos deles ja enviados em lote), compras
+        com algum arquivo listado). "Por ler": falta baixar, ou e PDF baixado sem extracao
+        fechada; arquivo que esgotou as tentativas ou nao e PDF nao conta."""
+        pairs, listed = self.files_to_read_by_compra(min_interest, compra_keys=compra_keys)
+        extraction = {
+            (row[0], row[1], row[2]): (row[3], row[4] or 0)
+            for row in self.session.execute(
+                select(
+                    FileExtraction.documento_tipo,
+                    FileExtraction.documento_id,
+                    FileExtraction.sequencial_documento,
+                    FileExtraction.status,
+                    FileExtraction.attempts,
+                )
+            )
+        }
+        out: dict[str, tuple[int, int]] = {}
+        for compra, row in pairs:
+            waiting = sent = False
+            if row.download_status != DownloadStatus.OK:
+                exhausted = download_max_attempts is not None and row.download_attempts >= download_max_attempts
+                waiting = bool(row.url) and not (row.download_status == DownloadStatus.ERRO and exhausted)
+            elif row.file_ext == "pdf":
+                status, attempts = extraction.get(row.key, (None, 0))
+                if status == ExtractionStatus.ENVIADO:
+                    waiting = sent = True
+                elif status == ExtractionStatus.ERRO:
+                    waiting = extraction_max_attempts is None or attempts < extraction_max_attempts
+                else:
+                    waiting = status is None
+            if waiting:
+                total, in_batch = out.get(compra, (0, 0))
+                out[compra] = (total + 1, in_batch + sent)
+        return out, listed
+
+    # --- gravacao pela diferenca -------------------------------------------------------
+
+    def _sync(self, model: Any, rows: Sequence[dict[str, Any]], extra: dict[str, Any], dry_run: bool) -> dict[str, int]:
+        columns = _content_columns(model)
+        key_columns = [getattr(model, name) for name in _PRICE_KEY]
+        current = {
+            tuple(row[:3]): row[3:]
+            for row in self.session.execute(select(*key_columns, *(getattr(model, c) for c in columns)))
+        }
+        changed: list[dict[str, Any]] = []
+        created = 0
+        seen: set[tuple[Any, ...]] = set()
+        for row in rows:
+            key = tuple(row[name] for name in _PRICE_KEY)
+            seen.add(key)
+            old = current.get(key)
+            if old is None:
+                created += 1
+            elif all(_same(row.get(c), value) for c, value in zip(columns, old)):
+                continue
+            changed.append({c: row.get(c) for c in (*_PRICE_KEY, *columns)} | extra)
+        gone = [key for key in current if key not in seen]
+        report = {"created": created, "updated": len(changed) - created, "deleted": len(gone)}
+        if dry_run:
+            return report
+        upsert(self.session, model, changed)
+        for start in range(0, len(gone), 5000):
+            self.session.execute(delete(model).where(tuple_(*key_columns).in_(gone[start : start + 5000])))
+        return report
+
+    def sync_price_status(self, rows: Sequence[dict[str, Any]], run_id: int | None, dry_run: bool = False) -> dict[str, int]:
+        """Deixa `price_status` igual a `rows`; so a linha que mudou ganha o `run_id`."""
+        return self._sync(PriceStatus, rows, {"run_id": run_id}, dry_run)
+
+    def sync_export_rows(self, rows: Sequence[dict[str, Any]], run_id: int | None, dry_run: bool = False) -> dict[str, int]:
+        """Deixa `export_rows` igual a `rows`: substitui a linha que mudou e apaga a que
+        deixou de valer (o motivo fica em `price_status`)."""
+        return self._sync(ExportRow, rows, {"run_id": run_id, "published_at": func.now()}, dry_run)
+
+    # --- status, medir e exportar ------------------------------------------------------
+
+    def price_funnel(self) -> list[tuple[str, str, str, str | None, int]]:
+        """(categoria, etapa, situacao, motivo, precos) de `price_status`."""
+        query = (
+            select(PriceStatus.category, PriceStatus.stage, PriceStatus.status, PriceStatus.reason, func.count())
+            .group_by(PriceStatus.category, PriceStatus.stage, PriceStatus.status, PriceStatus.reason)
+            .order_by(PriceStatus.category, PriceStatus.stage, PriceStatus.status, PriceStatus.reason)
+        )
+        return [tuple(row) for row in self.session.execute(query)]
+
+    def export_rows(self) -> list[ExportRow]:
+        query = select(ExportRow).order_by(
+            ExportRow.grupo_plaseg, ExportRow.nome, ExportRow.tipo_item, ExportRow.valor_homologado,
+            ExportRow.compra_key, ExportRow.numero_item, ExportRow.sequencial_resultado,
+        )  # fmt: skip
+        return list(self.session.scalars(query))

@@ -90,6 +90,26 @@ def _copia(tmp_path: Path) -> Path:
     return target
 
 
+def test_alvo_extra_so_na_arma_nao_letal():
+    loaded = categories.load()
+    target = loaded["arma_nao_letal"].target
+    assert re.search(target["extra_pattern"].replace(r"\y", r"\b"), "Dispositivo SPARK", re.IGNORECASE)
+    assert list(target["from_categories"]) == ["municao"]
+    assert all(not c.target for name, c in loaded.items() if name != "arma_nao_letal")
+
+
+def test_alvo_invalido_e_recusado(tmp_path):
+    folder = _copia(tmp_path)
+    path = folder / "viatura.toml"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original + "\n[target]\nextra_pattern = 'viatura('\n", encoding="utf-8")
+    with pytest.raises(CategoryError, match="viatura.toml.*regex invalida"):
+        categories.load(folder)
+    path.write_text(original + "\n[target]\noutra_coisa = 1\n", encoding="utf-8")
+    with pytest.raises(CategoryError, match=r"\[target\]: campos desconhecidos"):
+        categories.load(folder)
+
+
 def test_arquivo_invalido_diz_qual_e_o_que(tmp_path):
     folder = _copia(tmp_path)
     path = folder / "viatura.toml"

@@ -138,6 +138,12 @@ class Settings(BaseSettings):
     catalog_embedding_dims: int = Field(default=768, ge=128, le=3072)
     extraction_batch_max_bytes: int = Field(default=300_000_000, ge=1_000_000)
 
+    # Teto de gasto das etapas pagas do `atualizar` (leitura de PDF, casamento com modelo,
+    # catalogo), em dolares por dia e por mes. So semeia o banco na primeira vez: o valor
+    # em vigor fica na tabela `settings` (budget_usd_day, budget_usd_month). 0 = nao gasta.
+    budget_usd_day: float = Field(default=0.0, ge=0.0)
+    budget_usd_month: float = Field(default=0.0, ge=0.0)
+
     # Pasta dos arquivos de categoria (`categories/<nome>.toml`). Vazio = a pasta
     # `categories/` na raiz do repositorio.
     categories_dir: str = ""

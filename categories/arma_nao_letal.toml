@@ -34,6 +34,15 @@ patterns = [
 [scope]
 nature = "aquisicao"
 
+[target]
+# Itens que entram como alvo desta categoria sem o classificador os ter posto nela. Veio
+# como estava da rodada de 28 e 29/11 (fatia_viatura_nao_letal.py e prepara.py do pacote):
+# o taser pelos nomes de catalogo, em qualquer categoria prevista, e a municao nao letal
+# que o classificador poe em `municao`. A fase 3 troca isto por classificacao.
+# regex em sintaxe do Postgres (ARE): `\y` e fronteira de palavra
+extra_pattern = 'taser|incapacitante|dardos? energizad|\yspark\y|eletro-?choque|arma de choque'
+from_categories = { municao = 'elast[oô]mero|borracha|n[aã]o[ -]?leta|menos[ -]?leta|menor potencial|40 ?mm|lacrimog|impacto controlado|dardo|taser|spark' }
+
 [catalog]
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.

@@ -41,7 +41,7 @@ from .item_labeling import SLICES, ItemLabeler, render_label_summary
 from .matching import ItemMatcher, ModelMatcher, render_match_summary, render_model_match_summary
 from .models import LabelStatus, TriageStatus
 from .pipeline import Collector, render_summary
-from .plaseg_export import export as export_plaseg, render_export_summary
+from .plaseg_export import export as export_plaseg, render_export_summary, write_export
 from .triage import Triager, render_triage_summary
 
 REFERENCE_HELP = (
@@ -49,7 +49,13 @@ REFERENCE_HELP = (
     "se nao houver, hoje."
 )
 
-app = typer.Typer(help="Coletor de atas e contratos do PNCP.", no_args_is_help=True)
+app = typer.Typer(
+    help="Pesquisa de precos a partir de atas e contratos do PNCP. O caminho principal e "
+    "`atualizar` (roda as etapas), `status` (o funil), `medir` (as metas) e `exportar` (os "
+    "arquivos). Os comandos de antes do pipeline (atas, contratos, detalhar, prever-itens, "
+    "extrair-itens, casar-itens...) continuam funcionando, fora desta lista.",
+    no_args_is_help=True,
+)
 console = Console()
 
 
@@ -82,7 +88,7 @@ def init_db() -> None:
     console.print("[green]Schema criado.[/green]")
 
 
-@app.command("reset-db")
+@app.command("reset-db", hidden=True)
 def reset_db(
     yes: Annotated[bool, typer.Option("--yes", help="Confirma a exclusao.")] = False,
 ) -> None:
@@ -121,7 +127,7 @@ def _init_database(engine) -> None:
         )
 
 
-@app.command()
+@app.command(hidden=True)
 def atas(
     reference: Annotated[
         str | None,
@@ -136,7 +142,7 @@ def atas(
     render_summary(console, "atas", collector.collect_atas(today))
 
 
-@app.command()
+@app.command(hidden=True)
 def contratos(
     reference: Annotated[
         str | None,
@@ -151,7 +157,7 @@ def contratos(
     render_summary(console, "contratos", collector.collect_contratos(today))
 
 
-@app.command()
+@app.command(hidden=True)
 def detalhar(
     tipo: Annotated[
         str, typer.Option("--tipo", help="ata, contrato ou all.")
@@ -247,7 +253,7 @@ def _render_interest(title: str, counts: dict[str, int]) -> None:
     console.print(table)
 
 
-@app.command()
+@app.command(hidden=True)
 def limiar(
     valor: Annotated[
         str | None,
@@ -306,7 +312,7 @@ def _parse_triage_statuses(value: str | None) -> list[str] | None:
     return parts
 
 
-@app.command()
+@app.command(hidden=True)
 def triar(
     status: Annotated[
         str | None,
@@ -351,7 +357,7 @@ def triar(
     render_triage_summary(console, stats, settings)
 
 
-@app.command("triar-itens")
+@app.command("triar-itens", hidden=True)
 def triar_itens(
     status: Annotated[
         str | None,
@@ -426,7 +432,7 @@ def triar_itens(
     render_label_summary(console, stats)
 
 
-@app.command("treinar-itens")
+@app.command("treinar-itens", hidden=True)
 def treinar_itens(
     class_weight: Annotated[
         str | None,
@@ -454,7 +460,7 @@ def treinar_itens(
     render_train_summary(console, stats)
 
 
-@app.command("prever-itens")
+@app.command("prever-itens", hidden=True)
 def prever_itens(
     refresh: Annotated[
         bool, typer.Option("--refresh", help="Refaz tambem itens ja previstos por este modelo.")
@@ -484,7 +490,7 @@ def _check_tipo(tipo: str | None) -> None:
         raise typer.Exit(code=2)
 
 
-@app.command("baixar-arquivos")
+@app.command("baixar-arquivos", hidden=True)
 def baixar_arquivos(
     tipo: Annotated[
         str | None, typer.Option("--tipo", help="So ata ou so contrato. Padrao: os dois.")
@@ -519,7 +525,7 @@ def baixar_arquivos(
     render_download_summary(console, stats)
 
 
-@app.command("extrair-itens")
+@app.command("extrair-itens", hidden=True)
 def extrair_itens(
     tipo: Annotated[
         str | None, typer.Option("--tipo", help="So ata ou so contrato. Padrao: os dois.")
@@ -608,7 +614,7 @@ def extrair_itens(
     render_extraction_summary(console, stats)
 
 
-@app.command("casar-itens")
+@app.command("casar-itens", hidden=True)
 def casar_itens(
     modelo: Annotated[
         bool,
@@ -655,7 +661,7 @@ def casar_itens(
     render_match_summary(console, ItemMatcher(settings, console).run(_interest_threshold()))
 
 
-@app.command("carregar-catalogo")
+@app.command("carregar-catalogo", hidden=True)
 def carregar_catalogo(
     materiais: Annotated[Path, typer.Option("--materiais", help="Parquet do CATMAT (itens de material).")],
     servicos: Annotated[Path, typer.Option("--servicos", help="Parquet do CATSER (servicos).")],
@@ -665,7 +671,7 @@ def carregar_catalogo(
     console.print(f"Catalogo no banco: {counts['items']:,} itens em {counts['classes']:,} classes.")
 
 
-@app.command("classificar-catalogo")
+@app.command("classificar-catalogo", hidden=True)
 def classificar_catalogo(
     limit: Annotated[
         int | None, typer.Option("--limit", help="Poe na fila so N descricoes novas (piloto).")
@@ -690,7 +696,7 @@ def classificar_catalogo(
     render_catalog_summary(console, stats)
 
 
-@app.command("exportar-plaseg")
+@app.command("exportar-plaseg", hidden=True)
 def exportar_plaseg(
     saida: Annotated[
         Path | None, typer.Option("--saida", help="Pasta dos arquivos. Padrao: PNCP_EXPORT_DIR (data/export).")
@@ -706,9 +712,10 @@ def exportar_plaseg(
     render_export_summary(console, stats)
 
 
-@app.command()
-def status() -> None:
-    """Quanto falta: documentos por detail_status e compras por items/results_status."""
+@app.command("status-detalhe", hidden=True)
+def status_detalhe() -> None:
+    """O status de antes do pipeline: documentos por detail_status, compras por
+    items/results_status, arquivos e triagem."""
     with _repository() as repo:
         documents = repo.count_documents_by_status()
         compras = repo.count_compras_by_status()
@@ -759,7 +766,7 @@ def status() -> None:
     console.print(table)
 
 
-@app.command()
+@app.command(hidden=True)
 def all(
     reference: Annotated[
         str | None,
@@ -781,6 +788,243 @@ def all(
     render_summary(console, "contratos", collector.collect_contratos(today))
     if not skip_detail:
         render_detail_summary(console, Detailer(settings, console).run())
+
+
+# --- pipeline (plano, fase 1): atualizar, status, medir, exportar ----------------------
+
+
+def _stage_context():
+    from .stages import StageContext
+
+    return StageContext(config=settings, console=console)
+
+
+def _count(value: int) -> str:
+    """1234567 -> "1.234.567"."""
+    return f"{value:,}".replace(",", ".")
+
+
+def _percent(value: float | None) -> str:
+    return "a conferir" if value is None else f"{value:.1f}%".replace(".", ",")
+
+
+@app.command()
+def atualizar(
+    ate: Annotated[
+        str | None, typer.Option("--ate", help="Roda da primeira etapa ate esta (ex.: precos).")
+    ] = None,
+    so: Annotated[str | None, typer.Option("--so", help="Roda so esta etapa (ex.: publicar).")] = None,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Roda as etapas do pipeline, em ordem, fazendo so o que falta.
+
+    capas, itens, classificar, precos (tudo; sem custo) e pdfs, casar, codificar,
+    publicar (so categorias ativas). As etapas pagas respeitam o teto de gasto guardado no
+    banco (settings: budget_usd_day e budget_usd_month; 0 = nao gasta) e nunca ficam
+    esperando lote: enviam, e a rodada seguinte coleta. Interrompido, e so rodar de novo.
+    """
+    from .stages import STAGE_NAMES, build_budget, build_scope, run_pipeline
+
+    _setup_logging(verbose)
+    for name in (ate, so):
+        if name is not None and name not in STAGE_NAMES:
+            console.print(f"[red]Etapa desconhecida: {name}. Use uma de: {', '.join(STAGE_NAMES)}.[/red]")
+            raise typer.Exit(code=2)
+    if ate and so:
+        console.print("[red]Use --ate ou --so, um de cada vez.[/red]")
+        raise typer.Exit(code=2)
+    context = _stage_context()
+    scope = build_scope(context)
+    budget = build_budget(context)
+    console.print(
+        f"Categorias ativas: {', '.join(scope.categories) or 'nenhuma'}. "
+        f"Teto de gasto: US$ {budget.day_limit:g} por dia, US$ {budget.month_limit:g} por mes "
+        f"(gasto: US$ {budget.spent_day:.2f} hoje, US$ {budget.spent_month:.2f} no mes)."
+    )
+
+    def show(outcome) -> None:
+        result = outcome.result
+        if result is None:
+            console.print(f"  {outcome.name}: nada a fazer")
+            return
+        parts = [f"faltava {_count(outcome.pending)}", f"feito {_count(result.processed)}"]
+        if result.waiting:
+            parts.append(f"esperando lote {_count(result.waiting)}")
+        if result.failed:
+            parts.append(f"falhou {_count(result.failed)}")
+        if result.cost_usd:
+            parts.append(f"US$ {result.cost_usd:.2f}")
+        if result.stopped:
+            parts.append(f"parou: {result.stopped}")
+        console.print(f"  {outcome.name}: " + ", ".join(parts))
+        not_sent = result.details.get("not_sent")
+        if not_sent:
+            what, count = next((k, v) for k, v in not_sent.items() if k != "estimated_usd")
+            what = {"files": "arquivos", "descriptions": "descricoes"}.get(what, what)
+            console.print(
+                f"    [yellow]nao enviado por falta de teto: {_count(count)} ({what}), "
+                f"cerca de US$ {not_sent['estimated_usd']:.2f}[/yellow]"
+            )
+
+    try:
+        run_pipeline(context, only=so, until=ate, scope=scope, budget=budget, on_stage=show)
+    except GeminiError as exc:
+        console.print(f"[red]Interrompido pelo Gemini: {exc}[/red]")
+        console.print("O que ja foi gravado esta no banco; rode de novo para continuar.")
+        raise typer.Exit(code=1) from None
+    except KeyboardInterrupt:
+        console.print("[yellow]Interrompido. O que ja foi gravado esta no banco; rode de novo para continuar.[/yellow]")
+        raise typer.Exit(code=130) from None
+
+
+@app.command()
+def status() -> None:
+    """O funil: o que falta em cada etapa, a ultima rodada de cada uma, onde esta cada
+    preco das categorias ativas (com o motivo quando parou) e o gasto do mes."""
+    from .stages import STAGES, build_budget, build_scope
+
+    context = _stage_context()
+    scope = build_scope(context)
+    budget = build_budget(context)
+    with context.repository_factory() as repo:
+        runs = repo.last_stage_runs()
+        funnel = repo.price_funnel()
+
+    table = Table(title="Etapas")
+    for column, justify in (("Etapa", "left"), ("Falta", "right"), ("Ultima rodada", "left"), ("Feito", "right"), ("Esperando", "right"), ("US$", "right"), ("Parou", "left")):
+        table.add_column(column, justify=justify)
+    for stage_class in STAGES:
+        stage = stage_class(context)
+        run = runs.get(stage.name)
+        stats = (run.stats or {}) if run is not None else {}
+        table.add_row(
+            stage.name,
+            f"{_count(stage.pending(scope))}",
+            f"{run.started_at.astimezone():%d/%m %H:%M}" if run is not None else "-",
+            f"{_count(stats.get('processed', 0))}" if run is not None else "-",
+            f"{_count(stats.get('waiting', 0))}" if run is not None else "-",
+            f"{stats.get('cost_usd', 0):.2f}" if run is not None else "-",
+            stats.get("stopped") or "",
+        )
+    console.print(table)
+
+    table = Table(title=f"Precos das categorias ativas ({', '.join(scope.categories)})")
+    for column, justify in (("Categoria", "left"), ("Etapa", "left"), ("Situacao", "left"), ("Motivo", "left"), ("Precos", "right")):
+        table.add_column(column, justify=justify)
+    totals: dict[str, int] = {}
+    for category, stage_name, state, reason, count in funnel:
+        table.add_row(category, stage_name, state, reason or "", f"{_count(count)}")
+        totals[state] = totals.get(state, 0) + count
+    console.print(table)
+    if funnel:
+        console.print("Total: " + ", ".join(f"{state} {_count(count)}" for state, count in sorted(totals.items())))
+    else:
+        console.print("[yellow]Nenhum preco com estado ainda: rode `atualizar`.[/yellow]")
+    console.print(
+        f"Gasto das etapas: US$ {budget.spent_day:.2f} hoje e US$ {budget.spent_month:.2f} no mes "
+        f"(teto: US$ {budget.day_limit:g} por dia, US$ {budget.month_limit:g} por mes)."
+    )
+
+
+@app.command()
+def medir() -> None:
+    """Compara o estado atual com a lista de conferencia e imprime as metas do plano:
+    ponto de partida (2026-12-05), valor de agora, meta e de onde vem o numero."""
+    from . import categories as category_files
+    from .measure import BASELINE, GOALS, collect
+    from .publish import load_targets
+    from .stages import build_scope
+
+    context = _stage_context()
+    scope = build_scope(context)
+    with context.repository_factory() as repo:
+        targets = load_targets(repo, category_files.load(), scope.categories, scope.min_interest)
+        data = collect(repo, targets)
+    report = data["b"]
+    rates = report.rates
+    source_b = f"auditoria B, {report.kept} de {report.total} linhas (com peso)"
+    viatura = 100.0 * data["viatura_inside"] / data["viatura_decided"] if data["viatura_decided"] else None
+    lost = data["without_status"] + data["held_without_reason"]
+
+    table = Table(title="Metas do plano")
+    for column, justify in (("Medida", "left"), ("Partida", "right"), ("Agora", "right"), ("Meta", "right"), ("De onde vem", "left")):
+        table.add_column(column, justify=justify)
+    table.add_row(
+        "Linhas entregues sem nenhum apontamento",
+        f"{_percent(BASELINE['sem_apontamento'])} (sem peso: {_percent(BASELINE['sem_apontamento_bruto'])})",
+        f"{_percent(rates['sem_apontamento'])} (sem peso: {_percent(rates['sem_apontamento_bruto'])})",
+        _percent(GOALS["sem_apontamento"]),
+        source_b,
+    )
+    table.add_row(
+        "Linhas certas em escopo, casamento e preco",
+        f"{_percent(BASELINE['essencial_ok'])} (sem peso: {_percent(BASELINE['essencial_ok_bruto'])})",
+        f"{_percent(rates['essencial_ok'])} (sem peso: {_percent(rates['essencial_ok_bruto'])})",
+        _percent(GOALS["essencial_ok"]),
+        source_b,
+    )
+    table.add_row(
+        'Itens "viatura" que sao compra de veiculo',
+        _percent(BASELINE["viatura_compra"]),
+        _percent(viatura),
+        _percent(GOALS["viatura_compra"]),
+        f"{_count(data['viatura_inside'])} de {_count(data['viatura_decided'])} precos de viatura casados e decididos",
+    )
+    table.add_row("Preco errado na entrega", _percent(BASELINE["preco_errado"]), _percent(rates["preco_errado"]), _percent(GOALS["preco_errado"]), source_b)
+    table.add_row(
+        "Codigo com atributo contraditorio",
+        _percent(BASELINE["codigo_contraditorio"]),
+        _percent(rates["codigo_contraditorio"]),
+        _percent(GOALS["codigo_contraditorio"]),
+        source_b,
+    )
+    table.add_row(
+        "Precos que somem sem motivo gravado",
+        f"{_count(BASELINE['sem_motivo'])}",
+        f"{_count(lost)}",
+        f"{_count(GOALS['sem_motivo'])}",
+        f"{_count(data['targets'])} precos-alvo; {_count(data['without_status'])} sem estado, {_count(data['held_without_reason'])} retidos sem motivo",
+    )
+    console.print(table)
+
+    table = Table(title="Apoio")
+    table.add_column("Medida")
+    table.add_column("Partida", justify="right")
+    table.add_column("Agora", justify="right")
+    table.add_row("Linhas na tabela de exportacao", f"{_count(BASELINE['entregues'])}", f"{_count(data['published'])}")
+    table.add_row("Casamento errado", _percent(BASELINE["casamento_errado"]), _percent(rates["casamento_errado"]))
+    table.add_row("Casamento sem base", _percent(BASELINE["casamento_sem_base"]), _percent(rates["casamento_sem_base"]))
+    table.add_row("Linhas da auditoria B que mudaram (a conferir)", "0", f"{_count(report.changed)}")
+    table.add_row("Linhas da auditoria B que sairam, com apontamento", "0", f"{_count(report.removed_with_issue)}")
+    table.add_row(
+        "Linhas certas que sairam da publicacao", "0", f"{_count(report.removed_right)} de {_count(report.essential_right)}"
+    )
+    console.print(table)
+    console.print(
+        "As taxas da auditoria B valem para as linhas dela que continuam publicadas e iguais; "
+        "linha que mudou so entra depois de conferida de novo (GABARITO.md, secao 4)."
+    )
+
+
+@app.command()
+def exportar(
+    saida: Annotated[
+        Path | None, typer.Option("--saida", help="Pasta dos arquivos. Padrao: PNCP_EXPORT_DIR (data/export).")
+    ] = None,
+) -> None:
+    """Despeja a tabela de exportacao (`export_rows`) em XLSX e CSV: as colunas do arquivo
+    entregue em 2026-11-29 e, depois, as de controle. Nao decide nada: quem monta a tabela
+    e a etapa `publicar` do `atualizar`."""
+    context = _stage_context()
+    with context.repository_factory() as repo:
+        rows = repo.export_rows()
+        if not rows:
+            console.print("[yellow]A tabela de exportacao esta vazia: rode `atualizar` antes.[/yellow]")
+            raise typer.Exit(code=1)
+        paths = write_export(rows, saida or Path(settings.export_dir))
+    console.print(f"{_count(len(rows))} linhas exportadas:")
+    for path in paths:
+        console.print(f"  {path}")
 
 
 if __name__ == "__main__":

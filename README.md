@@ -24,15 +24,41 @@ não precisa de migração (o `create_all` cria); migração é para alterar tab
 semear dado, sempre idempotente.
 
 O que foi pontual (pilotos, fatias, a montagem manual do pacote de 29/11, a auditoria de
-05/12) está em `avulsos/`, com um LEIAME; em `scripts/` fica só o que o pipeline usa.
+05/12) está em `avulsos/`, com um LEIAME.
 
 ## Uso
+
+O caminho principal são quatro comandos (plano em `docs/plano_pipeline/`):
+
+```bash
+uv run pncp-collector atualizar              # roda as oito etapas, em ordem, fazendo só o que falta
+uv run pncp-collector atualizar --ate precos # da primeira etapa até a indicada
+uv run pncp-collector atualizar --so publicar  # só uma etapa
+uv run pncp-collector status                 # o funil: o que falta por etapa e onde está cada preço
+uv run pncp-collector medir                  # as metas do plano contra a lista de conferência
+uv run pncp-collector exportar               # despeja a tabela de exportação em XLSX e CSV
+```
+
+As etapas, na ordem: `capas`, `itens`, `classificar`, `precos` (valem para tudo, sem custo)
+e `pdfs`, `casar`, `codificar`, `publicar` (só para as categorias `ativa` na tabela
+`categories`). Cada uma olha o banco, faz o que falta e pode ser interrompida. As etapas
+pagas respeitam o teto de gasto guardado na tabela `settings` (`budget_usd_day` e
+`budget_usd_month`, em dólares; nascem em 0, isto é, nenhuma chamada paga) e nunca ficam
+esperando lote do Gemini: enviam, e a rodada seguinte coleta. Todo preço das categorias
+ativas tem uma linha em `price_status` (etapa, situação e, quando parou, o motivo); os
+publicados estão em `export_rows`, que é o que o `exportar` despeja. Na fase 1 do plano a
+etapa `capas` só retoma varredura incompleta; varredura nova ainda se começa por `atas` e
+`contratos`.
+
+### Comandos de antes do pipeline
+
+Continuam funcionando, fora da lista do `--help`. São as peças que as etapas chamam:
 
 ```bash
 uv run pncp-collector atas          # fase 1: varredura por vigência
 uv run pncp-collector contratos     # fase 1: varredura por publicação
 uv run pncp-collector triar --origem ata   # fase 3: triagem pelo objeto (modelo de decisões), só compras de atas
-uv run python scripts/baixar_itens.py      # passo B para todas as compras de ata, sem passar pelo passo A
+uv run python avulsos/utilitarios/baixar_itens.py   # passo B fora do `detalhar` (hoje e a etapa `itens`)
 uv run pncp-collector triar-itens          # fase 4: rotula descrições de item para treinar o classificador local
 uv run pncp-collector treinar-itens        # fase 5: treina o classificador local com item_labels (modelo em models/)
 uv run pncp-collector prever-itens         # fase 5: grava categoria prevista, confiança e interesse em cada item
@@ -43,7 +69,7 @@ uv run pncp-collector limiar        # mostra o limiar de interesse do passo C (g
 uv run pncp-collector limiar 0.4    # muda o limiar e mostra quantos itens passam a entrar
 uv run pncp-collector baixar-arquivos   # fase 6: baixa os arquivos das atas e contratos do recorte
 uv run pncp-collector extrair-itens --limit 20 --amostra   # fase 6: Gemini lista os itens de cada PDF (custa dinheiro)
-uv run pncp-collector status        # quanto falta, por status
+uv run pncp-collector status-detalhe   # o status antigo: documentos e compras por estado
 uv run pncp-collector all           # atas → contratos → detalhar (a ordem importa)
 uv run pncp-collector all --reference 2026-09-08 --skip-detail -v
 ```
@@ -70,7 +96,7 @@ chamada por item. Por isso `detalhar` só busca resultado dos itens que o classi
 "O limiar mora no banco" na fase 5), `Homologado` e com `temResultado`. Com o filtro:
 
 - o passo C não depende de documento nem do passo A: vale para qualquer compra com itens
-  baixados (inclusive as do `scripts/baixar_itens.py`);
+  baixados (inclusive as da etapa `itens`);
 - o passo A só toca as capas de compras em que algum item de interesse fechou com preço
   válido (`is_valid`), e o D fecha esses documentos. Compra de interesse sem nenhum preço
   válido não gasta chamada de arquivos;

@@ -2,20 +2,21 @@
 
 ## Resumo para o Diego
 
-Este arquivo diz onde cada parte do sistema mora hoje e para onde vai no pipeline novo.
-Serve para uma sessão nova não perder tempo procurando. Também lista os "remendos" feitos
-na entrega de 29/11, que precisam virar regra de verdade. Nada aqui pede decisão sua.
+Este arquivo diz onde cada parte do sistema mora e para onde vai no pipeline novo. Serve
+para uma sessão nova não perder tempo procurando. Também lista os "remendos" feitos na
+entrega de 29/11: desde a fase 1 todos estão dentro do sistema, com teste, e as fases 3 a 6
+os trocam por regra de verdade. Nada aqui pede decisão sua.
 
 ## Detalhe (para o agente)
 
-Retrato de 2026-12-05, ao fim da fase 0. Se o código tiver mudado, o código vence: corrija
+Retrato de 2026-12-05, ao fim da fase 1. Se o código tiver mudado, o código vence: corrija
 este arquivo na seção "Para encerrar" da fase.
 
-### 1. Módulos (`src/pncp_collector/`, 12,1 mil linhas)
+### 1. Módulos (`src/pncp_collector/`, 14,4 mil linhas)
 
 | Módulo | O que faz | Etapa nova | Destino |
 |---|---|---|---|
-| `cli.py` | 18 comandos typer, cerca de 60 opções | todas | encolhe para 5 comandos (fase 1) |
+| `cli.py` | Na ajuda: `init-db`, `atualizar`, `status`, `medir`, `exportar`. Os 16 comandos de antes continuam funcionando, escondidos (`hidden=True`); o `status` antigo é `status-detalhe` | todas | ganha `categoria` (fase 7) |
 | `config.py` | `Settings` lido do `.env` (prefixo `PNCP_`) | todas | fica |
 | `client.py` | HTTP do PNCP: consulta e detalhe, retry, limite de taxa | 1, 2, 4 | fica |
 | `pipeline.py` | `Collector`: varredura dia a dia, retomada por dia e página | 1 | fica; ganha a diferença (fase 2). Apesar do nome, **não** é o pipeline novo |
@@ -33,34 +34,42 @@ este arquivo na seção "Para encerrar" da fase.
 | `match_rules.py` | regras puras do casamento (`match_compra`) | 6 | fica; fase 5 mexe aqui |
 | `matching.py`, `match_prompt.py` | `ItemMatcher` (regras), `ModelMatcher` (modelo de texto em lote) | 6 | ficam |
 | `catalog.py`, `catalog_rules.py` | carga do CATMAT/CATSER, vetores, escolha de classe e item | 7 | base da etapa 7; a escolha de item é refeita (fase 6) |
-| `catalog_openrouter.py`, `openrouter.py` | TEMPORÁRIOS de 28/11 (Gemini sem crédito) | — | `avulsos/` |
-| `plaseg_export.py` | export antigo em arquivo; define as 25 colunas | 8 | vira a etapa `publicar` + `exportar` |
-| `db.py` | engine, upsert em lote, `sync_categories`, `DetailRepository` (99 funções) | todas | fica; consultas novas entram aqui |
-| `models.py` | ORM das tabelas (desde a fase 0: `CategoryRow`, `PackageReview`, `AuditVerdict`, `SchemaMigration`) | todas | ganha as demais tabelas de `CONTRATOS.md` |
+| `plaseg_export.py` | formatos do arquivo, escolha do documento (`_best`), descrição específica; o export antigo (`export`, comando `exportar-plaseg`); desde a fase 1, `export_file_row` e `write_export` (despejo de `export_rows`) | 8 e `exportar` | fica |
+| `stages/` (fase 1) | uma etapa por arquivo (`capas`, `itens`, `classificar`, `precos`, `pdfs`, `casar`, `codificar`, `publicar`), finas; `base.py` tem `Stage`, `Scope`, `Budget`, `StageResult`, `Targets`; `__init__.py` tem a ordem e o `run_pipeline` | todas | cada fase mexe na etapa dela |
+| `publish_rules.py` (fase 1) | regras puras de `codificar` e `publicar`: item-alvo, chave do pacote, decisão automática, destino do preço (`decide`), linha de exportação, filtro de preço. É onde moram os remendos da seção 4 | 7 e 8 | as fases 3, 5 e 6 trocam as regras |
+| `publish.py` (fase 1) | lê do banco os preços-alvo (`load_targets`) e o contexto de `decide` (`load_context`) | 5 a 8, `medir` | fica |
+| `stage_db.py` (fase 1) | `StageRepository` = `DetailRepository` + consultas das etapas, do `status` e do `exportar`; grava `price_status` e `export_rows` pela diferença | todas | consultas novas do pipeline entram aqui |
+| `measure.py` (fase 1) | `medir`: taxas da auditoria B (com peso), os casos da seção 4 do `GABARITO.md`, pontos de partida e metas | `medir` | cada fase acrescenta a medida dela |
+| `db.py` | engine, upsert em lote, `sync_categories`, `DetailRepository` (100 funções; a fase 1 só acrescentou `files_to_read_by_compra`) | todas | fica |
+| `models.py` | ORM das tabelas (fase 0: `CategoryRow`, `PackageReview`, `AuditVerdict`, `SchemaMigration`; fase 1: `PriceStatus`, `ExportRow`, `DescriptionDecision`) | todas | ganha as colunas das fases 3 a 5 |
 | `memory.py` | `malloc_trim` para a TV box | 1 | fica |
 
-Pasta nova proposta: `src/pncp_collector/stages/` (uma etapa por arquivo, fina, chamando
-as classes acima).
+`catalog_openrouter.py` e `openrouter.py` (temporários de 28/11) saíram de `src/` na fase 1:
+estão em `avulsos/temporarios_openrouter/`, como registro.
 
 Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml` e
 `_cover_groups.toml`), `migrations/` (001 a 014) e `avulsos/` (o pontual, com LEIAME).
+A pasta `scripts/` ficou vazia na fase 1.
 
 ### 2. Tabelas (linhas em 2026-12-05)
 
 | Tabela | Linhas | Etapa que grava |
 |---|---|---|
 | `atas`, `contratos`, `compras` | 527 mil, 1,93 milhão, 724 mil | 1 |
-| `collection_days`, `collection_day_progress`, `collection_runs` | controle da varredura; `collection_runs` 261 | 1 e registro de rodada |
+| `collection_days`, `collection_day_progress`, `collection_runs` | controle da varredura; `collection_runs` 282 | 1 e registro de rodada (`etapa:<nome>` desde a fase 1) |
 | `itens` | 9,87 milhões (`predicted_*` da etapa 3) | 2 e 3 |
 | `item_labels` | 110 mil rótulos do Jev | `categoria rotular` |
 | `itens_resultados` | 139 mil (`is_valid`, `is_winner`) | 4 |
 | `arquivos` | 295 mil links | 4 |
 | `file_extractions` | 27.645 (`items` json: `n, lote, desc, marca, un, qtd, vu, vt, forn`) | 5 |
-| `item_matches`, `item_match_status`, `item_match_requests` | 60.503, 32.115, 1.326 | 6 |
+| `item_matches`, `item_match_status`, `item_match_requests` | 63.829, 34.396, 1.326 | 6 |
 | `catalog_items`, `catalog_classes` | 251 mil, 15.265 (`category` em 122 classes) | carga do catálogo |
 | `item_catalog_matches` | 26.103 | 7 (etapa automática antiga) |
 | `package_reviews` | 15.471 | subagentes, 29/11 |
-| `settings` | 1 (`item_interest_threshold` = 0,5) | — |
+| `settings` | 3 (`item_interest_threshold` = 0,5; `budget_usd_day` = 0; `budget_usd_month` = 0) | — |
+| `description_decisions` | 20.500 (15.471 `package_reviews`, 5.029 `catalogo_automatico`) | 7 e `carrega_decisoes.py` (fase 1) |
+| `price_status` | 30.369 (publicado 9.087, retido 17.517, andando 3.765) | 8 (fase 1) |
+| `export_rows` | 9.087 | 8 (fase 1) |
 | `categories` | 15 (3 `ativa`, 12 `treinada`) | migração 014 e `init-db` (fase 0) |
 | `audit_verdicts` | 905 (B 817, A 48, C 40) | `avulsos/auditoria/carrega_vereditos.py` (fase 0) |
 | `schema_migrations` | 14 (13 `base`, 1 `aplicada`) | `init-db` |
@@ -69,8 +78,9 @@ A tabela `tmp_pred_before_20261205` (previsões de antes da rodada da câmera co
 existe mais: já não estava no banco no começo da fase 0. `avulsos/auditoria/build.py` a
 consulta e não roda sem ela.
 
-`item_match_status.status`: `casado` 22.879, `fraco` 4.302, `pendente` 3.109, `sem_par`
-1.645 (o "não consta" do modelo), `grupo` 180. `item_matches.method`: os de regra
+`item_match_status.status`: `casado` 23.760, `fraco` 4.987, `pendente` 3.804, `sem_par`
+1.645 (o "não consta" do modelo), `grupo` 200 (a fase 1 casou pelas regras as 866 compras
+que entraram no recorte depois da previsão de 05/12). `item_matches.method`: os de regra
 (`fornecedor+preco+numero`, `+descricao`, `+quantidade`, `+item_unico`, `+grupo`,
 `fornecedor+numero`, `fornecedor+lote`, `preco+numero`, `preco+descricao`,
 `fornecedor+preco:sem_sinal`), os de capa (`contrato:fornecedor`, `contrato:soma`,
@@ -81,12 +91,14 @@ sufixo `+preco` ou `+descricao`).
 
 | Onde | O que é | Destino |
 |---|---|---|
-| `scripts/baixar_itens.py` | passo B para todas as compras (retomável, grava em lotes). Único script que ficou em `scripts/` | lógica vai para a etapa 2 (fase 1); depois, `avulsos/` |
-| `avulsos/fatias/` | `fatia_viatura_nao_letal.py`, `fatia_camera_corporal.py`: montam a lista de compras e chamam as etapas com `compra_keys` | substituídos por categoria ativa (fase 1) |
-| `avulsos/pilotos/`, `avulsos/utilitarios/` | `piloto_*.py`; `copiar_banco.py`, `patch_ni_fornecedor.py`, `memprobe.py` | ficam como registro |
-| `avulsos/pacote_2026-11-29/` | os scripts do pacote de 29/11: `prepara.py`, `retrabalho_prepara.py`, `passo1_lotes.py`, `decisoes.py`, `monta_pacote.py`, `entrega.py`, `confere_*.py` | os remendos da seção 4 saem daqui |
+| `avulsos/fatias/` | `fatia_viatura_nao_letal.py`, `fatia_camera_corporal.py`: montavam a lista de compras e chamavam as etapas com `compra_keys` | substituídos pela categoria ativa (fase 1); registro |
+| `avulsos/pilotos/`, `avulsos/utilitarios/` | `piloto_*.py`; `copiar_banco.py`, `patch_ni_fornecedor.py`, `memprobe.py`, `baixar_itens.py` (era `scripts/`; virou a etapa `itens`) | ficam como registro |
+| `avulsos/pacote_2026-11-29/` | os scripts do pacote de 29/11: `prepara.py`, `retrabalho_prepara.py`, `passo1_lotes.py`, `decisoes.py`, `monta_pacote.py`, `entrega.py`, `confere_*.py`; e `carrega_decisoes.py` (fase 1: `package_reviews` + enriquecida do passo 3 → `description_decisions`) | registro; os remendos da seção 4 saíram daqui para `publish_rules.py` |
+| `avulsos/fase1/confere_entrega.py` | compara `export_rows` com a entrega de 29/11 e grava `data/export/fase1/diferencas.csv` | registro da meta da fase 1 |
+| `avulsos/temporarios_openrouter/` | `catalog_openrouter.py`, `openrouter.py` (eram de `src/`) | registro |
 | `data/export/pacote_dados/` | os **dados** do pacote: lotes e decisões em CSV, catálogos compactos | ficam; os catálogos compactos são reaproveitados na fase 6 |
-| `data/export/entrega/` | o arquivo entregue (9.091 linhas) | fica; é a referência da meta da fase 1 |
+| `data/export/entrega/` | o arquivo entregue (9.091 linhas) | fica; é a referência da meta da fase 1. Cópia de segurança em `data/export/entrega_referencia_2026-11-29/` |
+| `data/export/itens_plaseg.xlsx` e `.csv` | o que o `exportar` grava (despejo de `export_rows`) | regravado a cada `exportar` |
 | `avulsos/auditoria/` | scripts da auditoria de 05/12 e `carrega_vereditos.py` | ficam como registro |
 | `data/export/auditoria_2026-12-05/` | os **dados** da auditoria: lotes, instruções, vereditos `out_*.csv`, `*_keymap.pkl`, `scripts/rows.pkl` | ficam; os vereditos já estão em `audit_verdicts` |
 | `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo) e 014 (estado inicial das categorias) | aplicadas pelo `init-db` |
@@ -96,22 +108,27 @@ sufixo `+preco` ou `+descricao`).
 
 ### 4. Remendos de 29/11 que precisam virar regra
 
-Todos vivem em `avulsos/pacote_2026-11-29/` e não em `src/`. A fase 1 os traz para dentro
-como estão; as fases 3 a 6 os substituem.
+Nasceram em `avulsos/pacote_2026-11-29/`. A fase 1 os trouxe para dentro como estavam
+(coluna "Onde está hoje"; tudo em `publish_rules.py`, salvo indicação, com teste em
+`tests/test_publish_rules.py`); as fases 3 a 6 os substituem. Para as descrições que o
+pacote decidiu, o resultado de cada remendo já está gravado na decisão
+(`description_decisions`, `decided_by = package_reviews`) e não é recalculado.
 
-| Remendo | Onde está | Vira | Fase |
-|---|---|---|---|
-| Descartar sem revisão o preço cuja classe (etapa de catálogo) é de serviço: 5.267 | `prepara.py` | escopo na etapa 3, com motivo gravado | 3 |
-| Fora se preço abaixo de R$ 5 mil | `passo1_lotes.py` (decidido por regra antes de ir ao subagente; `source = regra`) | `scope.min_estimated_price` do TOML | 3 |
-| Fora se unidade de locação (mês, hora, km) | idem | `scope.rental_units` | 3 |
-| Fora por tipo que o piloto escreveu (trator, retroescavadeira...) | `decisoes.py` | critério da categoria + modelo de escopo | 3 |
-| Sai o preço sem arquivo de ata ou contrato | `monta_pacote.py` | motivo `sem_arquivo` | 1 |
-| Um documento por preço, por ordem fixa | `plaseg_export._best` | critério escrito de escolha | 5 |
-| Decisão do retrabalho substitui a da descrição antiga | `monta_pacote.py` (linhas 47 em diante) | uma decisão por `description_key` | 6 |
-| Enriquecida do passo 3 substitui a dos passos 2 e 2rw | `monta_pacote.py` (linha 179 em diante) | uma enriquecida por decisão | 6 |
-| Filtro de preço: fora se 20 vezes acima ou abaixo da mediana da classe, em classe com 5 preços ou mais | `monta_pacote.py` (`PRICE_FACTOR`, `MIN_CLASS`) | conferência de preço contra o PDF + faixa por tipo de comparação | 5 e 6 |
-| Descrição específica = "PDF, senão PNCP" | `plaseg_export.specific_description` | escolha entre as duas | 6 |
-| Código e escopo decididos por subagente numa conversa | CSVs `decisoes_*`, `enriquecida_*` → `package_reviews` | etapa 7 | 6 |
+| Remendo | Onde nasceu | Onde está hoje (fase 1) | Vira | Fase |
+|---|---|---|---|---|
+| Descartar sem revisão o preço cuja classe (etapa de catálogo) é de serviço: 5.267 | `prepara.py` | `automatic_decision`: decisão `fora` gravada, motivo `fora_escopo:seguro\|locacao\|servico` | escopo na etapa 3 | 3 |
+| Fora se preço abaixo de R$ 5 mil | `passo1_lotes.py` (decidido por regra antes de ir ao subagente; `source = regra`) | `decide`, lendo `scope.min_estimated_price`; só para decisão da etapa automática, por preço | escopo na etapa 3 | 3 |
+| Fora se unidade de locação (mês, hora, km) | idem | `is_rental_unit`, lendo `scope.rental_units`; idem | escopo na etapa 3 | 3 |
+| Fora por tipo que o piloto escreveu (trator, retroescavadeira...) | `decisoes.py` | já aplicado nas decisões gravadas; `scope_reason` só põe o texto na gaveta `fora_escopo:<tipo>` | critério da categoria + modelo de escopo | 3 |
+| Sai o preço sem arquivo de ata ou contrato | `monta_pacote.py` | `decide`: motivo `sem_arquivo` | feito | 1 |
+| Recorte da fatia: taser pelo nome e munição não letal classificada como `municao` | `fatia_viatura_nao_letal.py`, `prepara.py` | `target_category`, lendo `[target]` de `arma_nao_letal.toml`; por item | classificação | 3 |
+| Link do contrato casado só pela capa = arquivo principal dele | `monta_pacote.py` (`cover_link`) | `Context.cover_link` (`stage_db.publish_inputs`) | decisão 2 do painel (não publicar) | 5 |
+| Um documento por preço, por ordem fixa | `plaseg_export._best` | o mesmo `_best`, chamado por `resolve` | critério escrito de escolha | 5 |
+| Decisão do retrabalho substitui a da descrição antiga | `monta_pacote.py` (linhas 47 em diante) | `package_keys` (chave `rework` antes da `base`) e `resolve` | uma decisão por `description_key` | 6 |
+| Enriquecida do passo 3 substitui a dos passos 2 e 2rw | `monta_pacote.py` (linha 179 em diante) | `carrega_decisoes.py` grava a do passo 3 na decisão (`enrichment_key`) | uma enriquecida por decisão | 6 |
+| Filtro de preço: fora se 20 vezes acima ou abaixo da mediana da classe, em classe com 5 preços ou mais | `monta_pacote.py` (`PRICE_FACTOR`, `MIN_CLASS`) | `price_band_removals`: motivo `preco_fora_da_faixa` | conferência de preço contra o PDF + faixa por tipo de comparação | 5 e 6 |
+| Descrição específica = "PDF, senão PNCP" | `plaseg_export.specific_description` | a mesma função, chamada por `package_keys` | escolha entre as duas | 6 |
+| Código e escopo decididos por subagente numa conversa | CSVs `decisoes_*`, `enriquecida_*` → `package_reviews` | `description_decisions` (`decided_by = package_reviews`); descrição nova entra pela etapa automática, com confiança `baixa` | etapa 7 | 6 |
 
 ### 5. Armadilhas conhecidas
 
@@ -131,6 +148,15 @@ como estão; as fases 3 a 6 os substituem.
   existe" não prova nada sobre o estado do banco (ver a regra de `schema_migrations`).
 - O poppler foi instalado pelo winget (26.09.0); terminal aberto antes da instalação não
   enxerga o `pdftoppm` até ser reaberto.
+- O casamento por regras é refeito para a compra inteira quando ela ganha um preço novo, e
+  a linha do PDF de um preço já casado pode mudar (visto na fase 1: 1 linha da entrega
+  trocou de "caminhão tanque" para "caminhão basculante" depois que a compra ganhou dois
+  preços). A chave da decisão depende da linha do PDF, então a decisão do pacote deixa de
+  valer para esse preço.
+- `python - <<EOF` e scripts passados por heredoc no Bash do Claude perdem uma barra
+  invertida de cada par: arquivo com regex se escreve com a ferramenta de arquivo.
+- O `status` recalcula o que falta em cada etapa e leva cerca de 1 minuto (o `publicar`
+  refaz a decisão dos 30 mil preços para dizer quantas linhas mudariam).
 - O resultado homologado (passo C) só é buscado para itens de interesse; o documento lista
   todos os itens do fornecedor. Essa assimetria é a origem de casamento errado por
   "preço igual" (ver `OBSTACULOS_CICLO_2026-11-29.md`, seção 1.1).

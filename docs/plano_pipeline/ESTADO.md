@@ -5,15 +5,17 @@ a memória técnica das sessões.
 
 ## 1. Painel do Diego
 
-**Hoje:** fase 0 pronta (2026-12-05). A casa está arrumada: tudo guardado no git, o que foi
-pontual separado numa pasta própria, cada categoria definida num arquivo só e as
-conferências de 05/12 guardadas no banco. Nenhum resultado mudou e não houve custo.
-**Próximo passo:** fase 1 (um comando roda tudo), numa sessão nova.
+**Hoje:** fase 1 pronta (2026-12-05). Um comando só (`atualizar`) roda as oito etapas e
+monta a tabela final. Ele refez sozinho a entrega de 29/11: 9.072 das 9.091 linhas saíram
+idênticas, e as 30 diferenças têm explicação escrita. Todo preço das três categorias
+ativas (30.369) agora tem estado e, quando parou, o motivo: antes, 5.267 saíam sem
+explicação. Não houve custo: o gasto pago nasce travado em zero até você liberar.
+**Próximo passo:** fase 2 (baixar só o que é novo no PNCP), numa sessão nova.
 
 | Fase | O que entrega | Situação |
 |---|---|---|
 | 0 | Casa arrumada | pronta |
-| 1 | Um comando roda tudo, do começo à tabela final | não começou |
+| 1 | Um comando roda tudo, do começo à tabela final | pronta com ressalva: a parte paga das etapas (ler PDF, casar com modelo, código automático) foi escrita e testada sem rede, mas ainda não rodou de verdade, porque o teto de gasto está em zero |
 | 2 | Baixa só o que é novo no PNCP | não começou |
 | 3 | Para de confundir compra com seguro, locação e peça | não começou |
 | 4 | Leitura dos PDFs conferida | não começou |
@@ -38,6 +40,16 @@ opção marcada como padrão.
    a) Você. b) Prof. Pedro. Eu proponho a lista na fase 6. *Padrão: a.*
 4. **Contrato derivado de ata: descartar ou só marcar?**
    Pendência antiga. *Padrão: só marcar, como hoje.*
+5. **Posso liberar um teto de gasto para as etapas pagas?** Há 1.914 PDFs novos esperando
+   leitura (cerca de US$ 3,50), 546 compras esperando o casamento com modelo (US$ 0,40) e
+   573 descrições esperando código (US$ 0,20). Com isso, 3.765 preços saem de "em
+   andamento".
+   a) Sim, US$ 5 por dia e US$ 20 por mês (recomendo: cobre isto com folga e segura o
+   resto). b) Não por enquanto: ficam esperando e nada é gasto. *Padrão: b.*
+6. **As duas primeiras metas do plano mudam de ponto de partida, não de alvo: tudo bem?**
+   Refiz a conta do mesmo jeito das outras medidas (com o peso de cada parte da amostra):
+   o ponto de partida passa de 58% para 67% e de 81% para 94%. As metas continuam 85% e
+   97%. a) Manter as metas (recomendo). b) Você me diz as novas. *Padrão: a.*
 
 ### Decisões já tomadas
 
@@ -61,6 +73,123 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 - Pendências para a próxima sessão: o que ficou aberto, com o ponto exato de retomada.
 - Armadilhas novas: o que quebrou e como contornar.
 ```
+
+### 2026-12-05, fase 1, sessão esqueleto inteiro em uma sessão
+- Entregue: as oito entregas da fase, num commit (`feat(pipeline): ...`, o seguinte a
+  `672d482`).
+  1. Contrato de etapa: pacote `stages/` (`base.py` com `Stage`, `Scope`, `Budget`,
+     `StageResult`; um arquivo por etapa; `run_pipeline`).
+  2. `atualizar [--ate | --so]`. Preço-alvo decidido por item (`publish_rules.
+     target_category`); as etapas 5 a 7 trabalham nas compras que têm preço-alvo.
+  3. Etapas que não esperam lote: `pdfs`, `casar` e `codificar` coletam o que voltou,
+     enviam o que cabe no teto e devolvem.
+  4. `price_status` (30.369 linhas) e 5. `export_rows` (9.087), gravadas pela diferença;
+     `exportar` despeja `export_rows` (`data/export/itens_plaseg.xlsx` e `.csv`).
+  6. Regras do pacote em `publish_rules.py`, com teste. Decisões de `package_reviews` em
+     `description_decisions` (`avulsos/pacote_2026-11-29/carrega_decisoes.py`, já rodado:
+     15.471); descrição nova entra pela etapa automática (5.029 decisões gravadas).
+  7. `status` (funil) e `medir`. 8. Rodadas em `collection_runs` como `etapa:<nome>`.
+  Também: `scripts/baixar_itens.py` e os dois temporários do OpenRouter foram para
+  `avulsos/`; README da raiz com os comandos novos.
+- Medido (comandos entre parênteses):
+  - Entrega de 29/11 refeita (`avulsos/fase1/confere_entrega.py`; lista em
+    `data/export/fase1/diferencas.csv`): das 9.091 linhas, 9.072 idênticas nas 28 colunas
+    e 4 com coluna diferente; 15 saíram e 11 entraram; `export_rows` = 9.087.
+    - 15 saíram: o classificador de 05/12 (rodada da câmera corporal) tirou o item do
+      alvo. 12 de não letal (7 cartuchos de taser e 5 munições de borracha, hoje `outros`
+      ou com interesse abaixo de 0,5) e 3 veículos (2 "automóvel básico com
+      acessibilidade" e 1 Fiat Strada), hoje `outros`.
+    - 11 entraram: 8 de viatura, 2 de não letal e 1 de câmera corporal. Compras que
+      entraram no recorte depois de 05/12 e foram casadas agora; 10 com decisão da etapa
+      automática (confiança `baixa`) e 1 que caiu numa descrição já decidida no pacote.
+    - 4 com coluna diferente: 3 só em "Outros PDFs" (a compra ganhou mais uma ligação) e
+      1 em que o casamento refeito apontou outra linha do PDF (ver "Armadilhas").
+  - Preços-alvo com estado: 0 → 30.369 de 30.369 (`medir`; `select status, count(*) from
+    price_status`): publicado 9.087, retido 17.517, andando 3.765; retido sem motivo: 0.
+    O plano dizia 29.309: era a fatia de 29/11; hoje são 30.369 (viatura 28.991, não
+    letal 1.358, câmera 20) por causa da previsão de 05/12 e da câmera corporal.
+  - Preços que saíam sem explicação: 5.267 → 0. Os de classe de serviço têm decisão
+    `fora` gravada pela etapa automática: 5.088 hoje (`fora_escopo:seguro` 3.733,
+    `servico` 869, `locacao` 486), mais 102 de classe de outra família (`outro`).
+  - Segunda execução seguida: nenhuma linha alterada em `price_status`, `export_rows`,
+    `description_decisions`, `item_matches`, `item_match_status`, `arquivos`,
+    `file_extractions`, `item_catalog_matches` (contagem, maior `updated_at` e md5 do
+    conteúdo, antes e depois) e US$ 0,00. Ressalva: 3 arquivos que o PNCP recusa (erro
+    422) foram tentados de novo até a terceira tentativa; só depois disso a repetição
+    ficou sem nenhuma alteração.
+  - `medir`: 67,1% (sem peso 57,7%), 94,1% (sem peso 80,9%), viatura 45,0% (8.845 de
+    19.670), preço errado 3,4%, código contraditório 19,1%. Contados em 807 das 817 linhas
+    de B; 3 "a conferir" (mesmo documento e código, outro `extracted_index`) e 7 fora da
+    publicação (2 com apontamento, 5 certas no essencial: são dos 15 que o classificador
+    tirou).
+  - Comandos na ajuda: 18 → 5 (`init-db`, `atualizar`, `status`, `medir`, `exportar`).
+  - Testes: 284 → 324, todos passando (`uv run pytest`).
+  - Trabalho real da primeira rodada: 1.732 PDFs baixados (2,0 GB, sem custo), 866
+    compras casadas pelas regras, 5.029 decisões automáticas.
+- Desvios do plano:
+  - **Etapas pagas não rodaram de verdade.** O teto nasce em 0 e ninguém o mudou; rodou
+    só o caminho "sem teto" (para e informa a estimativa). Envio e coleta de lote em
+    `pdfs`, `casar` e `codificar` chamam métodos que já existiam e tinham teste
+    (`submit_batches`, `collect_batches`, `ModelMatcher._submit` e `_collect`,
+    `CatalogClassifier._submit` e `_collect`), mas a costura nova não foi exercitada com o
+    Gemini. A primeira rodada com teto deve ser acompanhada, com teto pequeno.
+  - Interrupção no meio de uma etapa não foi ensaiada ao vivo: há teste do registro
+    `interrompido` e a retomada é a das classes de baixo, que já a tinham.
+  - `capas` só retoma varredura incompleta; começar varredura nova ficou para a fase 2
+    (até lá, comandos `atas` e `contratos`).
+  - `description_key` é a chave do pacote (`base` e `rework`), não o md5 de descrição
+    específica + categoria: é o que faz as 15.471 decisões valerem. A chave única é da
+    fase 6.
+  - Campo novo no arquivo de categoria: `[target]` (só em `arma_nao_letal`), com o recorte
+    da fatia de 28 e 29/11. A munição que o classificador põe em `municao` vale por item em
+    qualquer compra (215 preços), não só nas compras da fatia antiga (189).
+  - Motivo novo na lista fechada: `preco_fora_da_faixa` (o filtro de preço do pacote).
+  - Custo conta no envio, pelo custo médio já pago da unidade; o real aparece na coleta.
+  - Comandos antigos escondidos da ajuda, não levados para `avulsos/` (as etapas os usam e
+    a varredura nova depende deles). `categoria` é da fase 7: por isso 4 comandos do
+    caminho principal mais o `init-db`, e não 5.
+  - `exportar` não traz `tipo_comparacao` nem `match_confidence` (vazias até as fases 5 e 6).
+  - Consultas novas em `stage_db.py` (`StageRepository`), não em `db.py`, que já tinha
+    1.660 linhas.
+  - `medir` usa a conta ponderada; README do plano e `GABARITO.md` acertados (pendência (b)
+    da fase 0). As metas não mudaram: pergunta 6 do painel.
+  - Etapa `itens` pega toda compra com itens pendentes, sem a ordem pela triagem de capa.
+  - `fase-1-esqueleto.md` ganhou a situação no resumo e a linha do `medir` acertada.
+- Contratos alterados: seção 1 (etapas em vigor; `Scope`, `Budget`, `StageResult` como
+  ficaram; preço-alvo); seção 2 (`description_key`); seção 3 (`price_status` com
+  `description_key`; `export_rows` tipada; `description_decisions` com `descricao`,
+  `note`, `catalog_tipo`, `code_source`, `item_kind` e o valor `catalogo_automatico`);
+  seção 5 (`preco_fora_da_faixa` e como a fase 1 preenche cada motivo); seção 6 (dois
+  avisos em uso); seção 7 (`[target]`; o que o código lê); seção 8 (`budget_usd_day`,
+  `budget_usd_month`); seção 9 (comandos em vigor, antigos escondidos, `status-detalhe`).
+- Pendências para a próxima sessão:
+  - (a) Perguntas 1 a 6 do painel sem resposta; valem os padrões (teto 0).
+  - (b) Quando houver teto: rodar `atualizar` com `budget_usd_day` pequeno (1 dólar) e
+    acompanhar `pdfs` (envia), a rodada seguinte (coleta), `casar` e `codificar`.
+  - (c) Preço em aberto para o modelo cuja compra não gera pedido (`ModelMatcher` pula)
+    fica `andando` em `casar` para sempre: a fase 5 precisa gravar que foi pulado.
+  - (d) `select_files_to_extract` não filtra pelo recorte: 7 dos 1.914 PDFs a ler são de
+    fora das categorias ativas (pilotos antigos).
+  - (e) Os 15 itens que o classificador de 05/12 tirou do alvo (lista em
+    `diferencas.csv`) são caso de teste para a fase 3.
+  - (f) Câmera corporal: 1 de 20 preços publicado; 15 esperam o código automático (pago)
+    e 4 o casamento.
+  - (g) A fase 2 começa por `fase-2-coleta-incremental.md`, "Para começar".
+- Armadilhas novas:
+  - O casamento por regras é da compra inteira: quando a compra ganha preço novo, a linha
+    do PDF de um preço já casado pode mudar, e com ela a chave da decisão. Aconteceu em
+    `00394452000103-1-019652/2025`, item 53: "caminhão tanque" virou "caminhão basculante"
+    e a decisão do pacote deixou de valer (hoje sai com código automático).
+  - `rows.pkl` da auditoria tem 9.089 chaves para 9.091 linhas: três preços idênticos do
+    mesmo item (sequenciais 1, 2 e 3) foram religados ao sequencial 1. São três preços.
+  - `package_reviews.enriched_description` não é a enriquecida entregue (é a dos passos 2
+    e 2rw); a entregue é a do passo 3, que só existia em CSV (`data/`, fora do git). Agora
+    está em `description_decisions`.
+  - Script passado ao Bash do Claude por heredoc perde uma barra invertida de cada par:
+    arquivo com regex se escreve com a ferramenta de arquivo.
+  - `status` leva cerca de 1 minuto (recalcula o que falta em cada etapa).
+  - Etapa paga parada pelo teto deixa uma linha `etapa:<nome>` em `collection_runs` a
+    cada `atualizar`; é esperado.
 
 ### 2026-12-05, fase 0, sessão fundação inteira em uma sessão
 - Entregue: as sete entregas da fase.

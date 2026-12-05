@@ -5,7 +5,8 @@
 Juntar todas as peças atrás de um comando só, que vai do PNCP até a tabela final. Ainda
 com a qualidade de hoje: o ganho é ter o caminho inteiro num lugar e uma régua para medir
 as próximas correções. A prova é o comando refazer, sozinho, a entrega de 29/11 (9.091
-linhas). Custo: nenhum, se nada novo for lido.
+linhas). Custo: nenhum, se nada novo for lido. **Situação: pronta em 2026-12-05** (o
+resultado está no `ESTADO.md`).
 
 ## Para começar (agente)
 
@@ -67,7 +68,7 @@ subagentes numa conversa.
 | Preços-alvo da fatia com estado e motivo | 29.309 de 29.309 |
 | Segunda execução seguida de `atualizar` | não chama API paga e não altera nenhuma linha |
 | Interrupção no meio de qualquer etapa | rodar de novo continua, sem repetir gasto |
-| `medir` | imprime os números de partida do README (58%, 81%, 44%, 3,4%, 19%) |
+| `medir` | imprime os números de partida do README (67% e 94%, que sem peso eram 58% e 81%; 44%, 3,4%, 19%) |
 | Comandos no caminho principal | 5 |
 
 ## Fora desta fase

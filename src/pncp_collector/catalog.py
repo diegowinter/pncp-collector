@@ -7,8 +7,8 @@ Dois comandos:
             que faltam (classes do catalogo e descricoes), monta os candidatos, envia ao
             Gemini em lote, espera e grava classe e item.
 
-A versao de producao e a do Gemini. `catalog_openrouter` e uma variante temporaria, que
-troca so o provedor dos vetores e das respostas.
+A versao de producao e a do Gemini. A variante temporaria do OpenRouter (2026-11-28), que
+trocava so o provedor dos vetores e das respostas, esta em `avulsos/temporarios_openrouter/`.
 
 Sem GPU: a busca por palavras e TF-IDF do scikit-learn e a busca por sentido e um
 produto de matrizes no numpy. Regras e textos em `catalog_rules`.
@@ -271,7 +271,7 @@ class NearestItems:
 
 class CatalogClassifier(_Stage):
     """Versao de producao: vetores e escolha pelo Gemini, a escolha em lote (metade do
-    preco). A variante `catalog_openrouter` troca so de onde vem os vetores e as respostas."""
+    preco). A variante do OpenRouter (em `avulsos/`) trocava so de onde vem os vetores e as respostas."""
 
     _default_client = staticmethod(ItemExtractor._default_client)
     embed_batch = 100  # limite da API do Gemini por chamada

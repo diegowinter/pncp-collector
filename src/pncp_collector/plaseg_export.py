@@ -341,3 +341,100 @@ def render_export_summary(console: Any, stats: ExportStats) -> None:
     )
     for path in stats.files:
         console.print(f"  {path}")
+
+
+# --- `exportar`: despeja a tabela `export_rows` (plano do pipeline, fase 1) ----------
+
+#: as 25 colunas do arquivo entregue em 2026-11-29, na ordem dele (a enriquecida logo
+#: depois da especifica), e de qual coluna de `export_rows` cada uma sai
+DELIVERY_COLUMNS: list[tuple[str, str]] = [
+    ("Codigo CATMAT/CATSER", "codigo_catalogo"),
+    ("Material/Servico", "material_ou_servico"),
+    ("Tipo", "tipo"),
+    ("Nome", "nome"),
+    ("Descricao Base", "descricao_base"),
+    ("Descricao Especifica", "descricao_especifica"),
+    ("Descricao Enriquecida", "descricao_enriquecida"),
+    ("Orgao", "orgao"),
+    ("CNPJ Orgao", "cnpj_orgao"),
+    ("UF", "uf"),
+    ("Num Controle PNCP", "numero_controle_pncp"),
+    ("Seq Compra", "sequencial_compra"),
+    ("Seq Ata", "sequencial_ata"),
+    ("Ano", "ano"),
+    ("Item", "item"),
+    ("Unidade", "unidade"),
+    ("Quantidade", "quantidade"),
+    ("Valor Homologado", "valor_homologado"),
+    ("Valor Estimado", "valor_estimado"),
+    ("Fornecedor", "fornecedor"),
+    ("Data Resultado", "data_resultado"),
+    ("Origem", "origem"),
+    ("Fim de Vigencia", "fim_vigencia"),
+    ("Link PDF", "link_pdf"),
+    ("Outros PDFs", "outros_pdfs"),
+]
+#: colunas de controle, depois das do formato. As das fases 5 e 6 (tipo de comparacao,
+#: confianca do casamento) entram aqui quando essas fases as preencherem.
+CONTROL_COLUMNS: list[tuple[str, str]] = [
+    ("Grupo PLASEG", "grupo_plaseg"),
+    ("Tipo do Item", "tipo_item"),
+    ("Confianca do Codigo", "confianca_codigo"),
+    ("Categoria", "category"),
+    ("Avisos", "warnings"),
+]
+_VALUES = {"valor_homologado", "valor_estimado"}
+_DATES = {"data_resultado", "fim_vigencia"}
+
+
+def export_file_row(row: Any, columns: Sequence[tuple[str, str]] | None = None) -> dict[str, str]:
+    """Uma linha de `export_rows` (objeto ou dicionario) no texto do arquivo: valor
+    "1.234,56", data "dd/mm/aaaa", quantidade sem zeros a direita."""
+    get = row.get if isinstance(row, dict) else lambda name: getattr(row, name, None)
+    out: dict[str, str] = {}
+    for title, name in columns or DELIVERY_COLUMNS + CONTROL_COLUMNS:
+        value = get(name)
+        if name in _VALUES:
+            out[title] = format_value(value)
+        elif name in _DATES:
+            out[title] = format_date(value)
+        elif name == "quantidade":
+            out[title] = format_quantity(value)
+        elif name == "warnings":
+            out[title] = ", ".join(value or ())
+        else:
+            out[title] = "" if value is None else str(value)
+    return out
+
+
+def write_export(rows: Sequence[Any], out_dir: Path, name: str = "itens_plaseg") -> list[Path]:
+    """Grava `<name>.xlsx` (aba "Itens PLASEG", com o Link PDF clicavel) e `<name>.csv` a
+    partir das linhas de `export_rows`."""
+    from openpyxl import Workbook
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    columns = DELIVERY_COLUMNS + CONTROL_COLUMNS
+    titles = [title for title, _ in columns]
+    lines = [export_file_row(row, columns) for row in rows]
+    book = Workbook()
+    sheet = book.active
+    sheet.title = SHEET
+    sheet.append(titles)
+    link_column = titles.index("Link PDF") + 1
+    for number, line in enumerate(lines, start=2):
+        sheet.append([line[title] for title in titles])
+        if line["Link PDF"]:
+            cell = sheet.cell(row=number, column=link_column)
+            cell.hyperlink = line["Link PDF"]
+            cell.style = "Hyperlink"
+    paths = [out_dir / f"{name}.xlsx", out_dir / f"{name}.csv"]
+    try:
+        book.save(paths[0])
+    except PermissionError:  # aberto no Excel: grava ao lado, com a hora no nome
+        paths[0] = out_dir / f"{name}_{datetime.now():%H%M%S}.xlsx"
+        book.save(paths[0])
+    with paths[1].open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=titles)
+        writer.writeheader()
+        writer.writerows(lines)
+    return paths

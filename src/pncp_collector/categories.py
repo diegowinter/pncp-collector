@@ -2,7 +2,7 @@
 
 Cada categoria e definida num arquivo so (formato em docs/plano_pipeline/CONTRATOS.md,
 secao 7): criterio que o rotulador le, termos da peneira, regra de texto (categoria
-pequena), escopo, classes do catalogo e nome do grupo na exportacao. Os dicionarios de
+pequena), escopo, alvo, classes do catalogo e nome do grupo na exportacao. Os dicionarios de
 `item_rules` (CATEGORIAS, SIEVE_PATTERN, CATEGORY_RULES) e de `triage_rules` (GRUPOS) sao
 montados daqui; nenhum outro lugar do codigo lista categoria.
 
@@ -50,6 +50,7 @@ _TOP_KEYS = {
     "sieve",
     "rule",
     "scope",
+    "target",
     "matching",
     "catalog",
     "comparison_types",
@@ -75,6 +76,9 @@ class Category:
     #: (nome inequivoco, comeco de acessorio, comeco generico) ou None
     rule: tuple[str, str, str] | None = None
     scope: dict[str, Any] = field(default_factory=dict)
+    #: itens que entram como alvo da categoria sem o classificador os ter posto nela:
+    #: `extra_pattern` (qualquer categoria prevista) e `from_categories` {categoria: regex}
+    target: dict[str, Any] = field(default_factory=dict)
     matching: dict[str, Any] = field(default_factory=dict)
     catalog: dict[str, Any] = field(default_factory=dict)
     comparison_types: tuple[dict[str, Any], ...] = ()
@@ -178,6 +182,16 @@ def _parse(path: Path) -> Category:
     scope = dict(data.get("scope") or {})
     if scope.get("nature", "aquisicao") not in NATURES:
         raise fail(f"scope.nature tem de ser um de {NATURES}")
+    target = dict(data.get("target") or {})
+    unknown = set(target) - {"extra_pattern", "from_categories"}
+    if unknown:
+        raise fail(f"[target]: campos desconhecidos: {sorted(unknown)}")
+    for pattern in (target.get("extra_pattern"), *(target.get("from_categories") or {}).values()):
+        if pattern:
+            try:
+                re.compile(pattern.replace(r"\y", r"\b"))
+            except re.error as exc:
+                raise fail(f"regex invalida {pattern!r}: {exc}") from exc
     catalog = dict(data.get("catalog") or {})
     for row in catalog.get("classes") or ():
         if not isinstance(row, dict) or not {"tipo", "class_code"} <= set(row):
@@ -195,6 +209,7 @@ def _parse(path: Path) -> Category:
         sieve=sieve,
         rule=rule,
         scope=scope,
+        target=target,
         matching=dict(data.get("matching") or {}),
         catalog=catalog,
         comparison_types=tuple(data.get("comparison_types") or ()),

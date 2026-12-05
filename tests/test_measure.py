@@ -1,0 +1,69 @@
+"""`medir`: as taxas da auditoria B e os quatro casos de uma linha depois de uma mudanca
+(docs/plano_pipeline/GABARITO.md, secao 4). Sem banco."""
+
+import pytest
+
+from pncp_collector.measure import QUESITOS, Verdict, b_rates, b_report
+
+ALL_OK = {q: "ok" for q in QUESITOS}
+
+
+def verdict(n, weight=1.0, **answers):
+    return Verdict(("compra", n, 1), weight, ALL_OK | answers, documento_id=f"doc{n}", extracted_index=n, codigo="150070")
+
+
+def row(n, **changes):
+    return {"documento_id": f"doc{n}", "extracted_index": n, "codigo_catalogo": 150070} | changes
+
+
+VERDICTS = [
+    verdict(1, weight=10),
+    verdict(2, weight=10, codigo="atributo_contraditorio"),
+    verdict(3, weight=1, preco="diverge"),
+    verdict(4, weight=1, casamento="errado", linha="suja"),
+]
+
+
+def test_taxas_sao_ponderadas_pelo_peso_do_estrato():
+    rates = b_rates(VERDICTS)
+    assert rates["sem_apontamento"] == pytest.approx(100 * 10 / 22)
+    assert rates["sem_apontamento_bruto"] == pytest.approx(25.0)
+    assert rates["essencial_ok"] == pytest.approx(100 * 20 / 22)
+    assert rates["essencial_ok_bruto"] == pytest.approx(50.0)
+    assert rates["preco_errado"] == pytest.approx(100 * 1 / 22)
+    assert rates["codigo_contraditorio"] == pytest.approx(100 * 10 / 22)
+    assert rates["casamento_errado"] == pytest.approx(100 * 1 / 22)
+    assert b_rates([])["sem_apontamento"] is None
+
+
+def test_tudo_publicado_e_igual_repete_o_ponto_de_partida():
+    report = b_report(VERDICTS, {v.key: row(v.key[1]) for v in VERDICTS})
+    assert (report.total, report.kept, report.changed, report.removed_right, report.removed_with_issue) == (4, 4, 0, 0, 0)
+    assert report.rates == b_rates(VERDICTS)
+
+
+def test_os_quatro_casos_depois_de_uma_mudanca():
+    published = {
+        VERDICTS[0].key: row(1),  # certa e igual: continua na conta
+        VERDICTS[1].key: row(2, codigo_catalogo=999),  # tinha problema e o codigo mudou: a conferir
+        # VERDICTS[2] (preco diverge) saiu: problema resolvido
+        VERDICTS[3].key: row(4),  # tinha problema e continua igual: continua
+    }
+    report = b_report(VERDICTS, published)
+    assert (report.kept, report.changed, report.removed_with_issue, report.removed_right) == (2, 1, 1, 0)
+    assert report.rates["casamento_errado"] == pytest.approx(100 * 1 / 11)
+    assert report.rates["codigo_contraditorio"] == 0
+
+
+def test_linha_certa_que_sai_conta_como_derrubada():
+    published = {v.key: row(v.key[1]) for v in VERDICTS[2:]}
+    report = b_report(VERDICTS, published)
+    assert report.essential_right == 2  # as duas primeiras (codigo nao e essencial)
+    assert report.removed_right == 2 and report.removed_with_issue == 0
+
+
+def test_outra_linha_do_pdf_ou_outro_documento_e_mudanca():
+    v = VERDICTS[0]
+    assert b_report([v], {v.key: row(1, extracted_index=5)}).changed == 1
+    assert b_report([v], {v.key: row(1, documento_id="outro")}).changed == 1
+    assert b_report([v], {v.key: row(1, codigo_catalogo=None)}).changed == 1

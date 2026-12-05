@@ -850,7 +850,18 @@ class DetailRepository:
         (compra com preco valido em item de interesse; o mesmo do passo A filtrado),
         ja baixados ou nao. A cascata e por documento, entao o documento vem inteiro.
         `compra_keys` restringe o recorte a essas compras (trabalho numa fatia)."""
-        out: list[FileRow] = []
+        return [row for _, row in self.files_to_read_by_compra(min_interest, tipo, compra_keys)[0]]
+
+    def files_to_read_by_compra(
+        self,
+        min_interest: float,
+        tipo: str | None = None,
+        compra_keys: Sequence[str] | None = None,
+    ) -> tuple[list[tuple[str, FileRow]], set[str]]:
+        """O mesmo de `files_to_read`, com a compra de cada arquivo: (pares (compra,
+        arquivo a ler), compras do recorte com algum arquivo listado, de qualquer tipo)."""
+        out: list[tuple[str, FileRow]] = []
+        listed: set[str] = set()
         wanted = set(compra_keys) if compra_keys is not None else None
         for doc_tipo, model in DOCUMENT_MODELS.items():
             if tipo not in (None, doc_tipo):
@@ -867,13 +878,16 @@ class DetailRepository:
             )
             # A fatia e filtrada aqui, e nao no SQL: sao milhares de chaves.
             rows = [
-                FileRow(*row[:-1])
+                (row[-1], FileRow(*row[:-1]))
                 for row in self.session.execute(query)
                 if wanted is None or row[-1] in wanted
             ]
-            for _, files in groupby(rows, key=lambda r: r.documento_id):
-                out.extend(select_files_to_read(doc_tipo, list(files)))
-        return out
+            listed.update(compra for compra, _ in rows)
+            for _, group in groupby(rows, key=lambda pair: pair[1].documento_id):
+                pairs = list(group)
+                chosen = {id(row) for row in select_files_to_read(doc_tipo, [row for _, row in pairs])}
+                out.extend(pair for pair in pairs if id(pair[1]) in chosen)
+        return out, listed
 
     def select_files_to_download(
         self,

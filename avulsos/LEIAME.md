@@ -10,10 +10,9 @@ consulta, e nada foi apagado. Você não precisa fazer nada com esta pasta.
 ## Detalhe (para o agente)
 
 Regra da pasta (fase 0 do plano, `docs/plano_pipeline/fase-0-fundacao.md`): o que o
-pipeline não chama mora aqui, **como estava**, sem reescrever. Em `scripts/` fica só o que o
-pipeline usa (hoje `baixar_itens.py`, o passo B da base inteira, até a fase 1 levar a
-lógica para a etapa `itens`). Script novo descartável nasce aqui, nunca em `src/` nem em
-`scripts/`.
+pipeline não chama mora aqui, **como estava**, sem reescrever. A pasta `scripts/` ficou vazia
+na fase 1 (o `baixar_itens.py` virou a etapa `itens` e veio para cá). Script novo
+descartável nasce aqui, nunca em `src/` nem em `scripts/`.
 
 Os arquivos foram movidos sem edição. Consequências:
 
@@ -51,10 +50,25 @@ Substituídas pela categoria ativa (tabela `categories`) quando a fase 1 fechar.
 | `copiar_banco.py` | Cópia do banco entre dois servidores (Railway → local, 2026-11-16) |
 | `patch_ni_fornecedor.py` | Aplicava a migração do `ni_fornecedor` com `--dry-run`. Aponta para `docs/MIGRACAO_NI_FORNECEDOR.sql`, que hoje é `migrations/003_ni_fornecedor.sql` e é aplicada pelo `init-db` |
 | `memprobe.py` | Roda a CLI com uma sonda de memória (medição da TV box de 1 GB; ver README, "Memória") |
+| `baixar_itens.py` | Passo B (itens) para todas as compras, na ordem da triagem de capa. Substituído pela etapa `itens` do `atualizar` (fase 1), que baixa os itens de toda compra pendente. Veio de `scripts/` |
+
+### `temporarios_openrouter/` (vieram de `src/pncp_collector/`, na fase 1)
+
+| Arquivo | O que foi |
+|---|---|
+| `catalog_openrouter.py`, `openrouter.py` | Variante da classificação no catálogo pelo OpenRouter, de 28/11, quando o Gemini ficou sem crédito. Usam importação relativa (`from .openrouter`), então não rodam daqui: são registro. Só `fatias/fatia_viatura_nao_letal.py` os chamava |
+
+### `fase1/` (plano do pipeline, fase 1)
+
+| Arquivo | O que foi |
+|---|---|
+| `confere_entrega.py` | Compara `export_rows` com a entrega de 29/11, linha a linha, e grava `data/export/fase1/diferencas.csv` com o porquê de cada diferença. Só lê |
 
 ### `pacote_2026-11-29/` (vieram de `data/export/pacote_dados/`)
 
-A montagem manual do pacote entregue em 29/11, com subagentes Sonnet. Os dados (lotes,
+A montagem manual do pacote entregue em 29/11, com subagentes Sonnet. O `carrega_decisoes.py` é da
+fase 1 do plano: leva as decisões de `package_reviews` e a descrição enriquecida do passo 3
+para a tabela `description_decisions` (pode rodar de novo). Os dados (lotes,
 decisões em CSV, catálogos compactos, `descricoes.json`) continuam em
 `data/export/pacote_dados/`; os catálogos compactos são reaproveitados na fase 6.
 

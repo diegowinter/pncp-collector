@@ -6,7 +6,7 @@ Hoje a pesquisa de preços sai com muito trabalho manual e em uma ordem que só 
 O plano transforma isso num sistema com **um comando**, que roda todo dia, busca só o que
 é novo no PNCP e leva até a tabela final. São 9 fases, feitas uma por vez.
 Categoria nova entra por seis comandos, sem programar. O que preciso de você está no
-painel do [ESTADO.md](ESTADO.md): quatro perguntas curtas.
+painel do [ESTADO.md](ESTADO.md): algumas perguntas curtas.
 
 ## Documentos de apoio
 
@@ -125,13 +125,17 @@ Medidas pelo `medir` no gabarito de viatura + não letal:
 
 | Medida | Hoje | Meta |
 |---|---|---|
-| Linhas entregues sem nenhum apontamento | 58% | 85% |
-| Linhas certas em escopo, casamento e preço | 81% | 97% |
+| Linhas entregues sem nenhum apontamento | 67% | 85% |
+| Linhas certas em escopo, casamento e preço | 94% | 97% |
 | Itens "viatura" que são compra de veículo | 44% | 85% |
 | Preço errado na entrega | 3,4% | 0,5% |
 | Código com atributo contraditório | 19% | 5% |
 | Preços que somem sem motivo gravado | 5.267 | 0 |
 | Passos feitos à mão numa rodada | pacote inteiro | nenhum |
+
+"Hoje" é o ponto de partida de 2026-12-05. As duas primeiras linhas são a conta com peso
+por estrato da amostra, a mesma das demais (acertado na fase 1; antes este quadro trazia a
+conta sem peso, 58% e 81%; ver `GABARITO.md`, seção 1). O `medir` imprime as duas.
 
 ## Decisões que são suas
 

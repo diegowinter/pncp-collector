@@ -1,0 +1,86 @@
+"""Le do banco o que `publish_rules` precisa: os precos-alvo das categorias ativas e o
+contexto para decidir o destino de cada um. Usado pelas etapas `pdfs`, `casar`,
+`codificar` e `publicar` e pelo `medir`. As regras estao em `publish_rules`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
+from .publish_rules import Context, Decision, Price, target_category, target_rules
+
+_DECISION_FIELDS = tuple(Decision.__dataclass_fields__)
+
+
+def load_targets(
+    repo: Any,
+    categories: Mapping[str, Any],
+    active: Iterable[str],
+    min_interest: float,
+    compra_keys: Sequence[str] | None = None,
+) -> list[Price]:
+    """Precos-alvo: resultado valido de item de interesse que e alvo de categoria ativa
+    (por ITEM, nao por compra). `compra_keys` restringe a um piloto."""
+    rules = target_rules(categories, active)
+    wanted = set(compra_keys) if compra_keys is not None else None
+    prices: list[Price] = []
+    for row in repo.valid_interest_prices(min_interest):
+        if wanted is not None and row[0] not in wanted:
+            continue
+        category = target_category(row[3], row[4], rules)
+        if category is None:
+            continue
+        prices.append(
+            Price(
+                compra_key=row[0],
+                numero_item=row[1],
+                sequencial_resultado=row[2],
+                category=category,
+                descricao=row[4],
+                unidade=row[5],
+                estimado=row[6],
+                quantidade=row[7],
+                valor=row[8],
+                fornecedor=row[9],
+                data_resultado=row[10],
+                match_status=row[11],
+                match_reason=row[12],
+                material_ou_servico=row[13],
+            )
+        )
+    return prices
+
+
+def decision_from_row(row: Any) -> Decision:
+    return Decision(**{name: getattr(row, name) for name in _DECISION_FIELDS})
+
+
+def load_context(repo: Any, categories: Mapping[str, Any], prices: Sequence[Price], config: Any, min_interest: float) -> Context:
+    """O contexto de `publish_rules.decide` para estes precos."""
+    inputs = repo.publish_inputs()
+    matches: dict[tuple[str, int, int], list[Any]] = {}
+    for match in inputs["matches"]:
+        matches.setdefault(tuple(match[:3]), []).append(match)
+    cover_link: dict[str, str] = {}
+    for doc_id, url in inputs["cover_links"]:
+        cover_link.setdefault(doc_id, url)
+    decisions = {row.description_key: decision_from_row(row) for row in repo.description_decisions()}
+    codes = {(d.catalog_tipo or "material", d.item_code) for d in decisions.values() if d.item_code}
+    compra_keys = sorted({p.compra_key for p in prices})
+    waiting, listed = repo.file_wait_state(
+        min_interest, compra_keys, config.download_max_attempts, config.extraction_max_attempts
+    )
+    open_offers = repo.open_match_offers(compra_keys, config.extraction_max_attempts)
+    return Context(
+        categories=categories,
+        matches=matches,
+        documents={(d[0], d[1]): d for d in inputs["documents"]},
+        uf_by_cnpj=dict(inputs["uf_by_cnpj"]),
+        cover_link=cover_link,
+        decisions=decisions,
+        catalog_items=repo.catalog_items_by_code(codes),
+        waiting_files=waiting,
+        listed_files=frozenset(listed),
+        open_for_model=frozenset(key for offers in open_offers.values() for key in offers),
+    )

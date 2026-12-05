@@ -839,3 +839,138 @@ class SchemaMigration(Base):
     #: aplicada | base (ja estava no banco quando o controle comecou)
     how: Mapped[str] = mapped_column(String(10))
     applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# --- plano do pipeline, fase 1 (docs/plano_pipeline/CONTRATOS.md, secoes 3, 5 e 8) ----
+
+#: Chaves, em `settings`, do teto de gasto das etapas pagas (dolares por dia e por mes).
+BUDGET_USD_DAY_KEY = "budget_usd_day"
+BUDGET_USD_MONTH_KEY = "budget_usd_month"
+
+
+class PriceState:
+    """Situacao de um preco-alvo em `price_status`."""
+
+    ANDANDO = "andando"
+    ESPERANDO = "esperando"
+    PUBLICADO = "publicado"
+    RETIDO = "retido"
+    ALL = (ANDANDO, ESPERANDO, PUBLICADO, RETIDO)
+
+
+class PriceStatus(Base, StampMixin):
+    """Onde esta cada preco-alvo de categoria ativa: a etapa, a situacao e, quando
+    `retido`, o motivo (lista fechada em CONTRATOS.md, secao 5). Uma linha por preco; so a
+    etapa `publicar` grava, e so regrava a linha que mudou."""
+
+    __tablename__ = "price_status"
+
+    compra_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    numero_item: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sequencial_resultado: Mapped[int] = mapped_column(Integer, primary_key=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    #: nome da etapa em que o preco esta ou parou (`stages.STAGE_NAMES`)
+    stage: Mapped[str] = mapped_column(String(12), index=True)
+    status: Mapped[str] = mapped_column(String(12), index=True)
+    reason: Mapped[str | None] = mapped_column(String(60), index=True)
+    detail: Mapped[str | None] = mapped_column(Text)
+    #: decisao de codigo e escopo que valeu para o preco (`description_decisions`)
+    description_key: Mapped[str | None] = mapped_column(String(12), index=True)
+    run_id: Mapped[int | None] = mapped_column(Integer)
+
+
+class ExportRow(Base, StampMixin):
+    """A tabela de exportacao: uma linha por preco publicado, com as colunas do formato
+    PLASEG, as do pacote de 2026-11-29 e as de controle. `exportar` so despeja esta tabela.
+    Linha que deixa de valer e apagada, e o motivo fica em `price_status`."""
+
+    __tablename__ = "export_rows"
+
+    compra_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    numero_item: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sequencial_resultado: Mapped[int] = mapped_column(Integer, primary_key=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)
+
+    # formato PLASEG (plaseg_export.COLUMNS, em snake_case)
+    codigo_catalogo: Mapped[int | None] = mapped_column(Integer)
+    material_ou_servico: Mapped[str | None] = mapped_column(String(10))
+    tipo: Mapped[str | None] = mapped_column(Text)
+    nome: Mapped[str | None] = mapped_column(Text)
+    descricao_base: Mapped[str | None] = mapped_column(Text)
+    descricao_especifica: Mapped[str | None] = mapped_column(Text)
+    orgao: Mapped[str | None] = mapped_column(Text)
+    cnpj_orgao: Mapped[str | None] = mapped_column(String(20))
+    uf: Mapped[str | None] = mapped_column(String(2))
+    numero_controle_pncp: Mapped[str | None] = mapped_column(String(80))
+    sequencial_compra: Mapped[int | None] = mapped_column(Integer)
+    sequencial_ata: Mapped[int | None] = mapped_column(Integer)
+    ano: Mapped[int | None] = mapped_column(Integer)
+    item: Mapped[int | None] = mapped_column(Integer)
+    unidade: Mapped[str | None] = mapped_column(Text)
+    quantidade: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    valor_homologado: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    valor_estimado: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    fornecedor: Mapped[str | None] = mapped_column(Text)
+    data_resultado: Mapped[date | None] = mapped_column(Date)
+    origem: Mapped[str | None] = mapped_column(String(10))
+    fim_vigencia: Mapped[date | None] = mapped_column(Date)
+    link_pdf: Mapped[str | None] = mapped_column(Text)
+    outros_pdfs: Mapped[str | None] = mapped_column(Text)
+    codigo_atribuido_por: Mapped[str | None] = mapped_column(String(40))
+
+    # do pacote de 2026-11-29
+    grupo_plaseg: Mapped[str | None] = mapped_column(String(40), index=True)
+    tipo_item: Mapped[str | None] = mapped_column(Text)
+    confianca_codigo: Mapped[str | None] = mapped_column(String(12))
+    descricao_enriquecida: Mapped[str | None] = mapped_column(Text)
+
+    # novas (as fases 5 e 6 preenchem tipo_comparacao, marca, match_confidence e price_check)
+    tipo_comparacao: Mapped[str | None] = mapped_column(String(40))
+    marca: Mapped[str | None] = mapped_column(Text)
+    match_method: Mapped[str | None] = mapped_column(String(40))
+    match_confidence: Mapped[str | None] = mapped_column(String(10))
+    price_check: Mapped[str | None] = mapped_column(String(24))
+    valor_unitario_pdf: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    quantidade_pdf: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    warnings: Mapped[list | None] = mapped_column(JSONB)
+    documento_tipo: Mapped[str | None] = mapped_column(String(10))
+    documento_id: Mapped[str | None] = mapped_column(String(80))
+    sequencial_documento: Mapped[int | None] = mapped_column(Integer)
+    extracted_index: Mapped[int | None] = mapped_column(Integer)
+    description_key: Mapped[str | None] = mapped_column(String(12), index=True)
+    run_id: Mapped[int | None] = mapped_column(Integer)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DescriptionDecision(Base, StampMixin):
+    """Decisao de escopo e de codigo para uma descricao (etapa `codificar`), uma por
+    `description_key`. Na fase 1 a chave e a do pacote de 2026-11-29 (`publish_rules.
+    package_keys`): as decisoes de `package_reviews` entram com a propria `review_key`, e
+    a descricao que o pacote nao cobre entra com o codigo da etapa automatica
+    (`decided_by = catalogo_automatico`) e confianca `baixa`."""
+
+    __tablename__ = "description_decisions"
+
+    description_key: Mapped[str] = mapped_column(String(12), primary_key=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    #: texto do PNCP e a descricao especifica escolhida (linha do PDF, senao a do PNCP)
+    descricao: Mapped[str | None] = mapped_column(Text)
+    descricao_especifica: Mapped[str | None] = mapped_column(Text)
+    source_text: Mapped[str | None] = mapped_column(String(6))  # pdf | pncp
+    scope_final: Mapped[str] = mapped_column(String(10), index=True)  # dentro | fora
+    #: o que o revisor ou a regra escreveu: o motivo do `fora`, ou uma observacao
+    note: Mapped[str | None] = mapped_column(Text)
+    grupo_plaseg: Mapped[str | None] = mapped_column(String(40))
+    catalog_tipo: Mapped[str | None] = mapped_column(String(10))  # material | servico
+    item_code: Mapped[int | None] = mapped_column(Integer)
+    class_code: Mapped[int | None] = mapped_column(Integer)
+    code_confidence: Mapped[str | None] = mapped_column(String(10))  # alta | media | baixa | generico
+    #: como o codigo foi achado quando a decisao e da etapa automatica (plaseg_export.BY_*)
+    code_source: Mapped[str | None] = mapped_column(String(40))
+    item_kind: Mapped[str | None] = mapped_column(Text)
+    tipo_comparacao: Mapped[str | None] = mapped_column(String(40))
+    enriched_description: Mapped[str | None] = mapped_column(Text)
+    attribute_check: Mapped[str | None] = mapped_column(String(60))
+    #: package_reviews | catalogo_automatico | modelo:<id> | humano
+    decided_by: Mapped[str] = mapped_column(String(60), index=True)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
