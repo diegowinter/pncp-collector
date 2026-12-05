@@ -49,10 +49,10 @@ def test_perguntas_cobrem_clareza_potencial_e_todos_os_grupos():
     assert build_state("  x ") == {"objeto_da_contratacao": "x"}
 
 
-def test_grupos_cobrem_as_14_categorias_de_item_sem_repetir():
+def test_grupos_cobrem_as_15_categorias_de_item_sem_repetir():
     categorias = [c for meta in GRUPOS.values() for c in meta["categorias"]]
-    assert len(categorias) == 14
-    assert len(set(categorias)) == 14
+    assert len(categorias) == 15
+    assert len(set(categorias)) == 15
 
 
 def test_potencial_acima_do_limiar_vira_potencial_mesmo_generico():

@@ -44,7 +44,7 @@ from sklearn.preprocessing import FunctionTransformer
 
 from .config import Settings, settings as default_settings
 from .db import DetailRepository, build_engine, build_session_factory, create_schema
-from .item_rules import OUTROS, normalize_descricao
+from .item_rules import OUTROS, RULED_CATEGORIES, normalize_descricao, rule_category
 from .memory import release_heap
 from .pipeline import make_progress
 
@@ -327,16 +327,18 @@ class ItemClassifier:
                         proba = model.predict_proba(pairs)
                         now = datetime.now(timezone.utc)
                         rows = []
-                        for (key, numero, _, _), p in zip(items, proba):
-                            best = int(p.argmax())
-                            category = classes[best]
-                            interest = 1.0 - float(p[outros_idx]) if outros_idx is not None else float(p[best])
+                        for (key, numero, descricao, objeto), p in zip(items, proba):
+                            category, confidence, interest = decide_prediction(
+                                normalize_descricao(descricao), p, classes, outros_idx, objeto
+                            )
+                            if category in RULED_CATEGORIES:
+                                summary["by_rule"] = summary.get("by_rule", 0) + 1
                             rows.append(
                                 {
                                     "compra_key": key,
                                     "numero_item": numero,
                                     "predicted_category": category,
-                                    "predicted_confidence": _dec(float(p[best])),
+                                    "predicted_confidence": _dec(confidence),
                                     "predicted_interest": _dec(interest),
                                     "predicted_model": model_id,
                                     "predicted_at": now,
@@ -356,6 +358,36 @@ class ItemClassifier:
             summary["by_category_after"] = repo.count_items_by_prediction()
             repo.finish_run(run_id, summary)
         return summary
+
+
+def decide_prediction(
+    descricao: str,
+    proba: Sequence[float],
+    classes: Sequence[str],
+    outros_idx: int | None,
+    objeto: str = "",
+) -> tuple[str, float, float]:
+    """(categoria, confianca, interesse) de um item.
+
+    Categoria com regra por texto (`item_rules.CATEGORY_RULES`) e decidida so pela regra.
+    Se a regra bate: a categoria e a dela, o interesse e 1 (passa no limiar do passo C) e
+    a confianca e a chance que o modelo deu a ela, que pode ser baixa e mostra que foi a
+    regra. Se nao bate, o modelo nao pode escolher essa categoria: a chance que ele deu a
+    ela e repartida entre as outras antes de escolher a campea e de calcular o interesse."""
+    ruled = rule_category(descricao, objeto)
+    if ruled is not None:
+        confidence = float(proba[classes.index(ruled)]) if ruled in classes else 0.0
+        return ruled, confidence, 1.0
+    p = np.array(proba, dtype=float)
+    blocked = [i for i, c in enumerate(classes) if c in RULED_CATEGORIES]
+    if blocked:
+        p[blocked] = 0.0
+        total = float(p.sum())
+        if total > 0:
+            p = p / total
+    best = int(p.argmax())
+    interest = 1.0 - float(p[outros_idx]) if outros_idx is not None else float(p[best])
+    return classes[best], float(p[best]), interest
 
 
 def _dec(value: float) -> Decimal:
@@ -427,6 +459,7 @@ __all__ = [
     "ItemClassifier",
     "TrainStats",
     "build_pipeline",
+    "decide_prediction",
     "evaluate",
     "interest_metrics",
     "load_validation",

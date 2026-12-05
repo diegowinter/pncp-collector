@@ -11,7 +11,8 @@ Perguntas feitas ao modelo (endpoint de decisoes do OpenRouter):
     potencial  noul    pode haver item de interesse para a pesquisa de precos?
     <grupo>    noul    um por grupo de categorias (ver GRUPOS)
 
-Os grupos agrupam as 14 categorias de item do pesquisa-de-precos-pncp. Na capa
+Os grupos agrupam as 15 categorias de item (14 do pesquisa-de-precos-pncp mais
+`camera_corporal`). Na capa
 nao da para ir mais fundo que isso: "equipamentos de informatica" pode ser
 notebook ou toner, e so o item diz. Por isso o criterio da capa e recall:
 em duvida, `potencial`.
@@ -87,14 +88,17 @@ GRUPOS: dict[str, dict[str, Any]] = {
         "entra": (
             "Equipamento de TI completo: desktop, notebook, tablet, impressora, scanner, "
             "servidor; aparelho de comunicacao completo: radio HT portatil, radio veicular, "
-            "radio base."
+            "radio base; camera corporal de uso individual do agente (bodycam, body worn "
+            "camera, camera operacional portatil), comprada ou locada, inclusive solucao com "
+            "armazenamento e gestao das imagens."
         ),
         "nao_entra": (
-            "Toner, cartucho, monitor avulso, teclado, mouse, projetor, camera ou CFTV, telefone "
+            "Toner, cartucho, monitor avulso, teclado, mouse, projetor, camera de seguranca fixa "
+            "ou CFTV, telefone "
             "fixo, PABX, repetidora, bateria ou antena de radio, software, licenca, link de "
             "dados, telefonia movel, servico de TI."
         ),
-        "categorias": ["equip_ti", "equip_comunicacao"],
+        "categorias": ["equip_ti", "equip_comunicacao", "camera_corporal"],
     },
     "drone_bicicleta": {
         "entra": (
@@ -138,7 +142,8 @@ STANDALONE_GROUPS = frozenset(g for g in GRUPOS if g != "servicos")
 
 _DOMINIO = (
     "pesquisa de precos de itens de seguranca publica: armamento e municao, protecao "
-    "balistica, fardamento tatico, viaturas, radios e equipamentos de TI, drones, "
+    "balistica, fardamento tatico, viaturas, radios e equipamentos de TI, cameras "
+    "corporais, drones, "
     "bicicletas de patrulha, concursos/TAF, monitoramento eletronico e controle de acesso"
 )
 

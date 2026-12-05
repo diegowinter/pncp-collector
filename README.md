@@ -283,7 +283,7 @@ Dois passos, ambos retomáveis (`triar-itens`):
 | Passo | O que faz |
 |---|---|
 | semear | Escolhe as descrições da amostra em três fatias (`sample_slice`): **peneira** (toda descrição que bate na regex de palavras-chave `item_rules.SIEVE_PATTERN`, de propósito larga: pistola de cola e calibre de cateter entram e viram negativos difíceis), **reserva** (fora da peneira, mas de compra `potencial`: mede o que a peneira perde) e **aleatório** (fora da peneira, sorteada: o "não" comum). Os sorteios são por `md5` da descrição, estáveis entre execuções; `--sample-reserva` e `--sample-aleatorio` são tamanhos alvo (padrão 10 mil e 40 mil), e a semeadura só completa o que falta. Sem API. |
-| rotular | Uma chamada por descrição pendente ao endpoint de decisões, com a descrição, unidade, valor estimado e o objeto da compra como contexto. Perguntas (`item_rules.build_item_questions`): `categoria` (`choice` entre as 14 categorias de item do pesquisa-de-precos-pncp mais `outros`) e `interesse` (probabilidade de ser produto-fim de uma das 14). Grava `label_category`, `label_confidence`, `label_interest`, `label_probabilities` e a resposta crua. Mesmo teto `PNCP_TRIAGE_MAX_COST_USD`. |
+| rotular | Uma chamada por descrição pendente ao endpoint de decisões, com a descrição, unidade, valor estimado e o objeto da compra como contexto. Perguntas (`item_rules.build_item_questions`): `categoria` (`choice` entre as 15 categorias de interesse, 14 do pesquisa-de-precos-pncp mais `camera_corporal`, e `outros`) e `interesse` (probabilidade de ser produto-fim de uma das 15). Grava `label_category`, `label_confidence`, `label_interest`, `label_probabilities` e a resposta crua. Mesmo teto `PNCP_TRIAGE_MAX_COST_USD`. |
 
 Não há limiar: o rótulo é a escolha do modelo e as probabilidades ficam na linha para o treino
 decidir o que fazer com a faixa de dúvida. Rotular tudo de novo com outro modelo é `triar-itens
@@ -292,6 +292,52 @@ decidir o que fazer com a faixa de dúvida. Rotular tudo de novo com outro model
 Medido em 2026-11-14 nas 56.570 compras de ata detalhadas (potenciais, indefinidas e 30 mil
 `fora_por_ora`): 2.470.697 itens, 1.656.271 descrições distintas, 38.477 na peneira. O
 conjunto de treino inteiro (~88 mil descrições) custa US$ 7 a 11 ao preço medido na fase 3.
+
+### Acrescentar uma categoria
+
+Feito pela primeira vez em 2026-12-05 com `camera_corporal` (câmera corporal, comprada ou
+locada), pedida porque o item aparece nos planos do PLASEG. O caminho, do começo ao fim:
+
+1. **Critério.** Em `item_rules.CATEGORIAS`, o que entra e o que não entra, antes de
+   `outros`. Ajustar as categorias vizinhas para apontarem para a nova (ali, `equip_ti`,
+   `equip_comunicacao`, `servico_seguranca` e `outros`).
+2. **Peneira.** Os nomes do item em `item_rules.SIEVE_PATTERN`, com plural e apelidos, e a
+   vizinhança que confunde (ali, câmera de ação e câmera portátil), que vira negativo difícil.
+3. **Capa.** A categoria num grupo de `triage_rules.GRUPOS`; um teste exige que os grupos
+   cubram todas as categorias. Não é preciso triar de novo: a capa só prioriza.
+4. **Rótulos.** `triar-itens --padrao '<regex>'` rotula só a vizinhança: as descrições de
+   `itens` que batem na regex e não estão em `item_labels` entram na fatia `ativo`, e as que
+   já tinham rótulo são rotuladas de novo, porque o rótulo antigo foi dado sem a categoria
+   existir. Não semeia a peneira inteira (em 2026-11-23 eram 97 mil descrições sem rótulo).
+   Ler os rótulos da categoria nova antes de treinar: são poucos.
+5. **Regra por texto, se a categoria for pequena.** Com poucos exemplos o classificador erra
+   para os dois lados. Na câmera corporal, com 20 descrições: em validação cruzada ele
+   reconheceu 9 de 19 que não tinha visto; e, pelo peso que `class_weight=balanced` dá à
+   classe rara, marcou 47 itens à toa no banco ("body" de enxoval de bebê, câmera de CFTV,
+   dock station). Rotular mil vizinhos como negativo baixou para 12, não para zero.
+   Por isso a categoria pequena é decidida **só** pela regra de
+   `item_rules.CATEGORY_RULES`: o nome inequívoco do item, o começo de descrição que
+   denuncia acessório ("estação base para câmeras corporais") e o começo de descrição
+   genérica ("Câmera Vídeo"), que vale quando o objeto da compra traz o nome. Na previsão
+   (`item_classifier.decide_prediction`): se a regra bate, grava a categoria, interesse 1 e,
+   como confiança, a chance que o modelo deu a ela; se não bate, o modelo não pode escolher
+   essa categoria, e a chance que ele deu a ela é repartida entre as outras. Medir a regra
+   contra todos os rótulos antes de ligar (na câmera: 20 de 20, sem falso, em 110 mil
+   rótulos). Quando a categoria tiver exemplos bastantes para o modelo aprender, basta tirar
+   a entrada de `CATEGORY_RULES`.
+6. **Treino e previsão.** Copiar `models/` para `models/backup-<model_id>`, depois
+   `treinar-itens` e `prever-itens`. O modelo muda de identificador, então a previsão refaz
+   o banco inteiro (63 min para 9,9 milhões de itens); comparar o interesse antes e depois
+   e **ler os itens que caíram na categoria nova** antes de seguir: foi essa leitura que
+   mostrou os 47 falsos.
+7. **Coleta.** `detalhar` (passos C, A e D) pega sozinho os itens que passaram a ter
+   interesse; as fases 6 a 8 seguem a fila normal.
+
+Na câmera corporal: 1.330 descrições rotuladas por US$ 0,17 (219 da vizinhança do nome e
+1.111 de "body", "câmera", "câmera vídeo" e dock station), 20 delas da categoria. Cinco
+rótulos foram corrigidos à mão: o Jev marcou `outros` numa bodycam descrita com o nome de
+catálogo "câmera PTZ" e marcou câmera corporal em quatro descrições curtas ("câmera wbc",
+"camera vhd"). Em categoria nova, os rótulos dela se leem um a um.
 
 ## Classificador local de itens (fase 5)
 
@@ -314,14 +360,14 @@ conhecidas; o mapa com as referências está em
 
 ### Rótulo, confiança e interesse: por que o corte é 0,5 se todo item tem rótulo
 
-Para cada item o modelo calcula a chance de cada uma das 15 categorias (somam 100%) e grava
+Para cada item o modelo calcula a chance de cada uma das 16 categorias (somam 100%) e grava
 três números. Eles respondem a perguntas diferentes:
 
 | Coluna | O que é | Para que serve |
 |---|---|---|
 | `predicted_category` | a categoria campeã, a de maior chance sozinha | dizer **qual** é o item |
 | `predicted_confidence` | a chance dessa campeã | medir a certeza do rótulo; **não** entra no filtro |
-| `predicted_interest` | 1 − chance de `outros`, isto é, a **soma** das 14 categorias de interesse | decidir **se** vale buscar o resultado (passo C) |
+| `predicted_interest` | 1 − chance de `outros`, isto é, a **soma** das 15 categorias de interesse | decidir **se** vale buscar o resultado (passo C) |
 
 O filtro do passo C usa só o interesse: `predicted_interest >=` limiar (hoje 0,5).
 Três casos mostram a diferença:

@@ -117,10 +117,16 @@ class ItemLabeler:
         sample_slice: str | None = None,
         sample_reserva: int = 10_000,
         sample_aleatorio: int = 40_000,
+        pattern: str | None = None,
     ) -> ItemLabelStats:
         """`sample_reserva` e `sample_aleatorio` sao os tamanhos ALVO das fatias; a
         semeadura so acrescenta o que falta para chegar neles (ou nada, se ja
-        passou). A peneira entra inteira. `sample_slice` rotula so uma fatia."""
+        passou). A peneira entra inteira. `sample_slice` rotula so uma fatia.
+
+        `pattern` e a rotulagem direcionada (categoria nova, buraco da peneira): em vez
+        da semeadura normal, entram na fatia `ativo` as descricoes de `itens` que batem
+        na regex e ainda nao estao na tabela; as que ja tinham rotulo voltam a
+        `pendente`; e so essas sao rotuladas. A peneira inteira nao e semeada."""
         statuses = tuple(statuses or DEFAULT_STATUSES)
         stats = ItemLabelStats()
         started = time.perf_counter()
@@ -128,7 +134,15 @@ class ItemLabeler:
         with self.repository_factory() as repo:
             run_id = repo.start_run(DATASET)
             stats.labels_before.update(repo.count_item_labels())
-            if seed:
+            if pattern:
+                with self.console.status("Semeando a rotulagem direcionada..."):
+                    stats.seeded["ativo"] = repo.seed_item_labels("ativo", pattern, None)
+                    stats.seeded["de novo"] = repo.reset_item_labels(pattern)
+                self.console.print(
+                    f"[dim]{stats.seeded['ativo']} descricoes novas na fatia ativo; "
+                    f"{stats.seeded['de novo']} ja rotuladas voltam a pendente.[/dim]"
+                )
+            elif seed:
                 self._seed(repo, stats, sample_reserva, sample_aleatorio)
             if label:
                 rows = repo.select_item_labels(
@@ -136,6 +150,7 @@ class ItemLabeler:
                     max_attempts=self.config.triage_max_attempts,
                     limit=limit,
                     sample_slice=sample_slice,
+                    pattern=pattern,
                 )
                 if rows:
                     with self.client_factory(self.config) as client:

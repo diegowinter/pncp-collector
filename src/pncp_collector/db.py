@@ -1413,10 +1413,12 @@ class DetailRepository:
             peneira    descricao bate na regex (todas, ou ate `limit`)
             reserva    nao bate, mas a compra e `potencial` (sorteio ate `limit`)
             aleatorio  nao bate (sorteio ate `limit`)
+            ativo      descricao bate na regex dada na hora (rotulagem direcionada:
+                       `triar-itens --padrao`, para categoria nova ou buraco da peneira)
 
         O sorteio e por md5 da descricao normalizada: estavel entre execucoes.
         Devolve quantas linhas entraram."""
-        if sample_slice == "peneira":
+        if sample_slice in ("peneira", "ativo"):
             where = f"i.descricao ~* :pattern"
         elif sample_slice == "reserva":
             where = f"NOT (i.descricao ~* :pattern) AND c.triage_status = '{TriageStatus.POTENCIAL}'"
@@ -1473,10 +1475,13 @@ class DetailRepository:
         max_attempts: int | None,
         limit: int | None = None,
         sample_slice: str | None = None,
+        pattern: str | None = None,
     ) -> list[ItemLabelRow]:
         query = select(ItemLabel).where(ItemLabel.label_status.in_(list(statuses)))
         if sample_slice:
             query = query.where(ItemLabel.sample_slice == sample_slice)
+        if pattern:
+            query = query.where(ItemLabel.descricao.op("~*")(pattern))
         if max_attempts is not None:
             query = query.where(
                 ~(
@@ -1505,6 +1510,21 @@ class DetailRepository:
             )
             for obj in self.session.scalars(query)
         ]
+
+    def reset_item_labels(self, pattern: str) -> int:
+        """Devolve a `pendente` os rotulos ja dados cuja descricao bate na regex, para
+        serem rotulados de novo (o criterio mudou). O rotulo antigo fica na linha ate o
+        novo chegar. Devolve quantas linhas voltaram."""
+        result = self.session.execute(
+            update(ItemLabel)
+            .where(
+                ItemLabel.descricao.op("~*")(pattern),
+                ItemLabel.label_status != LabelStatus.PENDENTE,
+            )
+            .values(label_status=LabelStatus.PENDENTE, label_attempts=0, label_error=None)
+        )
+        self.session.commit()
+        return result.rowcount or 0
 
     def update_item_labels(self, rows: Sequence[dict[str, Any]]) -> None:
         """Cada linha traz descricao_norm mais as colunas label_* a gravar."""

@@ -230,3 +230,36 @@ def test_previsao_grava_categoria_confianca_interesse_e_retoma(world):
 
 def test_normalizacao_usada_na_previsao_bate_com_a_das_etiquetas():
     assert normalize_descricao("VEICULO   tipo SUV novo") == "veiculo tipo suv novo"
+
+
+# --- regra por texto por cima do modelo ----------------------------------------------------
+
+
+def test_regra_garante_camera_corporal_e_deixa_acessorio_com_o_modelo():
+    from pncp_collector.item_classifier import decide_prediction
+    from pncp_collector.item_rules import rule_category
+
+    for s in ["câmera corporal resolução 1080p", "locação de câmeras corporais", "body cam 3g/4g",
+              "25 cameras de videos individuais (body worn camera)", "câmera de vídeo-portátil, tipo bodycam",
+              "camera operacional portatil (cop), gps integrado"]:
+        assert rule_category(s) == "camera_corporal", s
+    for s in ["estação base para recarga de até 8 câmeras corporais", "locação de dock station (para 8 bodycams)",
+              "mini camera hd para uso em lapela compativel com bodycam", "colete com suporte para câmera corporal",
+              "câmera de ação 4k", "seguro contra danos corporais", "notebook i5"]:
+        assert rule_category(s) is None, s
+
+    # descricao generica: so com o nome no objeto da compra
+    assert rule_category("câmera vídeo capacidade memória: 2") is None
+    assert rule_category("câmera vídeo capacidade memória: 2", "aquisição de 100 mini câmeras corporais") == "camera_corporal"
+    assert rule_category("cartão de memória", "aquisição de 100 mini câmeras corporais") is None
+
+    classes = ["camera_corporal", "equip_ti", "outros"]
+    # o modelo diz outros, a regra bate: categoria da regra, interesse 1, confianca do modelo
+    assert decide_prediction("camera corporal", [0.1, 0.2, 0.7], classes, 2) == ("camera_corporal", 0.1, 1.0)
+    # a regra nao bate: o modelo nao pode escolher a categoria; a chance dela e repartida
+    category, confidence, interest = decide_prediction("body", [0.6, 0.1, 0.3], classes, 2)
+    assert (category, round(confidence, 6), round(interest, 6)) == ("outros", 0.75, 0.25)
+    category, confidence, interest = decide_prediction("notebook i5", [0.0, 0.7, 0.3], classes, 2)
+    assert (category, round(confidence, 6), round(interest, 6)) == ("equip_ti", 0.7, 0.7)
+    # modelo treinado antes da categoria existir: a regra ainda vale
+    assert decide_prediction("bodycam", [0.3, 0.7], ["equip_ti", "outros"], 1) == ("camera_corporal", 0.0, 1.0)

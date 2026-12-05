@@ -43,7 +43,7 @@ def answers(choice="outros", interesse=0.1, confidence=0.8, **probs):
 # --- regras ------------------------------------------------------------------------------
 
 
-def test_categorias_sao_as_14_dos_grupos_mais_outros():
+def test_categorias_sao_as_dos_grupos_mais_outros():
     das_capas = {c for meta in GRUPOS.values() for c in meta["categorias"]}
     assert set(CATEGORIAS) == das_capas | {OUTROS}
     assert list(CATEGORIAS)[-1] == OUTROS
@@ -81,7 +81,10 @@ def test_peneira_pega_candidatos_e_homonimos_de_proposito():
               "Veiculo tipo SUV", "Drone com camera", "pistola de cola quente", "cateter calibre 20",
               "KIT DE DISPOSITIVO ELÉTRICO INCAPACITANTE", "lançadora de dardos energizados",
               "Kit Spark Z 2.0", "Arma Não Letal tipo: pistola", "equipamento de menor potencial ofensivo",
-              "Realização de processo seletivo simplificado", "execução da seleção pública"]:
+              "Realização de processo seletivo simplificado", "execução da seleção pública",
+              "Câmera corporal", "LOCAÇÃO DE CÂMERAS CORPORAIS", "25 cameras de videos individuais (body worn camera)",
+              "Câmera operacional portatil (bodycam)", "BODY CAM compativel com dock station",
+              "camera de acao 4k"]:
         assert rx.search(s), s
     for s in ["Arroz tipo 1", "Papel A4", "Cimento Portland", "Cadeira escritorio"]:
         assert not rx.search(s), s
@@ -177,10 +180,25 @@ class MemoryLabelRepository:
         self.seeds.append((sample_slice, limit))
         return 0
 
-    def select_item_labels(self, statuses, *, max_attempts, limit=None, sample_slice=None):
+    def reset_item_labels(self, pattern):
+        import re
+
+        n = 0
+        for l in self.labels.values():
+            if re.search(pattern, l["descricao"], re.I) and l["label_status"] != LabelStatus.PENDENTE:
+                l["label_status"] = LabelStatus.PENDENTE
+                l["label_attempts"] = 0
+                n += 1
+        return n
+
+    def select_item_labels(self, statuses, *, max_attempts, limit=None, sample_slice=None, pattern=None):
+        import re
+
         rows = []
         for key, l in sorted(self.labels.items(), key=lambda kv: (kv[1]["sample_slice"], kv[0])):
             if l["label_status"] not in statuses:
+                continue
+            if pattern and not re.search(pattern, l["descricao"], re.I):
                 continue
             if sample_slice and l["sample_slice"] != sample_slice:
                 continue
@@ -310,3 +328,20 @@ def test_filtro_por_fatia_e_limite(world):
 
     assert len(client.calls) == 1
     assert client.calls[0]["descricao_do_item"] == "b"
+
+
+def test_rotulagem_direcionada_refaz_so_o_que_bate_no_padrao(world):
+    repo, client, labeler = world
+    repo.add("Camera corporal bodycam", status=LabelStatus.OK)
+    repo.add("Dock station para bodycam", sample_slice="ativo")
+    repo.add("Pneu aro 15")  # pendente de outra rodada: nao e desta
+    client.by_descricao["Camera corporal bodycam"] = answers("camera_corporal", 0.95, 0.9)
+    client.by_descricao["Dock station para bodycam"] = answers("outros", 0.05, 0.9)
+
+    stats = labeler.run(pattern="bodycam")
+
+    assert repo.seeds == [("ativo", None)]  # a peneira inteira nao e semeada
+    assert stats.seeded == {"ativo": 0, "de novo": 1}
+    assert len(client.calls) == 2
+    assert repo.labels["camera corporal bodycam"]["label_category"] == "camera_corporal"
+    assert repo.labels["pneu aro 15"]["label_status"] == LabelStatus.PENDENTE

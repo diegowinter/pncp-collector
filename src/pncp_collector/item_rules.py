@@ -8,12 +8,15 @@ treinado e quem vai classificar os milhoes de itens.
 
 Perguntas feitas ao modelo (endpoint de decisoes do OpenRouter):
 
-    categoria  choice  uma das 14 categorias de item do pesquisa-de-precos-pncp
-                       ou `outros`
-    interesse  noul    e um produto/servico completo de uma das 14 categorias?
+    categoria  choice  uma das 15 categorias de interesse ou `outros`
+    interesse  noul    e um produto/servico completo de uma das 15 categorias?
 
-As 14 categorias e seus criterios seguem o classificador de itens do
-pesquisa-de-precos-pncp (core/classification/categories.py), condensados.
+14 categorias e seus criterios seguem o classificador de itens do
+pesquisa-de-precos-pncp (core/classification/categories.py), condensados; a 15a,
+`camera_corporal`, e nossa (2026-12-05). Para acrescentar outra: criterio em
+CATEGORIAS, termos na peneira, a categoria num grupo de triage_rules.GRUPOS e
+`triar-itens --padrao` para rotular so a vizinhanca dela antes de retreinar
+(README, "Acrescentar uma categoria").
 Grafia de servicos: `servico_*` (convencao deste repositorio).
 
 A PENEIRA (SIEVE_PATTERN) e a regex que escolhe as descricoes candidatas para
@@ -33,7 +36,9 @@ from .models import LabelStatus
 
 __all__ = [
     "CATEGORIAS",
+    "CATEGORY_RULES",
     "OUTROS",
+    "RULED_CATEGORIES",
     "SIEVE_PATTERN",
     "ItemLabelDecision",
     "ItemLabelStats",
@@ -41,6 +46,7 @@ __all__ = [
     "build_item_state",
     "decide_item",
     "normalize_descricao",
+    "rule_category",
     "sieve_regex",
 ]
 
@@ -82,8 +88,8 @@ CATEGORIAS: dict[str, str] = {
     "equip_ti": (
         "Equipamento de TI completo: computador desktop, workstation, notebook, laptop, "
         "tablet, impressora, scanner de documentos, servidor de rede, storage, NAS, camera "
-        "fotografica digital profissional, filmadora digital. NAO ENTRA: camera de seguranca "
-        "ou CFTV, monitor avulso, projetor, teclado, mouse, toner, cartucho de tinta, papel, "
+        "fotografica digital profissional, filmadora digital. NAO ENTRA: camera corporal ou "
+        "bodycam (camera_corporal), camera de seguranca ou CFTV, monitor avulso, projetor, teclado, mouse, toner, cartucho de tinta, papel, "
         "cabo, fonte, HD ou SSD avulso, memoria, placa, peca, suprimento ou periferico, "
         "software, licenca, servico de impressao ou outsourcing."
     ),
@@ -92,7 +98,24 @@ CATEGORIAS: dict[str, str] = {
         "radio veicular, radio base fixo (analogico ou digital), smartphone corporativo para "
         "comunicacao operacional. NAO ENTRA: bateria, carregador, fonte, antena avulsa, capa, "
         "fone, microfone, headset, PTT, cabo, suporte veicular, clip, acessorio ou peca; "
-        "telefone fixo, central PABX, repetidor ou estacao repetidora."
+        "telefone fixo, central PABX, repetidor ou estacao repetidora; camera corporal "
+        "(camera_corporal)."
+    ),
+    # Categoria nossa, fora das 14 do pesquisa-de-precos-pncp: pedida em 2026-12-05, porque
+    # o item aparece nos planos do PLASEG. Compra e locacao na mesma categoria (a base tinha
+    # menos de 30 descricoes); material x servico se separa pelo campo do PNCP e pela unidade.
+    "camera_corporal": (
+        "Camera corporal de uso individual do agente de seguranca (bodycam, body worn camera, "
+        "camera operacional portatil - COP, camera de video individual presa a farda ou ao "
+        "colete), comprada como equipamento OU contratada como servico: locacao de cameras "
+        "corporais, solucao integrada de cameras corporais com armazenamento, custodia e "
+        "gestao das imagens. ENTRA o kit ou sistema completo que inclui as cameras. NAO "
+        "ENTRA: dock station, estacao base ou de recarga avulsa, bateria, suporte, presilha, "
+        "cabo, mini camera de lapela acessoria, software ou licenca isolados, sem as cameras; "
+        "camera de acao ou esportiva generica (tipo GoPro) sem mencao a uso corporal, "
+        "individual ou policial; camera fotografica e filmadora (equip_ti); camera de "
+        "seguranca fixa, CFTV, domo, PTZ, videomonitoramento (servico_seguranca ou outros); "
+        "colete ou farda com suporte para camera."
     ),
     "viatura": (
         "Veiculo motorizado completo: sedan, SUV, picape, hatchback, motocicleta, van, "
@@ -139,7 +162,8 @@ CATEGORIAS: dict[str, str] = {
         "monitoramento eletronico (central de alarme, cerca eletrica), locacao de CFTV com "
         "monitoramento. NAO ENTRA: vigilancia humana presencial, seguranca armada ou "
         "desarmada, escolta, transporte de valores, brigada de incendio, portaria, recepcao; "
-        "instalacao ou manutencao avulsa de cameras e alarmes."
+        "instalacao ou manutencao avulsa de cameras e alarmes; locacao ou solucao de cameras "
+        "corporais (camera_corporal)."
     ),
     "testes_proficiencia": (
         "Servico de aplicacao avulsa de testes e avaliacoes de proficiencia, aptidao ou "
@@ -159,7 +183,7 @@ CATEGORIAS: dict[str, str] = {
         "pecas, componentes, suprimentos, baterias, carregadores, cabos, antenas, coldres, "
         "cintos, miras, lanternas, ferramentas, mobiliario, material de escritorio, "
         "medicamentos e material hospitalar, alimentos, material de construcao, cameras de "
-        "seguranca e CFTV, monitores, projetores, telefones, software, locacoes e servicos em "
+        "seguranca fixas e CFTV, acessorios de camera corporal, monitores, projetores, telefones, software, locacoes e servicos em "
         "geral. EM CASO DE DUVIDA, ESCOLHA outros."
     ),
 }
@@ -186,7 +210,11 @@ SIEVE_PATTERN = (
     r"caminh[aã]o (novo|zero|0 ?km|tipo|ba[uú]|bascul|toco|truck|3/4)|micro-?[oô]nibus|ambul[aâ]ncia|"
     # comunicacao
     r"r[aá]dio (comunicador|port[aá]til|transceptor|m[oó]vel|base|hts?|digital|veicular)|transceptor|"
-    r"walkie|\yht\y|smartphone|c[aâ]mera corporal|"
+    r"walkie|\yht\y|smartphone|"
+    # camera corporal: o plural ("cameras corporais") e os nomes em ingles escapavam; a
+    # vizinhanca (camera de acao, portatil, de lapela) entra de proposito, como negativo dificil
+    r"c[aâ]meras? (de v[ií]deo )?(corpora(l|is)|individua(l|is)|vest[ií]ve(l|is)|de lapela|"
+    r"operaciona(l|is) port|de a[cç][aã]o|port[aá]t(il|eis))|body ?-?(worn|cam)|action cam|"
     # servicos de seguranca e controle de acesso
     r"videomonitoramento|cftv|monitoramento eletr|controle de acesso|catraca|cancela|biometr|"
     # drone e bicicleta
@@ -203,9 +231,51 @@ SIEVE_PATTERN = (
 )
 
 
+# Regras por texto: categoria -> (nome inequivoco do item, comeco de descricao que e
+# acessorio, comeco de descricao generica). Valem na PREVISAO (item_classifier) e sao as
+# UNICAS que decidem a categoria: o modelo nao opina nela. Existem para categoria com
+# poucos exemplos. Medido em 2026-12-05 com 20 descricoes de camera corporal: o modelo so
+# reconhecia 9 de 19 que nao tinha visto no treino (validacao cruzada) e, por causa do peso
+# que `class_weight=balanced` da a classe rara, marcava 47 itens a toa no banco ("body" de
+# enxoval de bebe, camera de CFTV, dock station); com mil vizinhos rotulados como negativo
+# ainda sobravam 12. A regra pegou 20 de 20, sem falso, em 110 mil rotulos.
+# O nome e raro e sem homonimo; o acessorio se reconhece pelo substantivo que abre a
+# descricao ("estacao base para cameras corporais"); a descricao generica ("Camera Video",
+# nome de classe do catalogo) vale quando o OBJETO da compra traz o nome.
+CATEGORY_RULES: dict[str, tuple[str, str, str]] = {
+    "camera_corporal": (
+        r"c[aâ]meras? (de v[ií]deos? )?corpora(l|is)|c[aâ]meras? de v[ií]deos? individua(l|is)|"
+        r"c[aâ]meras? operaciona(l|is) port[aá]t|body ?-?(worn|cams?\y)",
+        r"^\W*(loca[cç][aã]o (di[aá]ria )?d[eo] )?(m[oó]dulo|dock|esta[cç]([aã]o|[oõ]es)|fonte|"
+        r"suporte|bateria|carregador|cabo|mini|microfone|colete|capa|farda|software|licen[cç]a)",
+        r"^\W*c[aâ]meras?( de)?( v[ií]deos?)?\y",
+    ),
+}
+RULED_CATEGORIES = frozenset(CATEGORY_RULES)
+
+
+def _compile(pattern: str) -> re.Pattern[str]:
+    return re.compile(pattern.replace(r"\y", r"\b"), re.IGNORECASE)
+
+
+_CATEGORY_RULES = {c: tuple(_compile(p) for p in ps) for c, ps in CATEGORY_RULES.items()}
+
+
+def rule_category(descricao: str, objeto: str | None = None) -> str | None:
+    """A categoria que a regra por texto da a este item, ou None."""
+    for category, (include, exclude, generic) in _CATEGORY_RULES.items():
+        if exclude.search(descricao):
+            continue
+        if include.search(descricao):
+            return category
+        if objeto and generic.search(descricao) and include.search(objeto):
+            return category
+    return None
+
+
 def sieve_regex() -> re.Pattern[str]:
     """A mesma peneira para Python (fronteira de palavra `\\b`)."""
-    return re.compile(SIEVE_PATTERN.replace(r"\y", r"\b"), re.IGNORECASE)
+    return _compile(SIEVE_PATTERN)
 
 
 _SPACES = re.compile(r"\s+")
@@ -219,8 +289,9 @@ def normalize_descricao(descricao: str) -> str:
 
 _DOMINIO = (
     "pesquisa de precos de itens de seguranca publica: armamento, municao, protecao "
-    "balistica, fardamento operacional, viaturas, radios e equipamentos de TI, drones, "
-    "bicicletas de patrulha, concursos/TAF, monitoramento eletronico e controle de acesso"
+    "balistica, fardamento operacional, viaturas, radios e equipamentos de TI, cameras "
+    "corporais, drones, bicicletas de patrulha, concursos/TAF, monitoramento eletronico e "
+    "controle de acesso"
 )
 
 
@@ -232,7 +303,8 @@ def build_item_questions() -> dict[str, dict[str, Any]]:
             "instructions": (
                 "Classifique o ITEM descrito (nao a compra) numa unica categoria. Considere o "
                 "produto-fim completo: peca, acessorio, suprimento, servico ou locacao do "
-                f"produto vao para '{OUTROS}'. O objeto da compra e so contexto; a descricao "
+                f"produto vao para '{OUTROS}', salvo quando o criterio da categoria diz que "
+                "a locacao ou o servico entram. O objeto da compra e so contexto; a descricao "
                 "do item decide."
             ),
             "criteria": dict(CATEGORIAS),
@@ -244,10 +316,10 @@ def build_item_questions() -> dict[str, dict[str, Any]]:
                 f"e, cabe numa das categorias que nao sao '{OUTROS}'?"
             ),
             "criteria": {
-                "true": "Produto-fim ou servico completo de uma das 14 categorias.",
+                "true": "Produto-fim ou servico completo de uma das 15 categorias.",
                 "false": (
-                    "Peca, acessorio, suprimento, consumivel, locacao, manutencao ou item de "
-                    "outra area (saude, alimentos, construcao, expediente, limpeza...)."
+                    "Peca, acessorio, suprimento, consumivel, locacao ou manutencao que o "
+                    "criterio da categoria nao aceita, ou item de outra area (saude, alimentos, construcao, expediente, limpeza...)."
                 ),
             },
         },

@@ -351,13 +351,23 @@ def triar_itens(
     only_seed: Annotated[
         bool, typer.Option("--only-seed", help="So semeia; nao chama o modelo.")
     ] = False,
+    padrao: Annotated[
+        str | None,
+        typer.Option(
+            "--padrao",
+            help="Rotulagem direcionada: regex (sintaxe do Postgres) das descricoes a rotular. "
+            "As que batem e ainda nao estao em item_labels entram na fatia ativo; as que ja "
+            "tinham rotulo sao rotuladas de novo. Nao semeia a peneira inteira. Use ao criar "
+            "categoria ou ao mudar um criterio.",
+        ),
+    ] = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
     """Fase 4: rotula descricoes distintas de item (modelo de decisoes) para o treino.
 
     Semeia `item_labels` com a peneira inteira mais as fatias reserva e aleatorio, e
     pede ao modelo a categoria de cada descricao pendente. Teto de gasto:
-    PNCP_TRIAGE_MAX_COST_USD.
+    PNCP_TRIAGE_MAX_COST_USD. Com --padrao, so a vizinhanca indicada.
     """
     _setup_logging(verbose)
     if fatia is not None and fatia not in SLICES:
@@ -383,6 +393,7 @@ def triar_itens(
         sample_slice=fatia,
         sample_reserva=sample_reserva,
         sample_aleatorio=sample_aleatorio,
+        pattern=padrao,
     )
     render_label_summary(console, stats)
 
