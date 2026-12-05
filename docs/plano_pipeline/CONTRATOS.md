@@ -4,9 +4,10 @@
 
 Este arquivo é o "dicionário" do pipeline: os nomes das etapas, das tabelas novas, dos
 estados de um preço e o formato do arquivo de uma categoria. Serve para que sessões
-diferentes não inventem nomes diferentes para a mesma coisa. Hoje é uma **proposta**: os
-nomes passam a valer quando a fase 0 e a fase 1 os criarem no código. Você não precisa
-ler o resto, a não ser que queira opinar em algum nome.
+diferentes não inventem nomes diferentes para a mesma coisa. A fase 0 já pôs em vigor uma
+parte: o arquivo de categoria e as tabelas de categorias, da lista de conferência e das
+migrações. O resto ainda é **proposta** e passa a valer quando a fase 1 criar no código.
+Você não precisa ler o resto, a não ser que queira opinar em algum nome.
 
 ## Detalhe (para o agente)
 
@@ -64,11 +65,24 @@ class Stage(Protocol):
 - **Descrição** (unidade da etapa 7): `description_key` = md5 do texto normalizado por
   `item_rules.normalize_descricao` da descrição específica escolhida + `|` + categoria.
 
-### 3. Tabelas novas (`proposto`)
+### 3. Tabelas novas (`proposto`, salvo as marcadas `em vigor`)
 
-**`categories`**: `name` (pk), `status` (`rascunho`, `rotulada`, `treinada`, `piloto`,
-`ativa`, `pausada`), `config_hash` (md5 do TOML carregado), `activated_at`, carimbos.
-A definição mora no TOML; a tabela guarda só o estado.
+**`categories`** (`em vigor desde a fase 0`; ORM `models.CategoryRow`, valores em
+`models.CategoryStatus`): `name` (pk), `status` (`rascunho`, `rotulada`, `treinada`,
+`piloto`, `ativa`, `pausada`), `config_hash` (md5 do TOML carregado), `activated_at`,
+carimbos. A definição mora no TOML; a tabela guarda só o estado. `outros` não entra.
+Estado inicial pela migração `014_categorias_iniciais.sql`: `ativa` em `viatura`,
+`arma_nao_letal` e `camera_corporal`; `treinada` nas outras doze. O `init-db` chama
+`db.sync_categories`: categoria com arquivo e sem linha entra como `rascunho`, e o
+`config_hash` é atualizado; o estado nunca é mexido por ele.
+
+**`schema_migrations`** (`em vigor desde a fase 0`; ORM `models.SchemaMigration`):
+`version` (pk, o número do arquivo de `migrations/`), `name`, `how` (`aplicada`, ou `base`
+= já estava no banco quando o controle começou), `applied_at`. Regras no módulo
+`migrations`: controle = tabela **com registro** (tabela vazia não conta, porque qualquer
+comando chama o `create_all`); banco novo roda todas; banco antigo sem controle registra
+001 a 013 como `base` sem rodar, se a coluna `catalog_classes.category_source` existe, e
+para com instrução se não existe.
 
 **`price_status`**: uma linha por preço-alvo de categoria ativa.
 
@@ -103,15 +117,27 @@ Linha que deixa de valer é apagada de `export_rows` e o motivo vai para `price_
 `cost_usd`, carimbos. As 15.471 linhas de `package_reviews` entram aqui como
 `decided_by = package_reviews` na fase 1.
 
-**`audit_verdicts`**: lista de conferência (ver `GABARITO.md`): `audit` (`B`, `A`, `C`,
-ou `piloto:<categoria>`), `row_id`, chave do preço ou do arquivo, `stratum`, `weight`,
-uma coluna por quesito (`escopo`, `casamento`, `preco`, `codigo`, `enriquecida`, `linha`),
-`obs`, `judged_by`, `judged_at`.
+**`audit_verdicts`** (`em vigor desde a fase 0`; ORM `models.AuditVerdict`): lista de
+conferência (ver `GABARITO.md`). Chave `(audit, row_id)`, com `audit` em `B`, `A`, `C`,
+depois `B2`, `B3`... ou `piloto:<categoria>`.
 
-**`package_reviews`**: já existe no banco (colunas: `review_key`, `package`, `item_group`,
-`descricao`, `descricao_pdf`, `decision`, `item_code`, `confidence`, `item_kind`,
-`reason`, `enriched_description`, `source`, `offers`, `created_at`). A fase 0 só a
-registra em `models.py`; não muda colunas.
+| Coluna | Conteúdo |
+|---|---|
+| `compra_key`, `numero_item`, `sequencial_resultado` | chave do preço; preenchida em B e C, nula em A |
+| `documento_tipo`, `documento_id`, `sequencial_documento`, `extracted_index` | arquivo e linha do PDF; em C `sequencial_documento` = 0 e `extracted_index` nulo (casado pela capa); em A só o arquivo |
+| `stratum`, `weight` | B: estrato de `tallyB.strat` e peso = população ÷ amostra do estrato (os pesos somam 8.209). C: `stratum` = método do casamento, sem peso. A: nulos |
+| `escopo`, `casamento`, `preco`, `codigo`, `enriquecida`, `linha` | os seis quesitos, em minúsculas; só B |
+| `obs` | texto do revisor |
+| `details` (json) | o que não é quesito. B: `grupo_plaseg`, `codigo_catalogo`. A: as colunas do CSV do documento (`tipo_real`, `paginas`, `itens_no_pdf`, `itens_extraidos`, `faltando`, `inventados`, `erros_valor`, `erros_qtd`, `erros_desc`, `erros_numero`, `fornecedor`, `valor_global`; contagens como número) e `itens` (lista dos erros por item: `indice`, `campo`, `extraido`, `correto`, `obs`). C: `veredito`, `tipo_real`, `lista_itens`, `preco_unitario_no_pdf`, `qtd_no_pdf`, `extracao` |
+| `judged_by`, `judged_at` | quem julgou (`claude-sonnet-subagente`) e quando |
+
+Carga de 05/12 por `avulsos/auditoria/carrega_vereditos.py` (idempotente): B 817, A 48, C 40.
+
+**`package_reviews`** (`em vigor desde a fase 0` como ORM `models.PackageReview`; a tabela
+já existia): `review_key`, `package`, `item_group`, `descricao`, `descricao_pdf`,
+`decision`, `item_code`, `confidence`, `item_kind`, `reason`, `enriched_description`,
+`source`, `offers` (inteiro: **quantos** preços a descrição cobre, não a lista deles),
+`created_at`. Colunas não mudaram.
 
 ### 4. Colunas novas em tabelas existentes (`proposto`)
 
@@ -153,12 +179,27 @@ Interesse para as etapas 4 em diante = `predicted_interest >= limiar` **e**
 (placa, chassi), `codigo_generico`, `quantidade_diferente_do_pdf`, `sem_uf`,
 `contrato_derivado_de_ata`, `desconto_percentual`.
 
-### 7. Arquivo de categoria (`categories/<nome>.toml`, `proposto`)
+### 7. Arquivo de categoria (`categories/<nome>.toml`, `em vigor desde a fase 0`)
+
+Um arquivo por categoria, mais `outros.toml` (só `name`, `order` e `[criterion]`) e
+`_cover_groups.toml` (texto `includes`/`excludes` de cada grupo da capa, na ordem das
+perguntas da triagem). Carga e conferência no módulo `categories` (campo desconhecido no
+topo, nome diferente do arquivo, `order` repetido, grupo inexistente e regex inválida são
+recusados com o nome do arquivo).
+
+O que o código **já lê**: `name`, `order`, `[criterion]`, `[sieve]`, `[rule]`,
+`cover_group`. O que está gravado e **nenhum código lê ainda**: `export_group`,
+`secondary_groups`, `[scope]` (fase 3), `[matching]` (fase 5), `[catalog]` e
+`[[comparison_types]]` (fase 6). `[catalog].classes` tem as 122 classes de
+`docs/catalogo_classes_categorias.csv` (um teste exige que os dois batam); a coluna
+`catalog_classes.category` do banco continua carregada como estava.
 
 ```toml
 name = "viatura"                 # igual ao nome do arquivo e ao valor em predicted_category
+order = 8                        # posição na lista que o rotulador lê; `outros` tem o maior
 export_group = "Viatura"         # coluna grupo_plaseg
-cover_group = "viaturas"         # grupo de triage_rules.GRUPOS
+secondary_groups = []            # em arma_nao_letal: ["Munição não letal"], decidido na etapa 7
+cover_group = "viaturas"         # grupo de _cover_groups.toml (triage_rules.GRUPOS)
 
 [criterion]                      # o texto que o rotulador lê (hoje item_rules.CATEGORIAS)
 includes = "Veículo motorizado completo: carro, picape, van, moto, caminhão, ônibus, ambulância."
@@ -174,7 +215,7 @@ accessory = ""                   # começo de descrição que denuncia acessóri
 generic = ""                     # começo genérico que vale se o objeto da compra traz o nome
 
 [scope]
-nature = "aquisicao"             # ou "servico" (categoria que é serviço por natureza)
+nature = "aquisicao"             # ou "servico" (serviço por natureza) ou "ambos" (camera_corporal: compra e locação)
 min_estimated_price = 5000       # abaixo disso não é o bem
 rental_units = ["mes", "hora", "km", "diaria"]
 service_field_excludes = true    # material_ou_servico = S derruba
@@ -184,7 +225,9 @@ out_terms = { seguro = ["seguro", "apolice"], usado = ["leilao", "inservivel"], 
 must_agree = []                  # em não letal: ["calibre", "agente", "ativo_inerte", "capacidade"]
 
 [catalog]
-classes = []                     # códigos de classe da família (hoje catalog_classes.category)
+classes = [                      # classes da família (hoje também em catalog_classes.category)
+    { tipo = "material", class_code = 123, confidence = "alta" },
+]
 attributes = ["tracao", "combustivel", "lugares", "cilindrada", "potencia", "carroceria", "ano"]
 blocked_codes = [320118]         # códigos que afirmam o que quase nunca vale
 
@@ -194,9 +237,22 @@ classes = []
 terms = ["sedan", "seda"]
 ```
 
-Carga por `categories.load()`; os dicionários de `item_rules` e `triage_rules` passam a
-ser montados a partir dela. `munição não letal` é `export_group` secundário de
-`arma_nao_letal` (campo `secondary_groups`), decidido na etapa 7.
+Carga por `categories.load()` (devolve `Category` na ordem de `order`). Os dicionários do
+código são montados dela: `item_rules.CATEGORIAS` = `categories.criteria()`,
+`SIEVE_PATTERN` = `categories.sieve_pattern()`, `CATEGORY_RULES` =
+`categories.category_rules()`, `triage_rules.GRUPOS` = `categories.cover_groups()`.
+
+- O critério que o rotulador lê é `includes` + `" NAO ENTRA: "` + `excludes` (só
+  `includes` quando `excludes` é vazio). O texto enviado ao Jev ficou idêntico ao de antes.
+- A peneira é a união, por `|`, dos `sieve.patterns` de todas as categorias, na ordem de
+  `order`. São as mesmas 90 alternativas de antes em outra ordem (o resultado de
+  `descricao ~* pattern` não depende da ordem). Termo que serve a duas categorias fica numa
+  só (ex.: `controle de acesso` em `manutencao_controle_acesso`).
+- Padrões em regex do Postgres (`\y` = fronteira de palavra), em aspas simples no TOML.
+- A lista de categorias de um grupo da capa sai na ordem de `order`.
+- `munição não letal` é `export_group` secundário de `arma_nao_letal` (campo
+  `secondary_groups`), decidido na etapa 7.
+- Pasta: `categories/` na raiz, ou `PNCP_CATEGORIES_DIR` (`config.Settings.categories_dir`).
 
 ### 8. Chaves de `settings` (`proposto`, fora `item_interest_threshold`, que existe)
 
@@ -208,3 +264,7 @@ ser montados a partir dela. `munição não letal` é `export_group` secundário
 `atualizar [--ate ETAPA | --so ETAPA]`, `status`, `medir`, `exportar`,
 `categoria <nome> criar|rotular|treinar|catalogo|piloto|ativar`. Comandos antigos saem da
 ajuda no fim da fase 1 e ficam acessíveis em `avulsos/`.
+
+`init-db` (`em vigor desde a fase 0`, sem opção nova): cria as tabelas que faltam, aplica as
+migrações pendentes de `migrations/NNN_nome.sql` e alinha `categories` com os TOML. Tabela
+nova não pede migração; migração é para alterar tabela existente ou semear dado.

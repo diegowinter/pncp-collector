@@ -8,10 +8,10 @@ na entrega de 29/11, que precisam virar regra de verdade. Nada aqui pede decisã
 
 ## Detalhe (para o agente)
 
-Retrato de 2026-12-05 (commit `51c82bf` mais alterações sem commit). Se o código tiver
-mudado, o código vence: corrija este arquivo na seção "Para encerrar" da fase.
+Retrato de 2026-12-05, ao fim da fase 0. Se o código tiver mudado, o código vence: corrija
+este arquivo na seção "Para encerrar" da fase.
 
-### 1. Módulos (`src/pncp_collector/`, 11,7 mil linhas)
+### 1. Módulos (`src/pncp_collector/`, 12,1 mil linhas)
 
 | Módulo | O que faz | Etapa nova | Destino |
 |---|---|---|---|
@@ -21,9 +21,11 @@ mudado, o código vence: corrija este arquivo na seção "Para encerrar" da fase
 | `pipeline.py` | `Collector`: varredura dia a dia, retomada por dia e página | 1 | fica; ganha a diferença (fase 2). Apesar do nome, **não** é o pipeline novo |
 | `filters.py`, `schemas.py`, `ids.py` | filtro local, payload → linha, chaves e URLs | 1, 2, 4 | ficam |
 | `detail.py`, `detail_rules.py` | `Detailer`: passos A (arquivos), B (itens), C (resultados), D (status) | 2 e 4 | fica; B vira etapa 2, C+A+D viram etapa 4 |
-| `triage.py`, `triage_rules.py` | triagem da capa pelo Jev (fase 3 antiga) | nenhuma | sai do caminho principal; `GRUPOS` passa a vir do TOML |
+| `categories.py` | carga e conferência de `categories/*.toml`; monta os dicionários de `item_rules` e `triage_rules` | todas | fica (fase 0); as fases 3, 5 e 6 passam a ler `[scope]`, `[matching]`, `[catalog]` |
+| `migrations.py` | descobre e aplica `migrations/NNN_*.sql`; `init_database` é o que o `init-db` chama | — | fica (fase 0) |
+| `triage.py`, `triage_rules.py` | triagem da capa pelo Jev (fase 3 antiga) | nenhuma | sai do caminho principal; `GRUPOS` já vem do TOML |
 | `decisions.py` | cliente do endpoint de decisões (Jev) | `categoria rotular` | fica |
-| `item_rules.py` | categorias, peneira, regra de categoria pequena, perguntas ao Jev | 3 e `categoria` | dicionários passam a vir do TOML (fase 0) |
+| `item_rules.py` | perguntas ao Jev, `rule_category`, normalização; `CATEGORIAS`, `SIEVE_PATTERN` e `CATEGORY_RULES` vêm do TOML | 3 e `categoria` | fica |
 | `item_labeling.py` | `ItemLabeler`: semear e rotular descrições | `categoria rotular` | fica |
 | `item_classifier.py` | TF-IDF + regressão logística; `decide_prediction` aplica a regra de categoria pequena | 3 | fica; ganha escopo (fase 3) |
 | `file_rules.py`, `files.py` | quais arquivos ler (cascata), download, extração avulsa e em lote | 5 | fica; ganha validadores (fase 4) |
@@ -33,12 +35,15 @@ mudado, o código vence: corrija este arquivo na seção "Para encerrar" da fase
 | `catalog.py`, `catalog_rules.py` | carga do CATMAT/CATSER, vetores, escolha de classe e item | 7 | base da etapa 7; a escolha de item é refeita (fase 6) |
 | `catalog_openrouter.py`, `openrouter.py` | TEMPORÁRIOS de 28/11 (Gemini sem crédito) | — | `avulsos/` |
 | `plaseg_export.py` | export antigo em arquivo; define as 25 colunas | 8 | vira a etapa `publicar` + `exportar` |
-| `db.py` | engine, upsert em lote, `DetailRepository` (99 funções) | todas | fica; consultas novas entram aqui |
-| `models.py` | ORM das tabelas | todas | ganha as tabelas de `CONTRATOS.md` |
+| `db.py` | engine, upsert em lote, `sync_categories`, `DetailRepository` (99 funções) | todas | fica; consultas novas entram aqui |
+| `models.py` | ORM das tabelas (desde a fase 0: `CategoryRow`, `PackageReview`, `AuditVerdict`, `SchemaMigration`) | todas | ganha as demais tabelas de `CONTRATOS.md` |
 | `memory.py` | `malloc_trim` para a TV box | 1 | fica |
 
 Pasta nova proposta: `src/pncp_collector/stages/` (uma etapa por arquivo, fina, chamando
-as classes acima) e `src/pncp_collector/categories.py` (carga dos TOML).
+as classes acima).
+
+Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml` e
+`_cover_groups.toml`), `migrations/` (001 a 014) e `avulsos/` (o pontual, com LEIAME).
 
 ### 2. Tabelas (linhas em 2026-12-05)
 
@@ -54,9 +59,15 @@ as classes acima) e `src/pncp_collector/categories.py` (carga dos TOML).
 | `item_matches`, `item_match_status`, `item_match_requests` | 60.503, 32.115, 1.326 | 6 |
 | `catalog_items`, `catalog_classes` | 251 mil, 15.265 (`category` em 122 classes) | carga do catálogo |
 | `item_catalog_matches` | 26.103 | 7 (etapa automática antiga) |
-| `package_reviews` | 15.471 (sem ORM) | subagentes, 29/11 |
+| `package_reviews` | 15.471 | subagentes, 29/11 |
 | `settings` | 1 (`item_interest_threshold` = 0,5) | — |
-| `tmp_pred_before_20261205` | previsões antes da rodada da câmera corporal | outra sessão; não apagar |
+| `categories` | 15 (3 `ativa`, 12 `treinada`) | migração 014 e `init-db` (fase 0) |
+| `audit_verdicts` | 905 (B 817, A 48, C 40) | `avulsos/auditoria/carrega_vereditos.py` (fase 0) |
+| `schema_migrations` | 14 (13 `base`, 1 `aplicada`) | `init-db` |
+
+A tabela `tmp_pred_before_20261205` (previsões de antes da rodada da câmera corporal) não
+existe mais: já não estava no banco no começo da fase 0. `avulsos/auditoria/build.py` a
+consulta e não roda sem ela.
 
 `item_match_status.status`: `casado` 22.879, `fraco` 4.302, `pendente` 3.109, `sem_par`
 1.645 (o "não consta" do modelo), `grupo` 180. `item_matches.method`: os de regra
@@ -70,19 +81,22 @@ sufixo `+preco` ou `+descricao`).
 
 | Onde | O que é | Destino |
 |---|---|---|
-| `scripts/baixar_itens.py` | passo B para todas as compras (retomável, grava em lotes) | lógica vai para a etapa 2; script para `avulsos/` |
-| `scripts/fatia_viatura_nao_letal.py`, `fatia_camera_corporal.py` | montam a lista de compras e chamam as etapas com `compra_keys` | `avulsos/`; substituídos por categoria ativa |
-| `scripts/piloto_*.py`, `copiar_banco.py`, `patch_ni_fornecedor.py`, `memprobe.py` | pilotos e utilitários pontuais | `avulsos/` |
-| `data/export/pacote_dados/` | o pacote de 29/11: `prepara.py`, `retrabalho_prepara.py`, `decisoes.py`, `monta_pacote.py`, `entrega.py`, `confere_*.py`, lotes e decisões em CSV, catálogos compactos | scripts para `avulsos/pacote_2026-11-29/`; os catálogos compactos são reaproveitados na fase 6 |
+| `scripts/baixar_itens.py` | passo B para todas as compras (retomável, grava em lotes). Único script que ficou em `scripts/` | lógica vai para a etapa 2 (fase 1); depois, `avulsos/` |
+| `avulsos/fatias/` | `fatia_viatura_nao_letal.py`, `fatia_camera_corporal.py`: montam a lista de compras e chamam as etapas com `compra_keys` | substituídos por categoria ativa (fase 1) |
+| `avulsos/pilotos/`, `avulsos/utilitarios/` | `piloto_*.py`; `copiar_banco.py`, `patch_ni_fornecedor.py`, `memprobe.py` | ficam como registro |
+| `avulsos/pacote_2026-11-29/` | os scripts do pacote de 29/11: `prepara.py`, `retrabalho_prepara.py`, `passo1_lotes.py`, `decisoes.py`, `monta_pacote.py`, `entrega.py`, `confere_*.py` | os remendos da seção 4 saem daqui |
+| `data/export/pacote_dados/` | os **dados** do pacote: lotes e decisões em CSV, catálogos compactos | ficam; os catálogos compactos são reaproveitados na fase 6 |
 | `data/export/entrega/` | o arquivo entregue (9.091 linhas) | fica; é a referência da meta da fase 1 |
-| `data/export/auditoria_2026-12-05/` | lotes, instruções, vereditos e scripts da auditoria | vereditos vão para o banco; resto para `avulsos/auditoria/` |
-| `docs/MIGRACAO_*.sql` | 13 migrações soltas | `migrations/`, numeradas |
-| `docs/catalogo_classes_categorias.csv` | as 122 classes com categoria | fonte do campo `catalog.classes` dos TOML |
+| `avulsos/auditoria/` | scripts da auditoria de 05/12 e `carrega_vereditos.py` | ficam como registro |
+| `data/export/auditoria_2026-12-05/` | os **dados** da auditoria: lotes, instruções, vereditos `out_*.csv`, `*_keymap.pkl`, `scripts/rows.pkl` | ficam; os vereditos já estão em `audit_verdicts` |
+| `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo) e 014 (estado inicial das categorias) | aplicadas pelo `init-db` |
+| `categories/` | definição de cada categoria | fonte única; ver `CONTRATOS.md`, seção 7 |
+| `docs/catalogo_classes_categorias.csv` | as 122 classes com categoria, com o nome de cada classe | registro de 29/11; a fonte é `[catalog].classes` dos TOML (um teste exige que batam) |
 | `models/` | classificador atual e cópias anteriores | fica (fora do git) |
 
 ### 4. Remendos de 29/11 que precisam virar regra
 
-Todos vivem em `data/export/pacote_dados/` e não em `src/`. A fase 1 os traz para dentro
+Todos vivem em `avulsos/pacote_2026-11-29/` e não em `src/`. A fase 1 os traz para dentro
 como estão; as fases 3 a 6 os substituem.
 
 | Remendo | Onde está | Vira | Fase |
@@ -111,6 +125,12 @@ como estão; as fases 3 a 6 os substituem.
 - Resposta do Gemini cortada no teto de tokens é paga e hoje é descartada (fase 4).
 - "Recitation" do Gemini repete nas novas tentativas.
 - `prever-itens` refaz o banco inteiro quando o identificador do modelo muda (cerca de 1 h).
+- Arquivo SQL inteiro pelo SQLAlchemy (`exec_driver_sql`) falha no primeiro `%`: o psycopg
+  o lê como marcador. `migrations.py` usa o cursor do psycopg direto, sem parâmetros.
+- Qualquer comando da CLI chama o `create_all` e cria tabela nova vazia. Por isso "tabela
+  existe" não prova nada sobre o estado do banco (ver a regra de `schema_migrations`).
+- O poppler foi instalado pelo winget (26.09.0); terminal aberto antes da instalação não
+  enxerga o `pdftoppm` até ser reaberto.
 - O resultado homologado (passo C) só é buscado para itens de interesse; o documento lista
   todos os itens do fornecedor. Essa assimetria é a origem de casamento errado por
   "preço igual" (ver `OBSTACULOS_CICLO_2026-11-29.md`, seção 1.1).

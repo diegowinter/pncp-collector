@@ -15,6 +15,17 @@ cp .env.example .env   # ajuste PNCP_DATABASE_URL
 uv run pncp-collector init-db
 ```
 
+O `init-db` cria as tabelas que faltam, aplica as migrações pendentes de `migrations/`
+(arquivos `NNN_nome.sql`, registrados na tabela `schema_migrations`) e alinha a tabela
+`categories` com os arquivos de `categories/`. Pode rodar sempre: o que já foi feito não se
+repete. Em banco anterior a esse controle, as migrações 001 a 013 (os antigos
+`docs/MIGRACAO_*.sql`, aplicados à mão) são só registradas, sem rodar de novo. Tabela nova
+não precisa de migração (o `create_all` cria); migração é para alterar tabela existente ou
+semear dado, sempre idempotente.
+
+O que foi pontual (pilotos, fatias, a montagem manual do pacote de 29/11, a auditoria de
+05/12) está em `avulsos/`, com um LEIAME; em `scripts/` fica só o que o pipeline usa.
+
 ## Uso
 
 ```bash
@@ -109,7 +120,7 @@ Uma chamada por dia, com `dataInicial == dataFinal`, paginando de 100 em 100.
   `malloc_trim(0)` da glibc. Sem isso, no Linux, o RSS sobe ~0,4 MB por página até o OOM
   killer, mesmo com o heap do Python estável: as threads alocam e liberam blocos grandes em
   arenas diferentes e a glibc não devolve as páginas livres ao kernel. Medido na TV box de
-  1 GB: 90 MB estáveis contra mais de 600 MB. `scripts/memprobe.py` roda a CLI com uma sonda
+  1 GB: 90 MB estáveis contra mais de 600 MB. `avulsos/utilitarios/memprobe.py` roda a CLI com uma sonda
   que loga RSS, pymalloc e glibc, para medir de novo se precisar.
 - **Conexão com o banco:** cada commit (página, fim de dia, execução) é uma transação curta
   e própria; não há sessão aberta durante a varredura inteira. Isso importa com Postgres
@@ -191,7 +202,7 @@ senão `Nota de Empenho` (o instrumento do contrato-por-empenho), senão `Outros
 (contrato cadastrado no tipo errado, autorização de fornecimento). Documento só com termo
 aditivo, apostilamento, rescisão ou relatório final fica `sem_arquivo`. Até 2026-11-23 o
 contrato só com `Outros Documentos` fechava `sem_arquivo` mesmo sendo lido pela fase 6;
-`docs/MIGRACAO_SEM_ARQUIVO_CASCATA.sql` corrige o que já estava gravado.
+`migrations/011_sem_arquivo_cascata.sql` corrige o que já estava gravado.
 `PNCP_TARGET_FILE_TYPES_ATA` / `_CONTRATO` só marcam a coluna `arquivos.is_target_type`
 (arquivo do tipo principal) e não decidem o status.
 
@@ -298,13 +309,21 @@ conjunto de treino inteiro (~88 mil descrições) custa US$ 7 a 11 ao preço med
 Feito pela primeira vez em 2026-12-05 com `camera_corporal` (câmera corporal, comprada ou
 locada), pedida porque o item aparece nos planos do PLASEG. O caminho, do começo ao fim:
 
-1. **Critério.** Em `item_rules.CATEGORIAS`, o que entra e o que não entra, antes de
-   `outros`. Ajustar as categorias vizinhas para apontarem para a nova (ali, `equip_ti`,
-   `equip_comunicacao`, `servico_seguranca` e `outros`).
-2. **Peneira.** Os nomes do item em `item_rules.SIEVE_PATTERN`, com plural e apelidos, e a
+Desde a fase 0 do plano (2026-12-05) a categoria é definida num arquivo só,
+`categories/<nome>.toml` (formato em `docs/plano_pipeline/CONTRATOS.md`, seção 7; o módulo
+`categories` carrega e confere). `item_rules.CATEGORIAS`, `SIEVE_PATTERN`, `CATEGORY_RULES` e
+`triage_rules.GRUPOS` são montados desses arquivos e não se editam no código. O estado da
+categoria (`rascunho` ... `ativa`) fica na tabela `categories`; o `init-db` insere como
+`rascunho` a que tem arquivo e ainda não tem linha.
+
+1. **Critério.** No arquivo da categoria, `[criterion]`: o que entra (`includes`) e o que
+   não entra (`excludes`), e `order` antes de `outros`. Ajustar o critério das categorias
+   vizinhas para apontarem para a nova (ali, `equip_ti`, `equip_comunicacao`,
+   `servico_seguranca` e `outros`).
+2. **Peneira.** Os nomes do item em `[sieve] patterns`, com plural e apelidos, e a
    vizinhança que confunde (ali, câmera de ação e câmera portátil), que vira negativo difícil.
-3. **Capa.** A categoria num grupo de `triage_rules.GRUPOS`; um teste exige que os grupos
-   cubram todas as categorias. Não é preciso triar de novo: a capa só prioriza.
+3. **Capa.** `cover_group` com um dos grupos de `categories/_cover_groups.toml`; a carga
+   recusa categoria sem grupo. Não é preciso triar de novo: a capa só prioriza.
 4. **Rótulos.** `triar-itens --padrao '<regex>'` rotula só a vizinhança: as descrições de
    `itens` que batem na regex e não estão em `item_labels` entram na fatia `ativo`, e as que
    já tinham rótulo são rotuladas de novo, porque o rótulo antigo foi dado sem a categoria
@@ -315,8 +334,8 @@ locada), pedida porque o item aparece nos planos do PLASEG. O caminho, do começ
    reconheceu 9 de 19 que não tinha visto; e, pelo peso que `class_weight=balanced` dá à
    classe rara, marcou 47 itens à toa no banco ("body" de enxoval de bebê, câmera de CFTV,
    dock station). Rotular mil vizinhos como negativo baixou para 12, não para zero.
-   Por isso a categoria pequena é decidida **só** pela regra de
-   `item_rules.CATEGORY_RULES`: o nome inequívoco do item, o começo de descrição que
+   Por isso a categoria pequena é decidida **só** pela regra de texto (tabela `[rule]` do
+   arquivo dela, que vira `item_rules.CATEGORY_RULES`): o nome inequívoco do item, o começo de descrição que
    denuncia acessório ("estação base para câmeras corporais") e o começo de descrição
    genérica ("Câmera Vídeo"), que vale quando o objeto da compra traz o nome. Na previsão
    (`item_classifier.decide_prediction`): se a regra bate, grava a categoria, interesse 1 e,
@@ -324,7 +343,7 @@ locada), pedida porque o item aparece nos planos do PLASEG. O caminho, do começ
    essa categoria, e a chance que ele deu a ela é repartida entre as outras. Medir a regra
    contra todos os rótulos antes de ligar (na câmera: 20 de 20, sem falso, em 110 mil
    rótulos). Quando a categoria tiver exemplos bastantes para o modelo aprender, basta tirar
-   a entrada de `CATEGORY_RULES`.
+   a tabela `[rule]` do arquivo.
 6. **Treino e previsão.** Copiar `models/` para `models/backup-<model_id>`, depois
    `treinar-itens` e `prever-itens`. O modelo muda de identificador, então a previsão refaz
    o banco inteiro (63 min para 9,9 milhões de itens); comparar o interesse antes e depois
@@ -611,11 +630,11 @@ Fase 2:
   e `situacao_compra_item_nome`, `tem_resultado`, `valor_unitario_estimado`...) + `raw`.
 - `itens_resultados`: PK `(compra_key, numero_item, sequencial_resultado)`; todos os
   resultados do item + `is_valid` e `is_winner` (controle nosso; 1:n válidos por item, um
-  vencedor) + `raw`. Banco já existente: `docs/MIGRACAO_RESULTADO_VALIDO.sql`.
+  vencedor) + `raw`. Banco já existente: `migrations/007_resultado_valido.sql`.
 - `arquivos`: PK `(documento_tipo, documento_id, sequencial_documento)`; `tipo_documento_nome`,
   `titulo`, `url`, `data_publicacao_pncp` + `is_target_type` + `raw`. Arquivo removido do PNCP
   não é apagado daqui; fica com `updated_at` antigo.
-- Banco já existente: [docs/MIGRACAO_DETALHE.sql](docs/MIGRACAO_DETALHE.sql) acrescenta as
+- Banco já existente: [migrations/001_detalhe.sql](migrations/001_detalhe.sql) acrescenta as
   colunas nas capas (as tabelas novas o `init-db` cria).
 
 Fase 3:
@@ -626,7 +645,7 @@ Fase 3:
   `triage_raw`. Os **valores** de classificação ficam em português (`potencial`, `armamento`...);
   só os nomes das colunas são em inglês, como os demais campos de controle.
 - `collection_runs` recebe `dataset = 'triagem'` com chamadas, custo em dólares e tokens.
-- Banco já existente: [docs/MIGRACAO_TRIAGEM.sql](docs/MIGRACAO_TRIAGEM.sql) (idempotente).
+- Banco já existente: [migrations/004_triagem.sql](migrations/004_triagem.sql) (idempotente).
 
 Fase 4:
 
@@ -636,7 +655,7 @@ Fase 4:
   `label_confidence`, `label_interest`, `label_probabilities`, `label_model`, `label_error`,
   `label_attempts`, `labeled_at`, `label_raw`.
 - `collection_runs` recebe `dataset = 'rotulos_itens'`.
-- Banco já existente: [docs/MIGRACAO_ITEM_LABELS.sql](docs/MIGRACAO_ITEM_LABELS.sql), ou
+- Banco já existente: [migrations/005_item_labels.sql](migrations/005_item_labels.sql), ou
   qualquer comando (o `create_all` cria a tabela nova).
 
 Fase 5:
@@ -644,20 +663,21 @@ Fase 5:
 - `itens` ganha `predicted_category`, `predicted_confidence`, `predicted_interest`, `predicted_model`,
   `predicted_at` (controle nosso; o upsert do passo B não os toca).
 - `collection_runs` recebe `dataset = 'treino_itens'` (métricas) e `'previsao_itens'`.
-- Banco já existente: [docs/MIGRACAO_PREVISAO_ITENS.sql](docs/MIGRACAO_PREVISAO_ITENS.sql) (idempotente).
+- Banco já existente: [migrations/006_previsao_itens.sql](migrations/006_previsao_itens.sql) (idempotente).
 - `settings`: PK `key`; `value` (texto), `description`, `updated_at`. Parâmetros de operação
   que mudam sem `.env`; hoje só `item_interest_threshold`. Banco já existente:
-  [docs/MIGRACAO_SETTINGS.sql](docs/MIGRACAO_SETTINGS.sql), ou qualquer comando (`create_all`).
+  [migrations/009_settings.sql](migrations/009_settings.sql), ou qualquer comando (`create_all`).
 - `itens` ganha `results_fetched_at` (passo C por item) e índice em `predicted_interest`:
-  [docs/MIGRACAO_RESULTADOS_INTERESSE.sql](docs/MIGRACAO_RESULTADOS_INTERESSE.sql) (idempotente).
+  [migrations/008_resultados_interesse.sql](migrations/008_resultados_interesse.sql) (idempotente).
 - Banco criado antes de `processo`/`numero_contrato_empenho`/`numero_ata_registro_preco`
-  virarem `TEXT`: [docs/MIGRACAO_TEXTO_LIVRE.sql](docs/MIGRACAO_TEXTO_LIVRE.sql)
+  virarem `TEXT`: [migrations/002_texto_livre.sql](migrations/002_texto_livre.sql)
   (so metadado, roda em segundos). Sem ela um valor acima de 120 caracteres dá
   `DataError` e derruba a varredura na mesma página a cada retomada.
 - Banco criado antes de `ni_fornecedor` virar `TEXT`: fornecedor estrangeiro chega como
-  `ESTRANGEIRO_<NOME>` e era cortado em 30 caracteres. `uv run python
-  scripts/patch_ni_fornecedor.py` aplica [docs/MIGRACAO_NI_FORNECEDOR.sql](docs/MIGRACAO_NI_FORNECEDOR.sql)
-  e refaz o campo a partir de `raw`, sem chamar a API (`--dry-run` só conta as linhas).
+  `ESTRANGEIRO_<NOME>` e era cortado em 30 caracteres.
+  [migrations/003_ni_fornecedor.sql](migrations/003_ni_fornecedor.sql) alarga a coluna e
+  refaz o campo a partir de `raw`, sem chamar a API. (O `patch_ni_fornecedor.py` que a
+  aplicava com `--dry-run` está em `avulsos/utilitarios/`, como registro.)
 
 ## Configuração
 

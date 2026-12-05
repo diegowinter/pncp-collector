@@ -7,7 +7,8 @@ certas. Temos quatro conjuntos: as decisões da entrega de 29/11, as 817 linhas 
 em 05/12, os PDFs conferidos em 05/12 e as duas amostras que você validou em novembro.
 Este arquivo diz como cada número do plano é calculado, para toda sessão fazer a mesma
 conta. Um aviso: três dos quatro conjuntos foram julgados por modelo, não por pessoa;
-servem para comparar antes e depois, não como verdade absoluta.
+servem para comparar antes e depois, não como verdade absoluta. Desde a fase 0 as
+conferências de 05/12 estão guardadas no banco, não só em arquivos deste PC.
 
 ## Detalhe (para o agente)
 
@@ -16,14 +17,15 @@ servem para comparar antes e depois, não como verdade absoluta.
 | Conjunto | Onde está | Tamanho | Quem julgou | Serve para |
 |---|---|---|---|---|
 | Decisões do pacote | tabela `package_reviews` | 15.471 | regra (3.878) e subagentes Sonnet (11.593) | escopo (fase 3); piso para código |
-| Auditoria B (linhas entregues) | `data/export/auditoria_2026-12-05/out_B01..08.csv` + `B_keymap.pkl` | 817 | subagentes Sonnet, às cegas | escopo, casamento, preço, código, enriquecida, linha |
-| Auditoria A (PDF x extração) | `out_A1..6.csv`, `out_A*_itens.csv`, `A_keymap.pkl` | 48 PDFs, 554 itens | idem | extração (fase 4) |
-| Auditoria C (casamento pela capa) | `out_C1..4.csv`, `C_keymap.pkl` | 40 contratos | idem | casamento pela capa (fase 5) |
+| Auditoria B (linhas entregues) | `audit_verdicts` com `audit = 'B'` (origem: `data/export/auditoria_2026-12-05/out_B01..08.csv` + `B_keymap.pkl`) | 817 | subagentes Sonnet, às cegas | escopo, casamento, preço, código, enriquecida, linha |
+| Auditoria A (PDF x extração) | `audit_verdicts` com `audit = 'A'`; contagens e erros por item em `details` (origem: `out_A1..6.csv`, `out_A*_itens.csv`, `A_keymap.pkl`) | 48 PDFs, 554 itens | idem | extração (fase 4) |
+| Auditoria C (casamento pela capa) | `audit_verdicts` com `audit = 'C'`; veredito em `details->>'veredito'` (origem: `out_C1..4.csv`, `C_keymap.pkl`) | 40 contratos | idem | casamento pela capa (fase 5) |
 | Validação humana de itens | `docs/validacao/amostra_itens_2026-11-14.xlsx` | 300 descrições | Diego | classificador não pode piorar |
 | Validação humana de capas | `docs/validacao/amostra_triagem_2026-11-13.xlsx` | 200 compras | Diego | histórico; não entra nas metas |
 
 `data/` está fora do git: os arquivos da auditoria existem só neste PC. A fase 0 os
-carrega em `audit_verdicts` (formato em `CONTRATOS.md`), e a partir daí o banco é a fonte.
+carregou em `audit_verdicts` (formato em `CONTRATOS.md`, seção 3; B 817, A 48, C 40), e o
+banco é a fonte. `package_reviews` está registrada em `models.py`.
 
 **`package_reviews`.** `decision` em `viatura` (8.860), `arma_nao_letal` (554),
 `municao_nao_letal` (189), `fora` (5.868). `source`: `regra`, `claude-sonnet-subagente`,
@@ -35,10 +37,19 @@ categoria de serviço) e contam como `fora`.
 
 **Auditoria B.** Colunas: `id;escopo;casamento;preco;codigo;enriquecida;linha;obs`.
 Valores de cada quesito em `instr_B.md`. Amostra estratificada pelo método do casamento;
-os estratos e as populações estão em `scripts/tallyB.py` (função `strat`) e as taxas do
-levantamento são ponderadas por estrato sobre as 8.209 linhas entregues com linha de PDF.
-Ao carregar em `audit_verdicts`, gravar `stratum` e `weight` = população ÷ amostra do
-estrato, para a conta ponderada sair de uma consulta.
+os estratos e as populações estão em `avulsos/auditoria/tallyB.py` (função `strat`) e as
+taxas do levantamento são ponderadas por estrato sobre as 8.209 linhas entregues com linha
+de PDF. Em `audit_verdicts`, `stratum` e `weight` = população ÷ amostra do estrato já estão
+gravados; a conta ponderada de um quesito é
+`sum(weight) filter (where <quesito> = '<valor>') / sum(weight)` com `audit = 'B'`.
+
+**Atenção aos dois primeiros números do plano.** Conferido na fase 0, com os vereditos no
+banco: "sem nenhum apontamento" (58%) e "certas em escopo, casamento e preço" (81%) são a
+conta **bruta** na amostra (57,8% e 80,8%; é o que o `tallyB.py` imprime). A conta
+**ponderada** dá 67,1% e 94,1%. Os outros pontos de partida batem com a ponderada
+(casamento errado 0,6%, sem base 1,4%, preço errado 3,4%, código contraditório 19,0%). A
+fase 1, ao escrever o `medir`, tem de escolher uma das duas contas para essas duas metas e
+acertar o ponto de partida e a meta no README do plano; até lá, comparar bruto com bruto.
 
 **Auditoria A.** Um CSV por documento e um por erro (`instr_A.md`). Só PDFs de até 10
 páginas. A fase 4 acrescenta 40 PDFs longos.
@@ -77,7 +88,7 @@ entram em treino.
 | Linhas certas que a regra nova derruba | Linhas de B com os três quesitos essenciais `ok` que deixaram de estar em `export_rows` ÷ linhas de B com os três `ok` |
 | Preços que somem sem motivo | Preços-alvo de categoria ativa sem linha em `price_status`, ou `retido` sem `reason` |
 | Documentos com erro de item | Em A: documentos com `faltando + inventados + erros_valor + erros_qtd > 0` ÷ documentos |
-| Medidas de base inteira (conta que não fecha, linhas "não é item", atas sem fornecedor) | Consulta direta em `file_extractions`; as consultas de 05/12 estão em `auditoria_2026-12-05/scripts/an*.py` e `a*.sql` |
+| Medidas de base inteira (conta que não fecha, linhas "não é item", atas sem fornecedor) | Consulta direta em `file_extractions`; as consultas de 05/12 estão em `avulsos/auditoria/an*.py` e `a*.sql` |
 
 ### 4. Medir depois de mudar
 
@@ -104,7 +115,8 @@ veio. Quando o valor depende de conferência nova ainda não feita, imprime "a c
 
 ### 5. Reproduzir os números de 05/12
 
-Os scripts estão em `data/export/auditoria_2026-12-05/scripts/` (`q.py` é o auxiliar de
-consulta, só leitura; `tallyB.py` e `tally.py` somam os vereditos; `build.py`, `build2.py`
-e `prep*.py` montaram as amostras). `rows.pkl` tem as 9.091 linhas religadas ao preço, ao
-documento e à linha do PDF. São descartáveis: a fase 0 os move para `avulsos/auditoria/`.
+Os scripts estão em `avulsos/auditoria/` desde a fase 0 (`q.py` é o auxiliar de consulta,
+só leitura; `tallyB.py` e `tally.py` somam os vereditos; `build.py`, `build2.py` e
+`prep*.py` montaram as amostras; `carrega_vereditos.py` fez a carga no banco). Os dados
+continuam em `data/export/auditoria_2026-12-05/`; `scripts/rows.pkl` tem as 9.091 linhas
+religadas ao preço, ao documento e à linha do PDF.
