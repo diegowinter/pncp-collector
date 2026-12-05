@@ -38,6 +38,8 @@ from .models import (
     Arquivo,
     Ata,
     Base,
+    CategoryRow,
+    CategoryStatus,
     CollectionDay,
     CatalogClass,
     CatalogItem,
@@ -111,6 +113,28 @@ def create_schema(engine: Engine) -> None:
 
 def drop_schema(engine: Engine) -> None:
     Base.metadata.drop_all(engine)
+
+
+def sync_categories(session: Session, hashes: dict[str, str]) -> dict[str, list[str]]:
+    """Alinha a tabela `categories` com os arquivos de categoria. `hashes` e
+    nome -> md5 do TOML (so as de interesse, sem `outros`).
+
+    Categoria com arquivo e sem linha entra como `rascunho`; a que mudou de arquivo tem o
+    `config_hash` atualizado. O ESTADO nunca e mexido aqui, e linha sem arquivo fica como
+    esta (so e devolvida em `orphans`, para o aviso). Nao faz commit."""
+    rows = {row.name: row for row in session.scalars(select(CategoryRow))}
+    report: dict[str, list[str]] = {"created": [], "changed": [], "orphans": []}
+    for name, config_hash in hashes.items():
+        row = rows.get(name)
+        if row is None:
+            session.add(CategoryRow(name=name, status=CategoryStatus.RASCUNHO, config_hash=config_hash))
+            report["created"].append(name)
+        elif row.config_hash != config_hash:
+            if row.config_hash is not None:
+                report["changed"].append(name)
+            row.config_hash = config_hash
+    report["orphans"] = sorted(set(rows) - set(hashes))
+    return report
 
 
 # Limite do protocolo do Postgres: 65535 parametros por comando. Uma compra com

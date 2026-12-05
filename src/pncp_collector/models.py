@@ -733,3 +733,109 @@ class CollectionDayProgress(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+# --- plano do pipeline, fase 0 (docs/plano_pipeline/CONTRATOS.md, secao 3) -----------
+
+
+class CategoryStatus:
+    """Estado de uma categoria. As etapas pagas so rodam para as `ativa`."""
+
+    RASCUNHO = "rascunho"
+    ROTULADA = "rotulada"
+    TREINADA = "treinada"
+    PILOTO = "piloto"
+    ATIVA = "ativa"
+    PAUSADA = "pausada"
+    ALL = (RASCUNHO, ROTULADA, TREINADA, PILOTO, ATIVA, PAUSADA)
+
+
+class CategoryRow(Base, StampMixin):
+    """Estado de cada categoria. A DEFINICAO mora em `categories/<nome>.toml`
+    (modulo `categories`); aqui fica so em que ponto ela esta."""
+
+    __tablename__ = "categories"
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    status: Mapped[str] = mapped_column(
+        String(12), default=CategoryStatus.RASCUNHO, server_default=CategoryStatus.RASCUNHO, index=True
+    )
+    #: md5 do TOML carregado por ultimo (`init-db`); mostra que a definicao mudou
+    config_hash: Mapped[str | None] = mapped_column(String(32))
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PackageReview(Base):
+    """Decisoes do pacote de 2026-11-29 (regra e subagentes Sonnet), uma por descricao.
+    A tabela ja existia no banco, criada por script do pacote; aqui so o registro, com as
+    mesmas colunas. Lista de conferencia de escopo (GABARITO.md); nenhuma etapa grava nela."""
+
+    __tablename__ = "package_reviews"
+
+    review_key: Mapped[str] = mapped_column(String(12), primary_key=True)
+    package: Mapped[str] = mapped_column(String(40))
+    item_group: Mapped[str] = mapped_column(String(20))
+    descricao: Mapped[str | None] = mapped_column(Text)
+    descricao_pdf: Mapped[str | None] = mapped_column(Text)
+    #: viatura | arma_nao_letal | municao_nao_letal | fora
+    decision: Mapped[str] = mapped_column(String(20))
+    item_code: Mapped[int | None] = mapped_column(Integer)
+    confidence: Mapped[str | None] = mapped_column(String(10))
+    item_kind: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)
+    enriched_description: Mapped[str | None] = mapped_column(Text)
+    #: regra | claude-sonnet-subagente | claude-sonnet-subagente-retrabalho
+    source: Mapped[str] = mapped_column(String(40))
+    #: quantos precos a descricao cobre
+    offers: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AuditVerdict(Base, StampMixin):
+    """Lista de conferencia: um veredito por linha julgada numa auditoria (GABARITO.md).
+
+    `audit` diz qual: `B` (linhas entregues), `A` (PDF x extracao), `C` (casamento pela
+    capa), depois `B2`, `B3`... e `piloto:<categoria>`. A chave do preco vem preenchida em
+    B e C; a do arquivo, em A, B e C (em C, `sequencial_documento` = 0: ligado pela capa).
+    Os seis quesitos so existem em B; as colunas proprias de A e de C vao em `details`."""
+
+    __tablename__ = "audit_verdicts"
+
+    audit: Mapped[str] = mapped_column(String(40), primary_key=True)
+    row_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    compra_key: Mapped[str | None] = mapped_column(String(80))
+    numero_item: Mapped[int | None] = mapped_column(Integer)
+    sequencial_resultado: Mapped[int | None] = mapped_column(Integer)
+    documento_tipo: Mapped[str | None] = mapped_column(String(10))
+    documento_id: Mapped[str | None] = mapped_column(String(80))
+    sequencial_documento: Mapped[int | None] = mapped_column(Integer)
+    extracted_index: Mapped[int | None] = mapped_column(Integer)
+    #: estrato da amostra e peso = populacao / amostra do estrato (conta ponderada)
+    stratum: Mapped[str | None] = mapped_column(String(40))
+    weight: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    escopo: Mapped[str | None] = mapped_column(String(30))
+    casamento: Mapped[str | None] = mapped_column(String(30))
+    preco: Mapped[str | None] = mapped_column(String(30))
+    codigo: Mapped[str | None] = mapped_column(String(30))
+    enriquecida: Mapped[str | None] = mapped_column(String(30))
+    linha: Mapped[str | None] = mapped_column(String(30))
+    obs: Mapped[str | None] = mapped_column(Text)
+    #: colunas do CSV que nao sao quesito (A: contagens e erros por item; C: veredito)
+    details: Mapped[dict | None] = mapped_column(JSONB)
+    judged_by: Mapped[str | None] = mapped_column(String(60))
+    judged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+Index("ix_audit_verdicts_preco", AuditVerdict.compra_key, AuditVerdict.numero_item)
+
+
+class SchemaMigration(Base):
+    """Migracoes de `migrations/` ja aplicadas neste banco (modulo `migrations`)."""
+
+    __tablename__ = "schema_migrations"
+
+    version: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(120))
+    #: aplicada | base (ja estava no banco quando o controle comecou)
+    how: Mapped[str] = mapped_column(String(10))
+    applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

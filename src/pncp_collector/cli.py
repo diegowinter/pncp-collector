@@ -16,6 +16,7 @@ from rich.table import Table
 from pathlib import Path
 
 from .catalog import CatalogClassifier, CatalogLoader, render_catalog_summary
+from . import categories, migrations
 from .config import settings
 from .db import (
     DetailRepository,
@@ -23,6 +24,7 @@ from .db import (
     build_session_factory,
     create_schema,
     drop_schema,
+    sync_categories,
 )
 from .detail import STEPS, Detailer, render_detail_summary
 from .detail_rules import parse_interest_threshold
@@ -74,8 +76,9 @@ def _setup_logging(verbose: bool) -> None:
 
 @app.command("init-db")
 def init_db() -> None:
-    """Cria as tabelas no Postgres."""
-    create_schema(build_engine(settings))
+    """Cria as tabelas que faltam, aplica as migracoes pendentes de `migrations/` e
+    alinha a tabela `categories` com os arquivos de `categories/`. Pode rodar sempre."""
+    _init_database(build_engine(settings))
     console.print("[green]Schema criado.[/green]")
 
 
@@ -89,8 +92,33 @@ def reset_db(
         raise typer.Exit(code=1)
     engine = build_engine(settings)
     drop_schema(engine)
-    create_schema(engine)
+    _init_database(engine)
     console.print("[green]Schema recriado.[/green]")
+
+
+def _init_database(engine) -> None:
+    try:
+        todo = migrations.init_database(engine)
+    except migrations.MigrationError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(f"Migracoes: {migrations.describe(todo)}.")
+    hashes = {
+        name: category.config_hash
+        for name, category in categories.load().items()
+        if name != categories.OUTROS
+    }
+    with build_session_factory(engine)() as session:
+        report = sync_categories(session, hashes)
+        session.commit()
+    if report["created"]:
+        console.print(f"Categorias novas (rascunho): {', '.join(report['created'])}.")
+    if report["changed"]:
+        console.print(f"Categorias com arquivo alterado: {', '.join(report['changed'])}.")
+    if report["orphans"]:
+        console.print(
+            f"[yellow]Categorias no banco sem arquivo em categories/: {', '.join(report['orphans'])}.[/yellow]"
+        )
 
 
 @app.command()
