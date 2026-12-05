@@ -1,0 +1,81 @@
+# Avulsos
+
+## Resumo para o Diego
+
+Aqui fica tudo o que foi feito uma vez só, para resolver algo pontual: testes de modelo,
+rodadas em um recorte de compras, a montagem manual da entrega de 29/11 e a conferência de
+05/12. Nada disto faz parte do sistema que roda todo dia. Está guardado como registro, para
+consulta, e nada foi apagado. Você não precisa fazer nada com esta pasta.
+
+## Detalhe (para o agente)
+
+Regra da pasta (fase 0 do plano, `docs/plano_pipeline/fase-0-fundacao.md`): o que o
+pipeline não chama mora aqui, **como estava**, sem reescrever. Em `scripts/` fica só o que o
+pipeline usa (hoje `baixar_itens.py`, o passo B da base inteira, até a fase 1 levar a
+lógica para a etapa `itens`). Script novo descartável nasce aqui, nunca em `src/` nem em
+`scripts/`.
+
+Os arquivos foram movidos sem edição. Consequências:
+
+- Os textos de uso no topo de cada script ainda dizem `scripts/...` ou
+  `data/export/pacote_dados/...`: troque pelo caminho novo ao rodar.
+- Os scripts do pacote e da auditoria esperam os **dados** onde sempre estiveram
+  (`data/`, fora do git, só no PC do Diego). Os que usam `Path(__file__).parent` procuram
+  os dados ao lado do próprio arquivo: para rodar de novo, copie o script de volta para a
+  pasta de dados indicada abaixo. Vários têm o caminho `c:\Users\diego\...` escrito.
+- Nenhum tem teste. Antes de reaproveitar uma regra daqui, leve-a para `src/` como função
+  pura com teste (é o que as fases 1 a 6 fazem com os remendos listados em
+  `docs/plano_pipeline/MAPA_DO_CODIGO.md`, seção 4).
+
+### `pilotos/` (vieram de `scripts/`)
+
+| Arquivo | O que foi |
+|---|---|
+| `piloto_pdfs_baixar.py`, `piloto_pdfs_medir.py` | Piloto da leitura de PDFs: baixa uma amostra por tipo de documento e mede páginas e tamanho |
+| `piloto_lote_gemini.py` | Piloto do modo de lote do Gemini: valida o formato, envia e confere um lote pequeno |
+| `piloto_comparar_modelo.py` | Compara a extração de itens entre modelos do Gemini numa amostra |
+
+### `fatias/` (vieram de `scripts/`)
+
+| Arquivo | O que foi |
+|---|---|
+| `fatia_viatura_nao_letal.py` | Rodada de 28 e 29/11 só nas compras com viatura ou arma não letal: monta a lista de `compra_keys` e chama download, casamento, catálogo e export |
+| `fatia_camera_corporal.py` | A mesma ideia para câmera corporal (2026-12-05): medir, baixar, casar |
+
+Substituídas pela categoria ativa (tabela `categories`) quando a fase 1 fechar.
+
+### `utilitarios/` (vieram de `scripts/`)
+
+| Arquivo | O que foi |
+|---|---|
+| `copiar_banco.py` | Cópia do banco entre dois servidores (Railway → local, 2026-11-16) |
+| `patch_ni_fornecedor.py` | Aplicava a migração do `ni_fornecedor` com `--dry-run`. Aponta para `docs/MIGRACAO_NI_FORNECEDOR.sql`, que hoje é `migrations/003_ni_fornecedor.sql` e é aplicada pelo `init-db` |
+| `memprobe.py` | Roda a CLI com uma sonda de memória (medição da TV box de 1 GB; ver README, "Memória") |
+
+### `pacote_2026-11-29/` (vieram de `data/export/pacote_dados/`)
+
+A montagem manual do pacote entregue em 29/11, com subagentes Sonnet. Os dados (lotes,
+decisões em CSV, catálogos compactos, `descricoes.json`) continuam em
+`data/export/pacote_dados/`; os catálogos compactos são reaproveitados na fase 6.
+
+| Arquivos | O que foram |
+|---|---|
+| `prepara.py`, `retrabalho_prepara.py`, `compacta_catalogo.py` | Montam o material dos subagentes: descrições distintas da rodada e o catálogo das famílias. `prepara.py` descarta sem revisão o preço cuja classe é de serviço (5.267) |
+| `lotes.py`, `passo1_lotes.py`, `passo2_lotes.py`, `p3_lotes.py`, `retrabalho_p2_lotes.py` | Cortam o trabalho em lotes por passo. `passo1_lotes.py` tem a regra de preço abaixo de R$ 5 mil e de unidade de locação (hoje em `categories/viatura.toml`, `[scope]`) |
+| `decisoes.py`, `marcas.py`, `p3_completa.py`, `p3_faltantes.py` | Juntam as decisões dos subagentes |
+| `monta_pacote.py`, `entrega.py` | Montam o XLSX e o CSV finais e gravam `package_reviews`; `monta_pacote.py` tem o filtro de preço (20 vezes a mediana da classe) e os nomes dos grupos |
+| `confere_*.py`, `retrabalho_confere.py`, `mede_*.py`, `p3_mede.py`, `investiga_linha.py`, `busca_sem_codigo.py` | Conferências e medições feitas durante a rodada |
+
+### `auditoria/` (vieram de `data/export/auditoria_2026-12-05/scripts/`)
+
+O levantamento de `docs/PONTOS_DE_FALHA_2026-12-05.md`. Os dados (lotes, instruções,
+vereditos `out_*.csv`, `*_keymap.pkl`, `scripts/rows.pkl`, `scripts/offers2.pkl`)
+continuam em `data/export/auditoria_2026-12-05/`.
+
+| Arquivos | O que foram |
+|---|---|
+| `build.py`, `build2.py`, `prep.py`, `prepA.py`, `p0.py` | Montaram as amostras A, B e C e os lotes dos subagentes |
+| `tallyB.py`, `tally.py` | Somam os vereditos; `tallyB.py` tem a função `strat` (estratos da amostra B) |
+| `an0.py` a `an9.py`, `a*.sql`, `show.py` | Medições de base inteira citadas no levantamento |
+| `q.py` | Auxiliar de consulta, só leitura |
+| `carrega_vereditos.py` | **Escrito na fase 0.** Leva os vereditos para a tabela `audit_verdicts` (B 817, A 48, C 40). Já rodou; é idempotente. Daqui em diante a fonte é o banco |
