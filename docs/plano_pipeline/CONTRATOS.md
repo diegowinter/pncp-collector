@@ -240,7 +240,7 @@ Interesse para as etapas 4 em diante = `predicted_interest >= limiar` **e**
 | `sem_descricao_de_produto` | 7 | nem PDF nem PNCP nomeiam o produto |
 | `sem_codigo` | 7 | nenhuma classe do catálogo serve |
 | `preco_fora_da_faixa` | 8 | filtro de preço do pacote de 29/11: preço zerado, preço por unidade de medida, ou 20 vezes acima ou abaixo da mediana da classe (classe com 5 preços ou mais). Acrescentado na fase 1; as fases 5 e 6 o trocam por conferência contra o PDF e faixa por tipo de comparação |
-| `alarme_qualidade` | 8 | publicação segurada pelo alarme da fase 8 |
+| `alarme_qualidade` | 8 | publicação segurada pelo alarme da fase 9 |
 
 Em uso desde a fase 1 (constantes em `publish_rules`): `fora_escopo:*`, `sem_arquivo`,
 `documento_ilegivel`, `nao_casou`, `casamento_fraco`, `sem_codigo`, `preco_fora_da_faixa`.

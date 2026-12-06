@@ -6,7 +6,9 @@ Na entrega de 29/11, o código do catálogo e a descrição final foram feitos p
 ajudantes, numa conversa. Esta fase faz o sistema fazer isso sozinho, e melhor: hoje 19
 de cada 100 linhas têm código que contradiz a descrição (moto zero km com código de moto
 2005). Meta: 5 de cada 100. Custo: a medir; eu trago o valor antes.
-Depende das suas respostas às perguntas 1 e 3 do painel.
+Depende das suas respostas às perguntas 1 e 3 do painel. A fase fecha com a medição
+curta (uma conferência automática do código contra a descrição); a conferência linha a
+linha, que confirma os 5 em 100, fica para a conferência final (fase 8).
 
 ## Para começar (agente)
 
@@ -73,12 +75,13 @@ descrição enriquecida.
 
 | Medida | Hoje | Meta |
 |---|---|---|
-| Código com atributo contraditório | 19% | 5% |
+| Código com atributo contraditório, pelo conferidor de atributos (entrega 4) em `export_rows` | medir antes de trocar o código | 0 publicado sem aviso |
+| Código com atributo contraditório, por conferência linha a linha (**confirmada na fase 8**) | 19% | 5% |
 | Descrições idênticas com códigos diferentes | 57 | 0 |
 | Classe errada | 0,3% | 0,3% ou menos |
 | Linhas publicadas sem tipo de comparação | todas | 0 |
-| Enriquecida que inventa | 2,4% | 0,5% |
-| Enriquecida vazia de sentido | 0,8% | 0 |
+| Enriquecida que inventa (**confirmada na fase 8**; aqui, a trava por código da entrega 6) | 2,4% | 0,5% |
+| Enriquecida vazia de sentido (**confirmada na fase 8**) | 0,8% | 0 |
 | Descrições decididas à mão ou por subagente numa rodada | 14.273 | 0 |
 | Custo por mil descrições novas | não medido | medido e com teto em `settings` |
 | Linhas com código genérico da classe | 2,9% | declarado; pode subir, e é aceitável |
@@ -100,17 +103,31 @@ modelo de linguagem com resposta guardada). Fica como estudo se o custo incomoda
 
 ## Pronto quando
 
-- `medir`: código com atributo contraditório de 19% para 5% ou menos (com conferência nova).
+- Conferidor de atributos rodado em toda `export_rows`: taxa de contradição antes e
+  depois da troca do código, e nenhuma linha publicada com contradição sem aviso. Antes
+  de confiar nele, conferir que ele acusa as linhas de B com `codigo` =
+  `atributo_contraditorio` (anotar quantas das acusadas por B ele pega).
+- Medição dos três candidatos nas 500 descrições feita e a escolha registrada.
 - Consulta: nenhuma `description_key` com dois códigos.
 - Toda linha de `export_rows` com `tipo_comparacao`.
 - Uma rodada de `atualizar` sem nenhuma decisão manual.
+
+## Fica para a conferência final (fase 8)
+
+- Conferência nova (`GABARITO.md`, seção 4): o código novo muda quase toda linha
+  publicada, então o veredito antigo de B não vale para `codigo` nem `enriquecida`. A
+  taxa de 5% (e as da enriquecida) só é declarada com `B2`.
+- Deixar no diário: taxa do conferidor antes e depois, quantas linhas de B mudaram de
+  código, e o custo por mil descrições medido.
 
 ## Para encerrar (agente)
 
 1. Rodar os testes e as medições das metas; anotar antes → depois.
 2. Corrigir `CONTRATOS.md` e `MAPA_DO_CODIGO.md` no que o código passou a fazer diferente.
-3. `ESTADO.md`: mudar a situação da fase no painel, acrescentar a entrada no diário
-   técnico (molde lá) e atualizar "Preciso de você" se surgiu decisão.
+3. `ESTADO.md`: situação da fase no painel = "pronta, falta conferência final";
+   entrada no diário técnico (molde lá), com a linha "Fica para a conferência final"
+   dizendo o que desta fase a fase 8 precisa conferir (chaves, consultas, arquivos);
+   atualizar "Preciso de você" se surgiu decisão.
 4. Commit com as entregas da fase (convenção em `CLAUDE.md`; sem push).
 5. Mensagem final ao Diego no molde curto de `CLAUDE.md`: feito, funcionou, preciso de
    você, próximo passo.

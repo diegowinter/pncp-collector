@@ -8,7 +8,9 @@ em 05/12, os PDFs conferidos em 05/12 e as duas amostras que você validou em no
 Este arquivo diz como cada número do plano é calculado, para toda sessão fazer a mesma
 conta. Um aviso: três dos quatro conjuntos foram julgados por modelo, não por pessoa;
 servem para comparar antes e depois, não como verdade absoluta. Desde a fase 0 as
-conferências de 05/12 estão guardadas no banco, não só em arquivos deste PC.
+conferências de 05/12 estão guardadas no banco, não só em arquivos deste PC. Cada fase
+fecha com uma medição curta nesses conjuntos; a conferência nova, linha a linha, é feita
+uma vez só, na fase 8.
 
 ## Detalhe (para o agente)
 
@@ -54,7 +56,7 @@ piores: a bruta descreve a amostra, não a entrega. O README do plano foi acerta
 (85% e 97%) ficaram como estavam; mudá-las é decisão do Diego (painel do `ESTADO.md`).
 
 **Auditoria A.** Um CSV por documento e um por erro (`instr_A.md`). Só PDFs de até 10
-páginas. A fase 4 acrescenta 40 PDFs longos.
+páginas. A fase 8 acrescenta 40 PDFs longos (`A2`); a fase 4 sorteia a lista.
 
 **Auditoria C.** `instr_C.md`. Vereditos: `confirma`, `confirma_sem_preco`, `outro_item`,
 `objeto_generico`, `inconclusivo`.
@@ -67,7 +69,8 @@ páginas. A fase 4 acrescenta 40 PDFs longos.
   escopo `fora` entre os entregues).
 - Em B, "existe código melhor" está subcontado: os revisores leram 128 de 766 linhas do
   catálogo de viaturas.
-- Tudo é de viatura e não letal. Categoria nova ganha lista própria no piloto (fase 7).
+- Tudo é de viatura e não letal. Categoria nova ganha lista própria no piloto (as 100
+  linhas saem na fase 7 e são conferidas na fase 8).
 - As 817 linhas são da entrega de 29/11. Linha nova, criada depois de uma correção, não
   tem veredito: ver a seção 4.
 
@@ -105,12 +108,20 @@ cada linha de B cai em um de quatro casos:
 4. **Estava certa e saiu, ou mudou** → possível regressão; saída conta em "linhas certas
    derrubadas"; mudança vai para a conferência nova.
 
-**Conferência nova** (fim de cada fase 3 a 6): as linhas dos casos 2 e 4 que mudaram, mais
-100 linhas novas sorteadas de `export_rows` (estratificadas pelo método), julgadas por
-subagente Sonnet com `instr_B.md` (com a correção: mandar ler o catálogo em partes).
-Os vereditos entram em `audit_verdicts` com `audit = "B2"`, `"B3"`... e a meta da fase é
-recalculada com eles. Sem conferência nova, a fase só pode declarar "problemas antigos
-resolvidos", não a taxa nova.
+**Conferência nova** (uma só, na fase 8; decisão do Diego em 2026-12-05, antes era ao
+fim de cada fase 3 a 6): as linhas dos casos 2 e 4 que mudaram, mais 300 linhas novas
+sorteadas de `export_rows` (estratificadas pelo método do casamento e pela categoria),
+julgadas por subagente Sonnet com `instr_B.md` (com a correção: mandar ler o catálogo em
+partes). Os vereditos entram em `audit_verdicts` com `audit = "B2"` e as metas são
+recalculadas com eles. Correção feita depois da fase 8 que mexa em linha publicada é
+conferida só nas linhas que mudaram (`"B3"`...).
+
+**Medição curta** (fim de cada fase 2 a 7): sem conferência nova, a fase só pode declarar
+"problemas antigos resolvidos" (caso 1), a contagem de "a conferir" (casos 2 e 4) e as
+medidas por código e por consulta, não a taxa nova. A fase não fecha se a medição curta
+piorar uma medida de B sobre as linhas que continuam iguais, ou se as linhas certas
+derrubadas passarem de 1%. A situação dela no painel fica "pronta, falta conferência
+final" até a fase 8.
 
 `medir` (em vigor desde a fase 1; regras em `measure.py`) imprime, para cada meta: ponto
 de partida, valor de agora, meta, e de qual conjunto veio. Para as medidas de B, o valor

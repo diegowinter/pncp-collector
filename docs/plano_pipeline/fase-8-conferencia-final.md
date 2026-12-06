@@ -1,0 +1,162 @@
+# Fase 8: conferência final
+
+## Resumo para o Diego
+
+As fases 2 a 7 fecham rápido, só com a medição curta de cada uma. Aqui é onde se confere
+com calma: o sistema roda do começo ao fim com tudo o que foi corrigido, e uma amostra
+grande das linhas e dos PDFs é conferida uma a uma. É nesta fase que as metas do plano
+(85%, 97% e as outras) são confirmadas ou não. O que não bater vira uma lista de
+correções, cada uma com a etapa responsável. Custo: a rodada completa tem estimativa
+antes de gastar; a conferência por ajudantes não gasta na conta do Gemini.
+De você: conferir 100 linhas da categoria de teste e, se quiser, reler 50 linhas já
+conferidas, para sabermos quanto os ajudantes erram.
+
+## Para começar (agente)
+
+- Ler, nesta ordem: `CLAUDE.md` (raiz), `ESTADO.md`, este arquivo, `CONTRATOS.md`,
+  `MAPA_DO_CODIGO.md` e `GABARITO.md`.
+- Conferir no `ESTADO.md` se há resposta nova do Diego nas perguntas do painel.
+- `git status` e `uv run pytest`: árvore e testes no estado que a fase anterior deixou.
+- Fases 2 a 7 em "pronta, falta conferência final" (ou o corte mínimo combinado no
+  `ESTADO.md`: nesse caso, só entram os blocos das fases que foram feitas).
+- Juntar, do diário técnico do `ESTADO.md`, tudo o que as fases deixaram marcado como
+  "fica para a conferência final". A tabela abaixo é o previsto; o diário é o que vale.
+- Rodar `medir` e guardar a saída: é o "antes" desta fase.
+- Esta fase pode ocupar mais de uma sessão (o lote do Gemini leva até 24 h). Cada bloco
+  das entregas é retomável e independente; registrar no diário qual fechou.
+- Subagente: piloto com um lote antes de espalhar; catálogo compacto na frente; instruir
+  a ler o arquivo em partes (`CLAUDE.md`, seção 4).
+
+# Detalhe (para o agente)
+
+**Objetivo:** confirmar, com rodadas completas e conferência linha a linha, que o
+pipeline das fases 1 a 7 entrega o que as metas do plano pedem, antes de a fase 9
+agendar a rodada diária e abrir a carga das outras categorias (a parte cara do projeto).
+
+## Por que existe (decisão do Diego, 2026-12-05)
+
+O plano original fazia uma conferência por amostra ao fim de cada uma das fases 3 a 6, e
+espalhava testes longos pelas fases. O Diego pediu para fechar logo o essencial e
+conferir com calma no fim. Ficou assim, em dois níveis:
+
+- **Medição curta, em toda fase** (não sai da fase): testes automáticos, `medir` sobre a
+  lista de conferência que já existe, consultas de contagem e um teste pequeno das etapas
+  pagas quando a fase mexe nelas. Grátis ou centavos, minutos de máquina.
+- **Conferência final, só aqui:** rodada completa, conferência linha a linha por
+  subagente ou pelo Diego, ensaios ao vivo e comparações contra varredura de controle.
+
+Vantagem medida no próprio desenho: uma conferência nova única evita julgar linhas que a
+fase seguinte ainda ia mudar (o código da fase 6 muda quase toda linha publicada).
+
+## O que cada fase deixou para cá
+
+| Fase | O que ficou para a conferência final |
+|---|---|
+| 1 | Interrupção no meio de uma etapa, ensaiada ao vivo (só há teste do registro `interrompido`) |
+| 2 | Atas perdidas pela estratégia incremental contra varredura completa de controle em 30 dias |
+| 3 | Conferência nova das linhas que entraram ou saíram pelo escopo |
+| 4 | Conferência de 40 PDFs longos (`A2`); documentos com erro de item medidos de novo |
+| 5 | Conferência nova das linhas que mudaram; amostra dos "não consta" |
+| 6 | Conferência nova do código e da enriquecida (quase toda linha muda) |
+| 7 | 100 linhas do piloto da categoria de teste conferidas; `ativar` e a carga dela |
+
+## Entregas
+
+1. **Rodada completa.** `atualizar` do começo ao fim nas categorias ativas, com todas as
+   correções das fases 2 a 7, repetido até não sobrar nada em `esperando` ou `andando`
+   que dependa só de lote voltar. Custo estimado e dito ao Diego antes. Guardar o funil
+   (`status`) do fim.
+2. **Rodada repetida.** Segunda execução seguida sem nenhuma linha alterada nas tabelas
+   de resultado e sem gasto (a mesma conferência da fase 1: contagem, maior `updated_at`
+   e md5 do conteúdo, antes e depois).
+3. **Interrupção ao vivo.** Interromper no meio uma etapa de coleta (`capas` ou `itens`)
+   e cada etapa paga (`pdfs`, `casar`, `codificar`), rodar de novo e conferir: retomou de
+   onde parou, nenhum lote reenviado, nenhum gasto repetido em `collection_runs`.
+4. **Conferência nova, uma só** (`GABARITO.md`, seção 4). Entram: todas as linhas de B dos
+   casos 2 e 4 que mudaram, mais 300 linhas novas sorteadas de `export_rows`,
+   estratificadas pelo método do casamento e pela categoria. Julgadas por subagente
+   Sonnet, às cegas, com `instr_B.md` corrigida (ler o catálogo em partes). Vereditos em
+   `audit_verdicts` com `audit = 'B2'`, com `stratum` e `weight`.
+5. **Conferência de PDFs.** 40 PDFs de mais de 10 páginas, com a leitura paginada
+   (`audit = 'A2'`), incluindo os que a fase 4 recuperou em blocos. Os 48 curtos de A que
+   foram reextraídos entram de novo.
+6. **Amostra dos que não casaram.** 100 dos preços `nao_consta` e 50 dos retidos por
+   conferência de preço (`diverge`), julgados com o PDF na frente: retido certo ou preço
+   bom que ficou de fora.
+7. **Controle de atas.** Varredura completa de 30 dias numa cópia de controle (tabela
+   temporária ou banco descartável) contra o que a rodada incremental da fase 2 trouxe
+   na mesma janela.
+8. **Categoria de teste da fase 7.** As 100 linhas do piloto conferidas pelo Diego (CSV,
+   uma a uma) e carregadas em `audit_verdicts`; se der 90% ou mais em escopo, casamento
+   e preço, `ativar` e a carga dela, com custo estimado antes.
+9. **Erro do revisor (opcional, decisão do Diego).** 50 linhas de `B2` relidas pelo
+   Diego, para medir quanto o veredito do subagente difere do de uma pessoa. Sem isso,
+   as taxas continuam sendo "comparação antes e depois", como diz o `GABARITO.md`.
+10. **Quadro final das metas.** `medir` com `B2` e `A2`: ponto de partida, valor
+    confirmado e meta, para cada linha de "Metas do conjunto" do README e das tabelas de
+    metas das fases 2 a 7.
+11. **Lista de correções.** Cada meta que não bateu vira um item com: a etapa
+    responsável, exemplos (chaves das linhas) e o tamanho do problema. A correção é feita
+    na etapa (arquivo da fase de origem), medida de novo pela medição curta e, se mexer
+    em linha publicada, por uma conferência nova só das linhas que mudaram (`B3`).
+
+## Metas
+
+As metas são as do plano; esta fase não cria alvo novo, só confirma.
+
+| Medida | Meta |
+|---|---|
+| Metas do conjunto (README) com valor confirmado por `B2` e `A2` | todas com número; nenhuma "a conferir" |
+| Linhas de B "a conferir" no `medir` | 0 (todas julgadas de novo ou fora da publicação com motivo) |
+| Rodada repetida | nenhuma linha alterada, US$ 0,00 |
+| Interrupção em cada etapa paga | retoma sem lote reenviado e sem gasto repetido |
+| Atas perdidas pela estratégia incremental em 30 dias | menos de 0,5%, todas recuperadas pela varredura de manutenção |
+| Documentos com erro de item (curtos + longos) | no máximo 1 em 20 |
+| Itens faltando em documento longo | no máximo 2% |
+| Preços bons entre os que ficaram retidos ou sem casar (entrega 6) | medido; acima de 5% vira item da lista de correções |
+| Linhas do piloto da categoria de teste certas em escopo, casamento e preço | 90% antes de ativar |
+| Metas que não bateram | cada uma na lista de correções, com etapa responsável |
+
+## Fora desta fase
+
+Regra nova de negócio (escopo, casamento, código): o que a conferência achar volta para a
+etapa de origem como correção, não nasce aqui. Rodada agendada e carga das demais
+categorias (fase 9). A conferência periódica por carga de categoria também é da fase 9.
+
+## Riscos
+
+- **Problema descoberto tarde.** É o preço da troca. O que segura: a medição curta de
+  cada fase (o `medir` mostra na hora se uma medida de B piorou e quantas linhas ficaram
+  "a conferir") e o teste pequeno das etapas pagas. Regra de parada nas fases 3 a 6: se a
+  medição curta piorar uma meta ou derrubar mais de 1% das linhas certas de B, a fase
+  não fecha.
+- **Não saber qual fase causou.** Cada linha de `export_rows` guarda método do casamento,
+  conferência de preço, origem do código e avisos; a lista de correções atribui pela
+  coluna que está errada (escopo → etapa 3, linha do PDF → 5, casamento e preço → 6,
+  código e enriquecida → 7).
+- **Vereditos de modelo.** Continua valendo o limite do `GABARITO.md`, seção 2; a
+  entrega 9 é o jeito de medir isso.
+- **Custo da rodada completa** depende do que as fases 3 e 4 cortaram e recuperaram:
+  estimar pelo `status` antes, respeitando o teto em `settings`.
+
+## Pronto quando
+
+- `medir` sem nenhuma medida "a conferir", com `B2` e `A2` carregados.
+- Rodada repetida e interrupção ao vivo registradas no diário, com os números.
+- Quadro final das metas no `ESTADO.md` (painel, em linguagem simples) e no diário.
+- Lista de correções vazia, ou cada item dela corrigido e medido, ou aceito pelo Diego
+  como pendência conhecida (registrado em "Decisões já tomadas").
+- Categoria de teste em `ativa`, ou parada com o motivo escrito.
+
+## Para encerrar (agente)
+
+1. Rodar os testes e as medições das metas; anotar antes → depois.
+2. Corrigir `CONTRATOS.md`, `MAPA_DO_CODIGO.md` e `GABARITO.md` (os conjuntos `B2` e `A2`
+   entram na tabela da seção 1; os pontos de partida passam a ter o valor confirmado ao
+   lado).
+3. `ESTADO.md`: nas fases 2 a 7, trocar "pronta, falta conferência final" por "pronta"
+   (ou "pronta com ressalva", dizendo qual); situação desta fase; entrada no diário
+   técnico; "Preciso de você" se surgiu decisão.
+4. Commit com as entregas da fase (convenção em `CLAUDE.md`; sem push).
+5. Mensagem final ao Diego no molde curto de `CLAUDE.md`: feito, funcionou, preciso de
+   você, próximo passo.

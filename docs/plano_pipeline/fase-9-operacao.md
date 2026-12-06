@@ -1,4 +1,4 @@
-# Fase 8: operação contínua
+# Fase 9: operação contínua
 
 ## Resumo para o Diego
 
@@ -12,7 +12,10 @@ que você escolher. Cada carga mostra o custo antes de começar.
   `MAPA_DO_CODIGO.md` e `GABARITO.md`.
 - Conferir no `ESTADO.md` se há resposta nova do Diego nas perguntas do painel.
 - `git status` e `uv run pytest`: árvore e testes no estado que a fase anterior deixou.
-- Fases 2 e 7 prontas.
+- Fase 8 (conferência final) pronta: as metas do plano confirmadas, ou as pendências
+  aceitas pelo Diego. Nenhuma categoria nova é ativada antes disso (a carga é a parte
+  cara). A rodada agendada das categorias já ativas pode começar com as fases 2 e 7 em
+  "pronta, falta conferência final", se o Diego pedir.
 - Combinar com o Diego: teto de gasto por dia e por mês, horário da rodada, e a ordem das
   categorias (uma pergunta por vez, no molde do `CLAUDE.md`).
 - Conferir o espaço em disco antes de ativar categoria nova.
@@ -45,7 +48,7 @@ categorias do PLASEG entram uma a uma.
    novas com as conferências por código (conta que não fecha, preço fora da faixa do tipo,
    atributo contraditório). Se uma taxa passar do combinado, a etapa `publicar` segura as
    linhas novas e avisa.
-5. **Conferência por amostra, periódica.** A auditoria de 05/12 vira rotina: a cada carga
+5. **Conferência por amostra, periódica.** A conferência da fase 8 vira rotina: a cada carga
    de categoria, 100 linhas publicadas conferidas (por você ou por subagente Sonnet, com as
    instruções de `avulsos/auditoria`), e o resultado entra no gabarito.
 6. **Fila das categorias.** Ordem proposta para ativar, uma por vez, pelo caminho da fase
@@ -87,7 +90,7 @@ este; a TV box só aguenta as etapas grátis).
 
 1. Rodar os testes e as medições das metas; anotar antes → depois.
 2. Corrigir `CONTRATOS.md` e `MAPA_DO_CODIGO.md` no que o código passou a fazer diferente.
-3. `ESTADO.md`: mudar a situação da fase no painel, acrescentar a entrada no diário
+3. `ESTADO.md`: mudar a situação da fase no painel (aqui é "pronta"), acrescentar a entrada no diário
    técnico (molde lá) e atualizar "Preciso de você" se surgiu decisão.
 4. Commit com as entregas da fase (convenção em `CLAUDE.md`; sem push).
 5. Mensagem final ao Diego no molde curto de `CLAUDE.md`: feito, funcionou, preciso de

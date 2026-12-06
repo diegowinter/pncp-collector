@@ -5,7 +5,9 @@
 A leitura dos PDFs é boa em documento simples, mas erra em tabela complicada e joga fora
 os documentos mais longos. Esta fase põe uma conferência automática em cada linha lida e
 recupera os documentos perdidos. Custo: alguns dólares de Gemini
-para reler o que foi perdido; eu aviso o valor antes de gastar.
+para reler o que foi perdido; eu aviso o valor antes de gastar. A fase fecha com a
+medição curta; a conferência dos documentos longos, um a um, fica para a conferência
+final (fase 8).
 
 ## Para começar (agente)
 
@@ -56,8 +58,12 @@ perde documento.
    contratado; não calcular total que o documento não traz; marca e modelo no campo próprio.
 6. **Termo aditivo e nota de empenho reconhecidos pelo tipo real**, para não duplicar itens
    da ata original nem tratar empenho como contrato.
-7. **Conferência de documento longo.** Com a leitura paginada funcionando (fase 0), repetir
-   a auditoria em 40 PDFs de mais de 10 páginas e somar ao gabarito.
+7. **Teste pequeno de documento longo.** Três PDFs de mais de 10 páginas lidos em blocos
+   e comparados por código: número de itens, itens repetidos na quebra de bloco, soma
+   contra a capa. Os 9 documentos de A com erro de item são reextraídos com o pedido
+   ajustado e comparados por código com os erros anotados em `details`. A auditoria dos
+   40 PDFs longos (`A2`) passou para a fase 8, entrega 5; aqui só se sorteiam os 40 e se
+   deixa a lista pronta.
 8. **Pular antes de pagar.** Contrato de fornecedor que não venceu nenhum item ativo da
    compra não vai para o Gemini (3.138 documentos e US$ 5,00 na fatia).
 
@@ -70,8 +76,9 @@ perde documento.
 | Atas sem fornecedor extraído | 17% | 5% |
 | Linhas "não é item" que chegam ao casamento sem marca | 284 | 0 |
 | Itens com conta que não fecha, sem marca | 2.457 | 0 |
-| Documentos com erro de item na conferência (48 curtos + 40 longos) | 9 de 48 | no máximo 1 em 20 |
-| Itens faltando em documento longo | não medido | no máximo 2% |
+| Dos 9 documentos de A com erro de item, os que continuam com o erro anotado depois de reextraídos | 9 | no máximo 2 |
+| Documentos com erro de item na conferência (48 curtos + 40 longos) (**confirmada na fase 8**) | 9 de 48 | no máximo 1 em 20 |
+| Itens faltando em documento longo (**confirmada na fase 8**) | não medido | no máximo 2% |
 | Custo por arquivo | US$ 0,0018 | não sobe mais de 20% |
 
 ## Fora desta fase
@@ -84,21 +91,32 @@ lidos: o validador roda sobre o que está gravado; só volta ao Gemini o que ele
 - A conta do Gemini é pré-paga e tem teto mensal: a recuperação entra na fila normal, com
   o teto em `settings`.
 - Juntar blocos de páginas pode duplicar a linha que cai na quebra; o validador de linha
-  repetida cobre isso, e a conferência de documento longo mede.
+  repetida cobre isso; o teste pequeno da entrega 7 olha a quebra e a conferência de
+  documento longo da fase 8 mede.
 
 ## Pronto quando
 
 - Consulta: nenhum documento com resposta cortada descartado.
 - Consulta: todo item com conta que não fecha ou "não é item" tem `flags`.
-- Conferência de 40 PDFs longos feita e carregada em `audit_verdicts` (audit `A2`).
-- `medir`: documentos com erro de item em no máximo 1 a cada 20.
+- Teste pequeno da entrega 7 feito: três PDFs longos em blocos sem item repetido na
+  quebra; no máximo 2 dos 9 documentos de A ainda com o erro anotado.
+- Lista dos 40 PDFs longos sorteada e guardada para a fase 8.
+
+## Fica para a conferência final (fase 8)
+
+- Auditoria dos 40 PDFs longos (`A2`) e a taxa de documentos com erro de item (meta de 1
+  em 20) e de itens faltando em documento longo (2%).
+- Deixar no diário: onde está a lista dos 40, quais documentos foram recuperados em
+  blocos e quais dos 48 de A foram reextraídos.
 
 ## Para encerrar (agente)
 
 1. Rodar os testes e as medições das metas; anotar antes → depois.
 2. Corrigir `CONTRATOS.md` e `MAPA_DO_CODIGO.md` no que o código passou a fazer diferente.
-3. `ESTADO.md`: mudar a situação da fase no painel, acrescentar a entrada no diário
-   técnico (molde lá) e atualizar "Preciso de você" se surgiu decisão.
+3. `ESTADO.md`: situação da fase no painel = "pronta, falta conferência final";
+   entrada no diário técnico (molde lá), com a linha "Fica para a conferência final"
+   dizendo o que desta fase a fase 8 precisa conferir (chaves, consultas, arquivos);
+   atualizar "Preciso de você" se surgiu decisão.
 4. Commit com as entregas da fase (convenção em `CLAUDE.md`; sem push).
 5. Mensagem final ao Diego no molde curto de `CLAUDE.md`: feito, funcionou, preciso de
    você, próximo passo.

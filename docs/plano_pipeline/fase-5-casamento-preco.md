@@ -5,7 +5,9 @@
 Aqui saem os piores erros da entrega: caminhão a R$ 11 milhões (era o total de 19),
 aluguel de carro entregue como compra, preço ligado ao documento errado. O sistema passa a
 comparar o preço e a quantidade do PNCP com o que está escrito no PDF antes de publicar.
-Meta: preço errado de 3,4% para 0,5%. Custo: centavos.
+Meta: preço errado de 3,4% para 0,5%. Custo: centavos. A fase fecha com a medição curta
+nas 817 linhas já conferidas; a conferência das linhas que mudaram fica para a
+conferência final (fase 8).
 Depende da sua resposta à pergunta 2 do painel (contrato que não descreve o item).
 
 ## Para começar (agente)
@@ -65,14 +67,18 @@ quantidade do PNCP contra a linha do PDF antes de a linha seguir.
    com preço igual, depois o mais recente), não ordem de chave.
 8. **Resgate dos que não casaram**: destravar os 136 com os três sinais batendo; mandar os
    `fraco` e os 643 "fornecedor e descrição fortes, preço diferente" ao modelo de texto com
-   a conferência de preço na frente; conferir uma amostra dos 1.645 "não consta".
+   a conferência de preço na frente. A amostra dos 1.645 "não consta" passou para a
+   fase 8, entrega 6.
 9. **Outros avisos de preço na linha publicada**: fornecedor não vencedor (sai), vigência
    encerrada (aviso, não saída), unidade diferente de unidade, desconto percentual, placa
    ou chassi na descrição (bem identificado).
 
 ## Metas
 
-Medidas nas 817 linhas da auditoria e nos 40 contratos de capa.
+Medidas nas 817 linhas da auditoria e nos 40 contratos de capa. Ao fechar a fase, as três
+primeiras valem como "problemas antigos resolvidos" (linhas de B com apontamento que
+saíram com o motivo certo ou continuam iguais); a taxa nova, com as linhas que mudaram,
+é confirmada na fase 8.
 
 | Medida | Hoje | Meta |
 |---|---|---|
@@ -104,14 +110,24 @@ anotado como estudo, com a conferência de preço cobrindo o efeito.
 - `medir`: casamento errado, sem base e preço errado, antes → depois.
 - Consulta: nenhuma linha publicada com `price_check` diferente de `igual` sem aviso.
 - `medir`: linhas certas derrubadas em 1% ou menos.
-- Conferência nova (`GABARITO.md`, seção 4) feita para as linhas que mudaram.
+- Teste pequeno da parte paga: um lote do modelo de texto enviado e recolhido com a
+  conferência de preço na frente (centavos, estimado antes).
+
+## Fica para a conferência final (fase 8)
+
+- Conferência nova (`GABARITO.md`, seção 4) das linhas que mudaram (casos 2 e 4).
+- Amostra dos "não consta" e dos retidos por `diverge`: preço bom que ficou de fora.
+- Deixar no diário: quantas linhas de B ficaram "a conferir", quantas saíram (com
+  apontamento e certas) e a contagem de cada `price_check`.
 
 ## Para encerrar (agente)
 
 1. Rodar os testes e as medições das metas; anotar antes → depois.
 2. Corrigir `CONTRATOS.md` e `MAPA_DO_CODIGO.md` no que o código passou a fazer diferente.
-3. `ESTADO.md`: mudar a situação da fase no painel, acrescentar a entrada no diário
-   técnico (molde lá) e atualizar "Preciso de você" se surgiu decisão.
+3. `ESTADO.md`: situação da fase no painel = "pronta, falta conferência final";
+   entrada no diário técnico (molde lá), com a linha "Fica para a conferência final"
+   dizendo o que desta fase a fase 8 precisa conferir (chaves, consultas, arquivos);
+   atualizar "Preciso de você" se surgiu decisão.
 4. Commit com as entregas da fase (convenção em `CLAUDE.md`; sem push).
 5. Mensagem final ao Diego no molde curto de `CLAUDE.md`: feito, funcionou, preciso de
    você, próximo passo.

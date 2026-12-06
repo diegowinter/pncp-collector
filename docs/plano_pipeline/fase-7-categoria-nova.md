@@ -4,8 +4,10 @@
 
 Quando aparecer um item novo para pesquisar (como a câmera corporal), entra por seis
 comandos, do "criar" ao "ativar", sem programar nada. Em cada passo o sistema mostra
-exemplos e você diz se está bom. A prova é levar uma categoria nova até o fim assim. Custo por categoria: menos de US$ 10 até o teste, com o valor
-estimado antes.
+exemplos e você diz se está bom. A prova, nesta fase, é refazer a câmera corporal por
+esse caminho e levar uma categoria nova até o teste (piloto). Conferir as 100 linhas do
+teste e ligar a categoria de vez ficam para a conferência final (fase 8).
+Custo por categoria: menos de US$ 10 até o teste, com o valor estimado antes.
 
 ## Para começar (agente)
 
@@ -13,7 +15,8 @@ estimado antes.
   `MAPA_DO_CODIGO.md` e `GABARITO.md`.
 - Conferir no `ESTADO.md` se há resposta nova do Diego nas perguntas do painel.
 - `git status` e `uv run pytest`: árvore e testes no estado que a fase anterior deixou.
-- Fases 1, 3, 5 e 6 prontas (ou o corte mínimo combinado no `ESTADO.md`).
+- Fases 1, 3, 5 e 6 em "pronta, falta conferência final" ou "pronta" (ou o corte mínimo
+  combinado no `ESTADO.md`).
 - Combinar com o Diego qual categoria inédita será a de teste (proposta: `drone_rpas`
   ou `protecao_balistica`).
 - O passo `treinar` refaz a previsão do banco (cerca de 1 h): confirmar que nenhuma outra
@@ -69,7 +72,9 @@ cada uma está. Um passo não roda se o anterior não fechou.
    novo os itens da peneira dela e os que já eram de interesse, em vez dos 9,9 milhões. Só
    se adota se o resultado for igual ao da previsão completa numa conferência.
 4. **Gabarito da categoria nascendo no piloto.** As 100 linhas conferidas entram no
-   conjunto de `medir`, para a categoria ter régua própria desde o primeiro dia.
+   conjunto de `medir`, para a categoria ter régua própria desde o primeiro dia. Nesta
+   fase entregam-se o CSV das 100 linhas e a leitura de volta (testada com um CSV
+   preenchido de exemplo); a conferência de verdade pelo Diego é da fase 8, entrega 8.
 5. **Modelo de escopo por categoria** (fase 3): no começo só as regras do arquivo; as
    decisões da etapa 7 no piloto e na carga viram treino depois.
 6. **README reescrito**: a seção "Acrescentar uma categoria" passa a ser estes seis passos.
@@ -81,9 +86,10 @@ cada uma está. Um passo não roda se o anterior não fechou.
 | Arquivos Python editados para entrar uma categoria | 4 | 0 |
 | Scripts avulsos por categoria | 1 por categoria | 0 |
 | `camera_corporal` refeita pelo caminho novo | — | mesmos itens de hoje e linhas na tabela de exportação |
-| Uma categoria inédita (proposta: `drone_rpas` ou `protecao_balistica`) de `criar` a `ativar` | — | feita só com os seis comandos |
+| Uma categoria inédita (proposta: `drone_rpas` ou `protecao_balistica`) de `criar` a `piloto` | — | feita só com os comandos |
 | Custo até o fim do piloto | — | menos de US$ 10, estimado antes de gastar |
-| Linhas do piloto certas em escopo, casamento e preço | — | 90% antes de ativar |
+| Linhas do piloto certas em escopo, casamento e preço (**confirmada na fase 8**) | — | 90% antes de ativar |
+| A categoria inédita em `ativa`, com a carga dela (**fase 8**) | — | feita com o comando `ativar` |
 
 ## Fora desta fase
 
@@ -96,21 +102,31 @@ do PNCP.
   banco). O piloto roda com o que houver e diz isso.
 - Categoria que é serviço por natureza (processo seletivo, treinamento) não tem "compra do
   bem": o escopo e o catálogo (CATSER) dela são outros, e o arquivo da categoria precisa
-  dizer. A categoria inédita de teste deve ser de produto; a de serviço vem na fase 8.
+  dizer. A categoria inédita de teste deve ser de produto; a de serviço vem na fase 9.
 
 ## Pronto quando
 
-- `camera_corporal` refeita só pelos comandos, com os mesmos itens de hoje.
-- A categoria de teste em `ativa`, com linhas em `export_rows` e 100 linhas do piloto em
-  `audit_verdicts`.
+- `camera_corporal` refeita só pelos comandos (inclusive `ativar`, que nela não dispara
+  carga nova), com os mesmos itens de hoje.
+- A categoria de teste com o `piloto` fechado: funil do piloto e CSV das 100 linhas
+  gravados; estado `piloto` na tabela `categories`.
 - `git diff --stat` da categoria de teste: só o TOML dela, nenhum `.py`.
+
+## Fica para a conferência final (fase 8)
+
+- As 100 linhas do piloto conferidas pelo Diego e carregadas em `audit_verdicts`.
+- `ativar` a categoria de teste e a carga inteira dela (custo estimado pelo piloto).
+- Deixar no diário: onde está o CSV das 100 linhas, o funil do piloto e a estimativa de
+  custo da carga.
 
 ## Para encerrar (agente)
 
 1. Rodar os testes e as medições das metas; anotar antes → depois.
 2. Corrigir `CONTRATOS.md` e `MAPA_DO_CODIGO.md` no que o código passou a fazer diferente.
-3. `ESTADO.md`: mudar a situação da fase no painel, acrescentar a entrada no diário
-   técnico (molde lá) e atualizar "Preciso de você" se surgiu decisão.
+3. `ESTADO.md`: situação da fase no painel = "pronta, falta conferência final";
+   entrada no diário técnico (molde lá), com a linha "Fica para a conferência final"
+   dizendo o que desta fase a fase 8 precisa conferir (chaves, consultas, arquivos);
+   atualizar "Preciso de você" se surgiu decisão.
 4. Commit com as entregas da fase (convenção em `CLAUDE.md`; sem push).
 5. Mensagem final ao Diego no molde curto de `CLAUDE.md`: feito, funcionou, preciso de
    você, próximo passo.

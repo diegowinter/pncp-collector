@@ -12,6 +12,10 @@ ativas (30.369) agora tem estado e, quando parou, o motivo: antes, 5.267 saíam 
 explicação. Com o teto que você liberou (US$ 5 por dia, US$ 20 por mês), os PDFs novos
 foram enviados para leitura: gasto de cerca de US$ 3,90 até aqui. A resposta volta em até
 24 h e o próximo `atualizar` a recolhe sozinho.
+**Plano reorganizado (2026-12-05, a seu pedido):** as fases 2 a 7 fecham rápido, só com
+uma medição curta. A conferência com calma (rodada completa, linhas conferidas uma a uma)
+ficou toda numa fase nova, a 8. A operação diária passou a ser a fase 9. Os números de
+qualidade (85%, 97% e os outros) só ficam confirmados na fase 8.
 **Próximo passo:** rodar `atualizar` de novo (amanhã) para recolher as respostas; depois,
 fase 2 (baixar só o que é novo no PNCP), numa sessão nova.
 
@@ -25,9 +29,12 @@ fase 2 (baixar só o que é novo no PNCP), numa sessão nova.
 | 5 | Ligação com o documento e preço conferidos | não começou |
 | 6 | Código do catálogo e descrição sem trabalho manual | não começou |
 | 7 | Categoria nova por comando | não começou |
-| 8 | Roda sozinho todo dia | não começou |
+| 8 | Conferência final: roda tudo e confere com calma; confirma as metas | não começou |
+| 9 | Roda sozinho todo dia | não começou |
 
-Situações possíveis: não começou, em andamento, pronta, pronta com ressalva (dizer qual).
+Situações possíveis: não começou, em andamento, pronta, pronta com ressalva (dizer qual)
+e, para as fases 2 a 7, "pronta, falta conferência final" (o trabalho da fase acabou e a
+medição curta passou; a conferência com calma é a da fase 8).
 
 ### Preciso de você
 
@@ -58,6 +65,7 @@ opção marcada como padrão.
 | 2026-12-05 | A rodada da câmera corporal terminou: fase 0 liberada, e os arquivos dela foram para o git |
 | 2026-12-05 | Teto de gasto das etapas pagas liberado: US$ 5 por dia e US$ 20 por mês. É limite, não gasto fixo |
 | 2026-12-05 | Fechar a fase 1 sem testes longos: o que o Gemini ainda vai devolver é recolhido pelo próximo `atualizar` |
+| 2026-12-05 | Testes em dois níveis: cada fase fecha com a medição curta; a conferência completa fica numa fase final (a 8), antes da operação diária (que virou a 9) |
 
 ## 2. Diário técnico (para o agente)
 
@@ -72,6 +80,37 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 - Pendências para a próxima sessão: o que ficou aberto, com o ponto exato de retomada.
 - Armadilhas novas: o que quebrou e como contornar.
 ```
+
+Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
+fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
+
+### 2026-12-05, entre as fases 1 e 2, sessão plano com conferência final
+- Entregue: só documentação, nenhum código. Fase nova `fase-8-conferencia-final.md`;
+  `fase-8-operacao.md` virou `fase-9-operacao.md` (`git mv`). Fases 2 a 7 ganharam a
+  seção "Fica para a conferência final (fase 8)", o "Pronto quando" passou a pedir só a
+  medição curta e o "Para encerrar" grava "pronta, falta conferência final". README do
+  plano (ideia 4, tabela e ordem das fases, corte mínimo) e `GABARITO.md` (seção 4:
+  conferência nova única e regra da medição curta) acertados. Commit
+  `docs(plano): concentra a conferencia completa na fase 8 ...`, a pedido do Diego.
+- Medido: nada.
+- Desvios do plano: é a própria mudança. O que saiu de cada fase:
+  - 1: interrupção ao vivo no meio de etapa → fase 8, entrega 3.
+  - 2: controle de atas em 30 dias → fase 8, entrega 7 (na fase ficam os três dias).
+  - 3, 5 e 6: conferência nova por subagente → uma só, fase 8, entrega 4 (300 linhas
+    novas mais as de B que mudaram). Na 6, a medida de fechamento é o conferidor de
+    atributos por código; na 5, a amostra dos "não consta" foi para a entrega 6 da fase 8.
+  - 4: auditoria dos 40 PDFs longos (`A2`) → fase 8, entrega 5; na fase fica um teste
+    pequeno (3 PDFs longos em blocos e os 9 documentos de A com erro reextraídos).
+  - 7: conferência das 100 linhas do piloto, `ativar` e carga da categoria de teste →
+    fase 8, entrega 8; a fase fecha com a categoria de teste em `piloto`.
+  - Não saíram das fases: testes automáticos, `medir`, consultas, a previsão do banco
+    (fase 3), a recuperação do atraso (fase 2), a medição dos três candidatos em 500
+    descrições (fase 6) e o teste pequeno das etapas pagas.
+- Contratos alterados: só o número da fase no motivo `alarme_qualidade` (8 → 9).
+- Pendências para a próxima sessão: as da entrada abaixo continuam; a fase 2 começa por
+  `fase-2-coleta-incremental.md`, "Para começar". Os comentários `Fase 7`/`Fase 8` em
+  `src/` são da numeração antiga do ciclo de novembro, não deste plano: não mexer.
+- Armadilhas novas: nenhuma.
 
 ### 2026-12-05, fase 1, sessão primeira rodada paga (mesma conversa)
 - Entregue: teto liberado pelo Diego (`budget_usd_day` = 5, `budget_usd_month` = 20) e a

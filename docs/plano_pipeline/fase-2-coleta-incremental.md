@@ -4,7 +4,8 @@
 
 Fazer o sistema buscar no PNCP só o que é novo, em vez de varrer tudo de novo a cada vez.
 Os contratos estão parados desde 24/09: esta fase também recupera esse atraso.
-Custo: nenhum (o PNCP é grátis).
+Custo: nenhum (o PNCP é grátis). A fase fecha com a medição curta; a comparação longa
+(30 dias contra uma varredura completa) fica para a conferência final (fase 8).
 
 ## Para começar (agente)
 
@@ -61,13 +62,21 @@ diferença desde a última rodada, sem deixar registro de fora.
 | Contratos no banco | publicação até a véspera da rodada |
 | Rodada diária das etapas 1 a 4, sem novidade acumulada | menos de 1 hora |
 | Chamadas de listagem numa rodada diária | menos de 5% das de uma varredura completa |
-| Atas perdidas pela estratégia incremental, contra varredura completa de controle em 30 dias | menos de 0,5%, e todas recuperadas pela varredura de manutenção |
+| Atas perdidas pela estratégia incremental, nos três dias de amostra da entrega 2 | menos de 0,5% |
+| Atas perdidas contra varredura completa de controle em 30 dias (**confirmada na fase 8**) | menos de 0,5%, e todas recuperadas pela varredura de manutenção |
 | Compras novas sem itens ao fim da rodada | 0 (fora erro do PNCP, que fica registrado) |
 | Itens novos sem previsão ao fim da rodada | 0 |
 
 ## Fora desta fase
 
-Etapas pagas. Estratégia de bucket ou de disco para PDF (fase 8).
+Etapas pagas. Estratégia de bucket ou de disco para PDF (fase 9).
+
+## Fica para a conferência final (fase 8)
+
+- Varredura completa de controle em 30 dias contra a rodada incremental da mesma janela.
+  Aqui a estratégia de atas é decidida e medida só nos três dias de amostra.
+- Deixar no diário: a estratégia escolhida, a janela (N dias) e a consulta que compara
+  incremental com completa, para a fase 8 repetir em 30 dias.
 
 ## Riscos
 
@@ -81,13 +90,19 @@ Etapas pagas. Estratégia de bucket ou de disco para PDF (fase 8).
 - `select max(data_publicacao_pncp) from contratos` = véspera da rodada.
 - Duas rodadas em dias seguidos: a segunda com menos de 5% das chamadas de listagem.
 - Nenhuma compra nova sem itens; nenhum item novo sem previsão.
+- Atas: perda medida nos três dias de amostra abaixo de 0,5%.
+
+A recuperação do atraso (entrega 6) roda em segundo plano; a fase fecha quando ela
+terminar ou quando estiver andando sozinha e retomável, com o ponto anotado no diário.
 
 ## Para encerrar (agente)
 
 1. Rodar os testes e as medições das metas; anotar antes → depois.
 2. Corrigir `CONTRATOS.md` e `MAPA_DO_CODIGO.md` no que o código passou a fazer diferente.
-3. `ESTADO.md`: mudar a situação da fase no painel, acrescentar a entrada no diário
-   técnico (molde lá) e atualizar "Preciso de você" se surgiu decisão.
+3. `ESTADO.md`: situação da fase no painel = "pronta, falta conferência final";
+   entrada no diário técnico (molde lá), com a linha "Fica para a conferência final"
+   dizendo o que desta fase a fase 8 precisa conferir (chaves, consultas, arquivos);
+   atualizar "Preciso de você" se surgiu decisão.
 4. Commit com as entregas da fase (convenção em `CLAUDE.md`; sem push).
 5. Mensagem final ao Diego no molde curto de `CLAUDE.md`: feito, funcionou, preciso de
    você, próximo passo.

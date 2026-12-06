@@ -4,9 +4,11 @@
 
 Hoje a pesquisa de preços sai com muito trabalho manual e em uma ordem que só eu lembro.
 O plano transforma isso num sistema com **um comando**, que roda todo dia, busca só o que
-é novo no PNCP e leva até a tabela final. São 9 fases, feitas uma por vez.
-Categoria nova entra por seis comandos, sem programar. O que preciso de você está no
-painel do [ESTADO.md](ESTADO.md): algumas perguntas curtas.
+é novo no PNCP e leva até a tabela final. São 10 fases, feitas uma por vez.
+Categoria nova entra por seis comandos, sem programar. As fases 2 a 7 fecham rápido, só
+com uma medição curta; a conferência com calma, com rodada completa, fica toda na fase 8,
+antes de o sistema rodar sozinho (fase 9). O que preciso de você está no painel do
+[ESTADO.md](ESTADO.md): algumas perguntas curtas.
 
 ## Documentos de apoio
 
@@ -60,6 +62,13 @@ Três ideias sustentam o desenho:
 3. **Toda correção é medida no mesmo gabarito.** As decisões de 29/11 (`package_reviews`,
    15.471) e os vereditos da auditoria de 05/12 (817 linhas, 48 PDFs, 40 contratos) viram
    um conjunto fixo de conferência. O comando `medir` diz, a cada mudança, se melhorou.
+4. **Dois níveis de teste** (decisão do Diego, 2026-12-05). Cada fase fecha com a
+   **medição curta**: testes automáticos, `medir` no conjunto fixo, consultas de contagem
+   e um teste pequeno das etapas pagas quando mexe nelas. A **conferência final** (fase
+   8) concentra o que é longo: rodada completa, conferência linha a linha por subagente
+   ou pelo Diego, ensaios ao vivo. As metas de qualidade só são dadas como confirmadas
+   na fase 8; até lá a fase declara "problemas antigos resolvidos" e fica em "pronta,
+   falta conferência final".
 
 ## Comandos que sobram
 
@@ -87,7 +96,8 @@ pacote, triagem de capa) sai do caminho principal e vai para `avulsos/`.
 | 5 | [fase-5-casamento-preco.md](fase-5-casamento-preco.md) | Casamento confere preço e quantidade; erros de preço fora da entrega |
 | 6 | [fase-6-codigo-descricao.md](fase-6-codigo-descricao.md) | Código e descrição automáticos, sem subagente na conversa |
 | 7 | [fase-7-categoria-nova.md](fase-7-categoria-nova.md) | Categoria nova de ponta a ponta por comando, sem script avulso |
-| 8 | [fase-8-operacao.md](fase-8-operacao.md) | Rodada diária agendada, com teto de custo e as demais categorias entrando |
+| 8 | [fase-8-conferencia-final.md](fase-8-conferencia-final.md) | Rodada completa e conferência linha a linha; metas confirmadas ou lista de correções |
+| 9 | [fase-9-operacao.md](fase-9-operacao.md) | Rodada diária agendada, com teto de custo e as demais categorias entrando |
 
 Sem datas nem estimativa de tempo de implementação: quem implementa são agentes, e o que
 conta é a ordem e as metas. Tempo de máquina medido (previsão do banco, lote do Gemini)
@@ -99,13 +109,19 @@ aparece onde importa para planejar a sessão.
 0 → 1 → 2
         ├→ 3 ┐
         ├→ 4 ┤
-        ├→ 5 ┼→ 7 → 8
+        ├→ 5 ┼→ 7 → 8 → 9
         └→ 6 ┘
 ```
 
 As fases 0 e 1 vêm primeiro porque dão o esqueleto e a régua. Depois da 1, as fases 3, 4,
 5 e 6 mexem em etapas diferentes e são medidas pelo mesmo `medir`: podem andar em sessões
-paralelas. A 7 depende de as etapas estarem fechadas atrás de `atualizar`.
+paralelas. A 7 depende de as etapas estarem fechadas atrás de `atualizar`. A 8 confere
+tudo de uma vez, depois de o essencial estar construído, e vem antes da 9 porque é a 9
+que abre a carga das outras categorias (a parte cara).
+
+O que segura o risco de descobrir problema tarde: nenhuma fase fecha se a medição curta
+piorar uma meta ou derrubar mais de 1% das linhas certas da lista de conferência; e o
+`medir` mostra, a cada fase, quantas linhas ficaram "a conferir" para a fase 8.
 
 ## O que vale mais
 
@@ -115,9 +131,10 @@ Se for preciso escolher, o conjunto mínimo que ainda entrega "pipeline que se a
 2. Da fase 3, só as regras de escopo (campo material/serviço, unidade e preço), sem retreino.
 3. Da fase 5, só a conferência de preço e quantidade (tira os piores erros da entrega).
 4. Fase 7 inteira.
+5. Da fase 8, os blocos das fases que foram feitas (a conferência nova encolhe junto).
 
 Ficam para depois: validação da extração (fase 4), código automático (fase 6, mantendo o
-código da etapa atual com aviso de confiança baixa) e a operação agendada (fase 8).
+código da etapa atual com aviso de confiança baixa) e a operação agendada (fase 9).
 
 ## Metas do conjunto
 
@@ -136,6 +153,10 @@ Medidas pelo `medir` no gabarito de viatura + não letal:
 "Hoje" é o ponto de partida de 2026-12-05. As duas primeiras linhas são a conta com peso
 por estrato da amostra, a mesma das demais (acertado na fase 1; antes este quadro trazia a
 conta sem peso, 58% e 81%; ver `GABARITO.md`, seção 1). O `medir` imprime as duas.
+
+As metas que dependem de julgar linha por linha (as cinco primeiras) são confirmadas na
+fase 8, com a conferência nova. Ao fim das fases 3 a 6 o `medir` dá o número só sobre as
+linhas que continuam publicadas e iguais; as que mudaram aparecem como "a conferir".
 
 ## Decisões que são suas
 

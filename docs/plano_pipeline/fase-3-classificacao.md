@@ -6,6 +6,8 @@ Hoje, de cada 100 itens que o sistema chama de "viatura", só 44 são compra de 
 resto é seguro, locação, peça. Esta fase ensina o sistema a separar isso logo no começo,
 antes de gastar com PDF. Meta: 85 de cada 100. Custo: nenhum (o
 treino usa as decisões que já temos). A previsão do banco inteiro leva cerca de 1 hora.
+A fase fecha com a medição curta; a conferência linha a linha do que mudou fica para a
+conferência final (fase 8).
 
 ## Para começar (agente)
 
@@ -80,6 +82,13 @@ Medidas no gabarito (`package_reviews` + auditoria), com parte dele separada do 
 Trocar o tipo de modelo. Rotular mais descrições no Jev (só se a meta não fechar com o que
 já existe).
 
+## Fica para a conferência final (fase 8)
+
+- A conferência nova (`GABARITO.md`, seção 4) das linhas que entraram ou saíram da
+  publicação por causa do escopo. Aqui valem o conjunto de teste e as linhas de B.
+- Deixar no diário: quantas linhas de B ficaram "a conferir" e quantas saíram da
+  publicação (com apontamento e certas), como o `medir` imprime.
+
 ## Riscos
 
 - `package_reviews` foi decidido com a linha do PDF na frente; o classificador só vê o
@@ -93,13 +102,17 @@ já existe).
 - `medir`: compras de verdade derrubadas pelo escopo em 2% ou menos.
 - Validação humana de 300 descrições sem queda.
 - Nenhum preço tirado por regra só na etapa `publicar`.
+- `medir`: linhas certas de B derrubadas em 1% ou menos (regra de parada da fase 8,
+  "Riscos": se passar, a fase não fecha).
 
 ## Para encerrar (agente)
 
 1. Rodar os testes e as medições das metas; anotar antes → depois.
 2. Corrigir `CONTRATOS.md` e `MAPA_DO_CODIGO.md` no que o código passou a fazer diferente.
-3. `ESTADO.md`: mudar a situação da fase no painel, acrescentar a entrada no diário
-   técnico (molde lá) e atualizar "Preciso de você" se surgiu decisão.
+3. `ESTADO.md`: situação da fase no painel = "pronta, falta conferência final";
+   entrada no diário técnico (molde lá), com a linha "Fica para a conferência final"
+   dizendo o que desta fase a fase 8 precisa conferir (chaves, consultas, arquivos);
+   atualizar "Preciso de você" se surgiu decisão.
 4. Commit com as entregas da fase (convenção em `CLAUDE.md`; sem push).
 5. Mensagem final ao Diego no molde curto de `CLAUDE.md`: feito, funcionou, preciso de
    você, próximo passo.
