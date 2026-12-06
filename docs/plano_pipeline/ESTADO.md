@@ -19,11 +19,30 @@ qualidade (85%, 97% e os outros) só ficam confirmados na fase 8.
 **Próximo passo:** rodar `atualizar` de novo (amanhã) para recolher as respostas; depois,
 fase 2 (baixar só o que é novo no PNCP), numa sessão nova.
 
+### Aviso para quem for começar a fase 3 (escrito em 2026-12-05, a pedido do Diego)
+
+A recuperação do atraso da fase 2 está rodando em segundo plano (`atualizar --ate precos`,
+iniciada em 2026-12-05 às 22:28; cerca de 14 horas de máquina). Ela baixa capas e itens
+novos e classifica os itens com o modelo atual. Enquanto ela não terminar:
+
+- **Pode:** ler, escrever código e testes, medir no banco só com leitura.
+- **Não pode:** retreinar o classificador, rodar a previsão dos itens, aplicar migração
+  ou qualquer alteração na tabela `itens`, nem rodar `atualizar`. Se o modelo trocar no
+  meio, a recuperação refaz a previsão do banco inteiro e as duas sessões se atropelam.
+
+Como saber que terminou: `uv run pncp-collector medir`, tabela "Coleta (fase 2)". Tem de
+mostrar contratos com publicação até 04/12/2026 ou depois, "Compras sem itens" em 0 (ou
+só as que o PNCP recusou) e "Itens sem previsão" em 0. Confira também que não há processo
+`pncp-collector` rodando. Se a recuperação tiver sido interrompida, rode
+`uv run pncp-collector atualizar --ate precos` e espere acabar antes de mexer em `itens`.
+
+Quem terminar a recuperação (ou confirmar que terminou) apaga este aviso.
+
 | Fase | O que entrega | Situação |
 |---|---|---|
 | 0 | Casa arrumada | pronta |
 | 1 | Um comando roda tudo, do começo à tabela final | pronta. A parte paga já rodou de verdade (envio e recolhimento); falta só recolher o último lote enviado |
-| 2 | Baixa só o que é novo no PNCP | não começou |
+| 2 | Baixa só o que é novo no PNCP | em andamento: código pronto e no git; falta a medição dos três dias de amostra e a recuperação do atraso terminar |
 | 3 | Para de confundir compra com seguro, locação e peça | não começou |
 | 4 | Leitura dos PDFs conferida | não começou |
 | 5 | Ligação com o documento e preço conferidos | não começou |
