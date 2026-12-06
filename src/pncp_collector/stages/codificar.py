@@ -124,7 +124,7 @@ class CodificarStage(Stage):
                 repo.seed_catalog_descriptions(new)
                 repo.commit()
                 classifier._embed_classes(client, repo, stats, progress)
-                classifier._embed_descriptions(client, repo, stats, progress)
+                self._embed_queue(classifier, client, repo, stats)
                 classifier._submit(client, repo, stats, progress)
                 cost = (stats.cost_usd - actual) + stats.requests * unit
                 budget.spend(cost)
@@ -133,6 +133,25 @@ class CodificarStage(Stage):
         result.failed += stats.errors
         result.details["catalog"] = {"sent": stats.requests, "answered": answered, "actual_cost_usd": round(actual, 4)}
         return answered
+
+
+    @staticmethod
+    def _embed_queue(classifier: CatalogClassifier, client: Any, repo: Any, stats: CatalogStats) -> None:
+        """Vetor so das descricoes da fila que ainda nao tem resposta. Nao usa
+        `CatalogClassifier._embed_descriptions`, que refaz o vetor de TODA descricao cujo
+        modelo de vetores tem outro nome (as respondidas pelo OpenRouter em 2026-11-28)."""
+        missing = repo.catalog_queue_to_embed(classifier.embedding_model)
+        for start in range(0, len(missing), classifier.embed_batch):
+            chunk = missing[start : start + classifier.embed_batch]
+            vectors = classifier._embed(client, [classifier.query_text(row[1]) for row in chunk], stats)
+            repo.upsert_catalog_matches(
+                [
+                    {"descricao_norm": row[0], "descricao": row[1], "embedding": v, "embedding_model": classifier.embedding_model}
+                    for row, v in zip(chunk, vectors)
+                ]
+            )
+            repo.commit()
+            stats.description_vectors += len(chunk)
 
 
 def _stable(row: dict[str, Any]) -> str:

@@ -200,6 +200,17 @@ class StageRepository(DetailRepository):
         query = select(ItemCatalogMatch.descricao_norm).where(ItemCatalogMatch.status != ExtractionStatus.OK)
         return {norm for norm in self.session.scalars(query) if norm in wanted}
 
+    def catalog_queue_to_embed(self, model: str) -> list[Any]:
+        """(descricao normalizada, descricao) das descricoes da fila do catalogo SEM
+        resposta e sem vetor deste modelo. So elas precisam de vetor: a que ja tem
+        resposta `ok` nao volta a ser enviada (`catalog_matches_to_embed` devolveria
+        tambem as 25 mil respondidas com vetor de outro provedor, e pagaria por elas)."""
+        query = select(ItemCatalogMatch.descricao_norm, ItemCatalogMatch.descricao).where(
+            ItemCatalogMatch.status != ExtractionStatus.OK,
+            ItemCatalogMatch.embedding.is_(None) | ItemCatalogMatch.embedding_model.is_distinct_from(model),
+        )
+        return list(self.session.execute(query.order_by(ItemCatalogMatch.descricao_norm)))
+
     def seed_catalog_descriptions(self, rows: Sequence[dict[str, Any]]) -> int:
         """Poe na fila do catalogo as descricoes dadas ({descricao_norm, descricao,
         material_ou_servico}); as que ja existem ficam como estao."""

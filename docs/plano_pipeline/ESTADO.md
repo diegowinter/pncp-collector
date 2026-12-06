@@ -9,13 +9,16 @@ a memória técnica das sessões.
 monta a tabela final. Ele refez sozinho a entrega de 29/11: 9.072 das 9.091 linhas saíram
 idênticas, e as 30 diferenças têm explicação escrita. Todo preço das três categorias
 ativas (30.369) agora tem estado e, quando parou, o motivo: antes, 5.267 saíam sem
-explicação. Não houve custo: o gasto pago nasce travado em zero até você liberar.
-**Próximo passo:** fase 2 (baixar só o que é novo no PNCP), numa sessão nova.
+explicação. Com o teto que você liberou (US$ 5 por dia, US$ 20 por mês), os PDFs novos
+foram enviados para leitura: gasto de cerca de US$ 3,90 até aqui. A resposta volta em até
+24 h e o próximo `atualizar` a recolhe sozinho.
+**Próximo passo:** rodar `atualizar` de novo (amanhã) para recolher as respostas; depois,
+fase 2 (baixar só o que é novo no PNCP), numa sessão nova.
 
 | Fase | O que entrega | Situação |
 |---|---|---|
 | 0 | Casa arrumada | pronta |
-| 1 | Um comando roda tudo, do começo à tabela final | pronta com ressalva: a parte paga das etapas (ler PDF, casar com modelo, código automático) foi escrita e testada sem rede, mas ainda não rodou de verdade, porque o teto de gasto está em zero |
+| 1 | Um comando roda tudo, do começo à tabela final | pronta. A parte paga já rodou de verdade (envio e recolhimento); falta só recolher o último lote enviado |
 | 2 | Baixa só o que é novo no PNCP | não começou |
 | 3 | Para de confundir compra com seguro, locação e peça | não começou |
 | 4 | Leitura dos PDFs conferida | não começou |
@@ -40,13 +43,7 @@ opção marcada como padrão.
    a) Você. b) Prof. Pedro. Eu proponho a lista na fase 6. *Padrão: a.*
 4. **Contrato derivado de ata: descartar ou só marcar?**
    Pendência antiga. *Padrão: só marcar, como hoje.*
-5. **Posso liberar um teto de gasto para as etapas pagas?** Há 1.914 PDFs novos esperando
-   leitura (cerca de US$ 3,50), 546 compras esperando o casamento com modelo (US$ 0,40) e
-   573 descrições esperando código (US$ 0,20). Com isso, 3.765 preços saem de "em
-   andamento".
-   a) Sim, US$ 5 por dia e US$ 20 por mês (recomendo: cobre isto com folga e segura o
-   resto). b) Não por enquanto: ficam esperando e nada é gasto. *Padrão: b.*
-6. **As duas primeiras metas do plano mudam de ponto de partida, não de alvo: tudo bem?**
+5. **As duas primeiras metas do plano mudam de ponto de partida, não de alvo: tudo bem?**
    Refiz a conta do mesmo jeito das outras medidas (com o peso de cada parte da amostra):
    o ponto de partida passa de 58% para 67% e de 81% para 94%. As metas continuam 85% e
    97%. a) Manter as metas (recomendo). b) Você me diz as novas. *Padrão: a.*
@@ -59,6 +56,8 @@ opção marcada como padrão.
 | 2026-12-05 | Plano sem datas nem estimativa de tempo de implementação: quem implementa são agentes |
 | 2026-12-05 | Comunicação em duas camadas: versão simples para o Diego, versão completa para o agente |
 | 2026-12-05 | A rodada da câmera corporal terminou: fase 0 liberada, e os arquivos dela foram para o git |
+| 2026-12-05 | Teto de gasto das etapas pagas liberado: US$ 5 por dia e US$ 20 por mês. É limite, não gasto fixo |
+| 2026-12-05 | Fechar a fase 1 sem testes longos: o que o Gemini ainda vai devolver é recolhido pelo próximo `atualizar` |
 
 ## 2. Diário técnico (para o agente)
 
@@ -73,6 +72,43 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 - Pendências para a próxima sessão: o que ficou aberto, com o ponto exato de retomada.
 - Armadilhas novas: o que quebrou e como contornar.
 ```
+
+### 2026-12-05, fase 1, sessão primeira rodada paga (mesma conversa)
+- Entregue: teto liberado pelo Diego (`budget_usd_day` = 5, `budget_usd_month` = 20) e a
+  parte paga das três etapas exercitada com o Gemini. Correção em `codificar` (commit
+  `fix(codificar): ...`).
+- Medido (`collection_runs` 283 a 293):
+  - `pdfs`: 547 arquivos enviados com teto de 1 dólar (estimado US$ 1,00; real na coleta
+    US$ 1,06, 2.706 itens), depois 1.321 em 12 lotes (estimado US$ 2,41). 64 falhas
+    (erro de extração ou de envio; voltam até o máximo de tentativas).
+  - `casar`: regras em 60 compras que ganharam extração; modelo: 3 pedidos enviados e
+    recolhidos na rodada seguinte, depois 251 enviados (estimado US$ 0,17).
+  - `codificar`: 20 decisões gravadas, 599 descrições enviadas ao catálogo (US$ 0,21).
+  - Gasto registrado no dia: cerca de US$ 3,86. `price_status`: publicado 9.087, retido
+    17.656, esperando 2.367, andando 1.259. `export_rows` 9.087 (as linhas novas dependem
+    do lote do catálogo voltar).
+- Desvios do plano: nenhum novo. A ressalva "etapas pagas não rodaram" da entrada abaixo
+  deixou de valer para envio e coleta de `pdfs` e de `casar` e para o envio de
+  `codificar`; a coleta de `codificar` ainda não rodou (lote não voltou).
+- Contratos alterados: nenhum.
+- Pendências para a próxima sessão:
+  - (a) Rodar `atualizar` para recolher 1.321 arquivos, 251 pedidos de casamento e 599
+    descrições; conferir a coleta de `codificar`, o gasto real e rodar o `medir`.
+  - (b) Pergunta 5 do painel (metas) sem resposta.
+- Armadilhas novas:
+  - `CatalogClassifier._embed_descriptions` e `_embed_classes` refazem o vetor de tudo
+    cujo `embedding_model` tem outro nome. As 25 mil descrições respondidas em 28/11 estão
+    como `google/gemini-embedding-2` (OpenRouter) e a configuração diz
+    `gemini-embedding-2`: a primeira rodada paga refez as 15.265 classes e 800 descrições
+    fora do teto (cerca de US$ 0,07) antes de ser interrompida. Corrigido: `codificar` só
+    calcula vetor da fila sem resposta (`StageRepository.catalog_queue_to_embed`). O
+    comando antigo `classificar-catalogo` continua com o comportamento caro: não rodar.
+  - Custo de vetor não passa pela conta "cabe no teto" antes de acontecer; só é somado
+    depois. Pequeno, mas a fase 6 deve estimar antes.
+  - O Gemini devolve 403 ao apagar o arquivo de um lote de casamento já recolhido: é só
+    aviso, nada se perde.
+  - A rodada 286 (`etapa:codificar`) foi fechada à mão como `interrompido`, com custo
+    estimado de US$ 0,07, para o gasto entrar na conta do teto.
 
 ### 2026-12-05, fase 1, sessão esqueleto inteiro em uma sessão
 - Entregue: as oito entregas da fase, num commit (`feat(pipeline): ...`, o seguinte a
