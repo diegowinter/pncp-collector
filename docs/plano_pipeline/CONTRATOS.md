@@ -7,7 +7,8 @@ estados de um preço e o formato do arquivo de uma categoria. Serve para que ses
 diferentes não inventem nomes diferentes para a mesma coisa. A fase 0 pôs em vigor o
 arquivo de categoria e as tabelas de categorias, da lista de conferência e das migrações.
 A fase 1 pôs em vigor as oito etapas, os comandos novos, o teto de gasto e as três tabelas
-do caminho do preço (estado do preço, tabela de exportação e decisão por descrição). O
+do caminho do preço (estado do preço, tabela de exportação e decisão por descrição). A
+fase 2 pôs em vigor a busca só do que é novo no PNCP: os nomes dela estão na seção 10. O
 que continua como **proposta** são as colunas das fases 3, 4 e 5 e o comando `categoria`.
 Você não precisa ler o resto, a não ser que queira opinar em algum nome.
 
@@ -29,8 +30,8 @@ Ordem fixa (`stages.STAGE_NAMES`). O nome é o que `atualizar --so` e `--ate` ac
 
 | # | Nome | Lê | Grava | Por baixo |
 |---|---|---|---|---|
-| 1 | `capas` | API de consulta do PNCP | `atas`, `contratos`, `compras` | `pipeline.Collector`. Na fase 1 só **retoma** varredura incompleta; começar varredura nova é a fase 2 |
-| 2 | `itens` | API de detalhe | `itens` | `Detailer._fetch_itens` e `_persist_compras`, para toda compra com `items_status` pendente ou em erro |
+| 1 | `capas` | API de consulta do PNCP, busca por data de atualização | `atas`, `contratos`, `compras` | `pipeline.Collector.collect_delta` (desde a fase 2; seção 10). Só o que foi incluído ou alterado nos dias que faltam. Não começa nem retoma varredura completa |
+| 2 | `itens` | API de detalhe | `itens` | `Detailer._fetch_itens` e `_persist_compras`, para toda compra com `items_status` pendente ou em erro: a compra nova e a que a etapa `capas` devolveu à fila (seção 10) |
 | 3 | `classificar` | `itens` | `itens.predicted_*` | `item_classifier.ItemClassifier.predict` |
 | 4 | `precos` | API de detalhe | `itens_resultados`, `arquivos`, `detail_status` | `Detailer.run(steps="CAD", min_interest=limiar)` |
 | 5 | `pdfs` | `arquivos` | arquivos em disco, `file_extractions` | `files.FileDownloader`, `ItemExtractor.submit_batches` e `collect_batches` |
@@ -75,7 +76,9 @@ class Stage:
 - Sem estado fora do banco. Rodar duas vezes seguidas não muda nenhuma linha de dado nem
   gasta (arquivo que falhou no download é tentado de novo até `PNCP_DOWNLOAD_MAX_ATTEMPTS`).
 - `casar` refaz as regras só nas compras do recorte com preço válido ainda sem situação,
-  ou com extração gravada depois do início da última rodada de casamento que terminou.
+  ou com algo gravado depois do início da última rodada de casamento que terminou:
+  extração de arquivo e, desde a fase 2, capa de ata ou de contrato que entrou ou mudou
+  (`capa_changed_at`) e resultado buscado de novo (`itens_resultados.updated_at`).
 
 Quem roda: `stages.run_pipeline(context, only, until)`; o banco das etapas é
 `stage_db.StageRepository` (o `DetailRepository` mais as consultas novas).
@@ -207,7 +210,15 @@ já existia): `review_key`, `package`, `item_group`, `descricao`, `descricao_pdf
 `source`, `offers` (inteiro: **quantos** preços a descrição cobre, não a lista deles),
 `created_at`. Colunas não mudaram.
 
-### 4. Colunas novas em tabelas existentes (`proposto`)
+### 4. Colunas novas em tabelas existentes
+
+`em vigor desde a fase 2` (migração `015_capa_alterada.sql`): `atas.capa_changed_at` e
+`contratos.capa_changed_at` (data e hora; ORM em `models.DetailMixin`). Quando a capa
+entrou ou chegou diferente do que estava gravado, na busca por data de atualização. Nulo
+= igual desde a última varredura completa. Só a etapa `capas` grava. Índice parcial (só
+as linhas preenchidas), criado pela migração, e um índice em `itens_resultados.updated_at`.
+
+`proposto`:
 
 | Tabela | Coluna | Valores | Fase |
 |---|---|---|---|
@@ -227,6 +238,7 @@ Interesse para as etapas 4 em diante = `predicted_interest >= limiar` **e**
 
 | `reason` | Etapa | Quando |
 |---|---|---|
+| `documento_cancelado` | 1 | a ata ligada ao preço passou a constar como cancelada no PNCP, e nenhum outro documento casou. Acrescentado na fase 2 |
 | `fora_escopo:<locacao\|servico\|seguro\|peca\|usado\|maquina\|outro>` | 3 ou 7 | regra, modelo ou a porta final com o PDF |
 | `sem_preco_valido` | 4 | item sem resultado `Informado` com preço > 0 |
 | `nao_vencedor` | 4 | resultado de fornecedor que não venceu |
@@ -244,6 +256,8 @@ Interesse para as etapas 4 em diante = `predicted_interest >= limiar` **e**
 
 Em uso desde a fase 1 (constantes em `publish_rules`): `fora_escopo:*`, `sem_arquivo`,
 `documento_ilegivel`, `nao_casou`, `casamento_fraco`, `sem_codigo`, `preco_fora_da_faixa`.
+Desde a fase 2: `documento_cancelado` (`stage = capas`; `publish_rules.resolve` tira a ata
+cancelada da escolha do documento, e o motivo só aparece quando não sobra outro).
 Os demais esperam a fase que os produz. Como a fase 1 preenche:
 
 - `fora_escopo:<tipo>`: o tipo sai do texto livre da decisão por palavras-chave
@@ -366,8 +380,15 @@ diante o banco manda. Para mudar: `update settings set value = '5' where key =
 'budget_usd_day'` (e o mesmo para o mês). O gasto contado é a soma de `cost_usd` das
 rodadas `etapa:*` de `collection_runs` no dia e no mês.
 
-`proposto`: `contracts_rescan_days` (15), `atas_full_scan_every_days`, `pilot_compras`
-(200), `quality_alarm_<medida>`.
+Desde a fase 2: `capas_rescan_days` (`models.CAPAS_RESCAN_DAYS_KEY`; nasce com o valor de
+`PNCP_CAPAS_RESCAN_DAYS`, padrão **2**): por quantos dias, depois de fechado, um dia de
+atualização ainda é buscado de novo (a cauda; seção 10). Vale para atas e contratos.
+Substitui o `contracts_rescan_days` (15) que estava proposto: com a busca por data de
+atualização a retificação aparece no dia em que foi feita, e a cauda só cobre a página
+que anda durante a leitura.
+
+`proposto`: `atas_full_scan_every_days` (fase 9, se a conferência da fase 8 pedir),
+`pilot_compras` (200), `quality_alarm_<medida>`.
 
 ### 9. Comandos
 
@@ -379,9 +400,58 @@ Os comandos de antes do pipeline (`atas`, `contratos`, `detalhar`, `limiar`, `tr
 `triar-itens`, `treinar-itens`, `prever-itens`, `baixar-arquivos`, `extrair-itens`,
 `casar-itens`, `carregar-catalogo`, `classificar-catalogo`, `exportar-plaseg`, `all`,
 `reset-db`) saíram da ajuda (`hidden=True`) e **continuam funcionando**: são as peças que
-as etapas chamam e a forma de começar uma varredura nova até a fase 2. Não foram para
-`avulsos/`. O `status` antigo virou `status-detalhe`.
+as etapas chamam. Não foram para `avulsos/`. O `status` antigo virou `status-detalhe`.
+Desde a fase 2, `atas` e `contratos` são a **varredura completa de manutenção** (por
+vigência e por publicação, a janela inteira): o `atualizar` não as chama.
 
 `init-db` (`em vigor desde a fase 0`, sem opção nova): cria as tabelas que faltam, aplica as
 migrações pendentes de `migrations/NNN_nome.sql` e alinha `categories` com os TOML. Tabela
 nova não pede migração; migração é para alterar tabela existente ou semear dado.
+
+### 10. Coleta incremental (`em vigor desde a fase 2`)
+
+Regras puras em `collect_rules.py`; execução em `pipeline.Collector` (`delta_plan`,
+`collect_delta`, `_write_delta_page`); etapa em `stages/capas.py`.
+
+**De onde vem.** Dois caminhos da API de consulta que filtram `dataAtualizacaoGlobal`
+(o dia em que o registro foi incluído ou alterado): `/api/consulta/v1/atas/atualizacao` e
+`/api/consulta/v1/contratos/atualizacao` (`client.iter_atas_updated_pages`,
+`iter_contratos_updated_pages`). Mesmos parâmetros dos caminhos antigos.
+
+**Nomes no controle.** `collection_days`, `collection_day_progress` e `collection_runs`
+usam `dataset` = `atas_alteradas` e `contratos_alterados` (`collect_rules.DELTA_ATAS`,
+`DELTA_CONTRATOS`). Em `collection_days`, `day` é o dia de atualização e `reference` é o
+dia em que a rodada começou: o mesmo dia pode ter mais de uma linha (a cauda). `atas` e
+`contratos` continuam sendo os nomes da varredura completa.
+
+**Quais dias** (`collect_rules.delta_days` e `delta_start`). Do ponto de partida até
+ontem (hoje ainda não acabou). Ponto de partida: o mais antigo entre o primeiro dia já
+buscado e a `reference` da última varredura completa; banco vazio, hoje menos
+`signature_max_age_days`. Entra o dia nunca buscado e o dia da cauda: o que ainda não foi
+buscado `capas_rescan_days` dias depois de fechado, e nem hoje. Com a cauda em 2, cada dia
+é buscado três vezes (D+1, D+2, D+3). Segunda rodada no mesmo dia: nenhum dia.
+
+**O que fazer com cada capa** (`collect_rules.capa_action`), comparando o payload com o
+`raw` gravado:
+
+| Caso | O que acontece |
+|---|---|
+| `nova` (não está no banco e passa nos filtros locais) | gravada; `capa_changed_at` = agora; a compra é criada (`db.seed_compras`) e nasce na fila da etapa `itens` |
+| `alterada` (está no banco, payload diferente) | regravada; `capa_changed_at` = agora; `detail_status` volta a `pendente` com `detailed_at` nulo, para a etapa `precos` pedir a lista de arquivos de novo |
+| `igual` | não é tocada |
+| `descartada` (filtros locais) | não entra. Exceção: a capa que **já está no banco** é regravada mesmo cancelada ou com assinatura fora da janela, para o cancelamento ficar gravado e a capa antiga continuar atualizada |
+
+Para a capa `nova` ou `alterada`, a compra que já tinha itens volta para a fila da etapa
+`itens` (`db.reopen_compras`: `items_status` = `pendente`) se tem item de interesse
+(`predicted_interest` no limiar) ou se tinha voltado sem itens. As outras não: sem item
+de interesse não há preço para mudar. Na etapa `itens`, o item que chega diferente do
+gravado (`collect_rules.item_changes`): descrição nova zera `predicted_model` (a etapa
+`classificar` prevê de novo); `data_atualizacao`, situação, `tem_resultado` ou descrição
+diferentes, em item cujo resultado já foi buscado, zeram `results_fetched_at` (a etapa
+`precos` busca de novo).
+
+**Registro da rodada** (`collection_runs`, `etapa:capas`, em `stats.details`):
+`reference`, `rescan_days`, `days_before` (dias que faltavam, por conjunto), `calls`
+(chamadas de listagem da rodada) e, por conjunto, os contadores de `FilterStats`
+(`fetched`, `kept`, `new`, `changed`, `unchanged`, `discarded`, `compras_reopened`,
+`calls`, `failed_days`).

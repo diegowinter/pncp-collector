@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     atas_days_ahead: int = 90
     contratos_days_back: int = 400
 
+    # Coleta incremental (etapa `capas`, plano fase 2): quantos dias, depois de fechado,
+    # um dia de atualização ainda é buscado de novo. Só semeia o banco na primeira vez: o
+    # valor em vigor fica na tabela `settings` (capas_rescan_days).
+    capas_rescan_days: int = Field(default=2, ge=0, le=60)
+
     # Corte de atualidade do preço: assinatura nos últimos N dias.
     signature_max_age_days: int = 365
 

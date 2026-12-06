@@ -57,6 +57,7 @@ SEM_PAR = "sem_par"  # o "nao consta" do modelo (match_prompt.SEM_PAR)
 # motivos de `retido` (CONTRATOS.md, secao 5)
 FORA_ESCOPO = "fora_escopo"
 SEM_ARQUIVO = "sem_arquivo"
+DOCUMENTO_CANCELADO = "documento_cancelado"  # fase 2: a ata do preco foi cancelada depois
 DOCUMENTO_ILEGIVEL = "documento_ilegivel"
 NAO_CASOU = "nao_casou"
 CASAMENTO_FRACO = "casamento_fraco"
@@ -395,15 +396,24 @@ class Resolved:
     best: Sequence[Any] | None
     keys: PackageKeys | None = None
     decision: Decision | None = None
+    #: sem `best` porque todo documento ligado ao preco e ata cancelada
+    cancelled: bool = False
+
+
+def _cancelled(document: Sequence[Any] | None) -> bool:
+    """Ata que o PNCP passou a dar como cancelada (a coleta incremental grava; fase 2)."""
+    return bool(document is not None and len(document) > 9 and document[9])
 
 
 def resolve(price: Price, ctx: Context) -> Resolved:
     """Melhor documento (`plaseg_export._best`: ata antes de contrato, com linha do PDF
     antes de so a capa, o mais recente) e a decisao da descricao: a do retrabalho, senao a
     da descricao."""
-    best = _best(ctx.matches.get(price.key, []), ctx.documents)
+    linked = ctx.matches.get(price.key, [])
+    valid = [match for match in linked if not _cancelled(ctx.documents.get((match[3], match[4])))]
+    best = _best(valid, ctx.documents)
     if best is None:
-        return Resolved(None)
+        return Resolved(None, cancelled=bool(linked))
     document = ctx.documents[(best[3], best[4])]
     keys = package_keys(price.category, price.descricao, best[6], document[8] if len(document) > 8 else None)
     return Resolved(best, keys, ctx.decisions.get(keys.rework) or ctx.decisions.get(keys.base))
@@ -458,6 +468,8 @@ def decide(price: Price, ctx: Context) -> Outcome:
         return _unmatched(price, ctx)
     found = resolve(price, ctx)
     best, keys, decision = found.best, found.keys, found.decision
+    if best is None and found.cancelled:
+        return _retido(price, CAPAS, DOCUMENTO_CANCELADO, "a ata ligada ao preco foi cancelada no PNCP")
     if best is None:
         return _retido(price, CASAR, NAO_CASOU, "casado sem ligacao unica com documento")
     if decision is None:
@@ -505,7 +517,7 @@ def build_row(
     compra = parse_compra_key(price.compra_key)
     ata = parse_ata_key(documento_id) if tipo == "ata" else None
     contrato = parse_contrato_key(documento_id) if tipo == "contrato" else None
-    linked = ctx.matches.get(price.key, [])
+    linked = [m for m in ctx.matches.get(price.key, []) if not _cancelled(ctx.documents.get((m[3], m[4])))]
     others = list(dict.fromkeys(m[7] for m in linked if m[7] and m[7] != link))
     uf = uf or ctx.uf_by_cnpj.get(cnpj) or None
     automatic = decision.decided_by == BY_AUTOMATIC

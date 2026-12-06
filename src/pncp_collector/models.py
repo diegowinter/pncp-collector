@@ -114,6 +114,10 @@ class DetailMixin:
     detail_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # FK logica para compras.compra_key; preenchida na resolucao (passo A).
     compra_key: Mapped[str | None] = mapped_column(String(80), index=True)
+    # Coleta incremental (plano, fase 2): quando a capa entrou ou chegou diferente do que
+    # estava gravado. Nulo = igual desde a ultima varredura completa. E o que faz a etapa
+    # `casar` rever a compra. O indice (parcial) e criado pela migracao 015.
+    capa_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Ata(Base, ControlMixin, DetailMixin):
@@ -846,6 +850,9 @@ class SchemaMigration(Base):
 #: Chaves, em `settings`, do teto de gasto das etapas pagas (dolares por dia e por mes).
 BUDGET_USD_DAY_KEY = "budget_usd_day"
 BUDGET_USD_MONTH_KEY = "budget_usd_month"
+#: coleta incremental (fase 2): quantos dias, depois de fechado, um dia de atualizacao
+#: ainda e buscado de novo (`collect_rules.delta_days`)
+CAPAS_RESCAN_DAYS_KEY = "capas_rescan_days"
 
 
 class PriceState:

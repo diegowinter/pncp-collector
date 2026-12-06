@@ -33,6 +33,11 @@ PageObserver = Callable[[date, int, int], None]
 
 ATAS_PATH = "/api/consulta/v1/atas"
 CONTRATOS_PATH = "/api/consulta/v1/contratos"
+# Mesmos parametros, mas o dia filtra `dataAtualizacaoGlobal`: o que foi incluido ou
+# alterado naquele dia (medido em 2026-12-05: 4 a 5 mil atas por dia, contra 486 mil na
+# busca por vigencia). E a base da coleta incremental (plano, fase 2).
+ATAS_UPDATED_PATH = "/api/consulta/v1/atas/atualizacao"
+CONTRATOS_UPDATED_PATH = "/api/consulta/v1/contratos/atualizacao"
 
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 NOT_FOUND_STATUS = {404, 410}
@@ -118,6 +123,9 @@ class PNCPClient:
         self._on_page = on_page
         self._stop = threading.Event()
         self._limiter = _RateLimiter(self.config.request_delay, self._stop)
+        #: chamadas de listagem respondidas (uma por pagina, mais a do dia vazio)
+        self.list_calls = 0
+        self._calls_lock = threading.Lock()
         self._client = httpx.Client(
             base_url=self.config.base_url,
             timeout=self.config.timeout,
@@ -202,6 +210,8 @@ class PNCPClient:
                 f"Falha em {path} com {params} apos {self.config.max_retries} tentativas."
             ) from exc
 
+        with self._calls_lock:
+            self.list_calls += 1
         if response.status_code == 204:
             return None
         response.raise_for_status()
@@ -280,6 +290,18 @@ class PNCPClient:
         self, day: date, start_page: int = 1
     ) -> Iterator[tuple[int, int, list[dict[str, Any]]]]:
         return self._iter_day_pages(CONTRATOS_PATH, day, self._contratos_filters(), start_page)
+
+    def iter_atas_updated_pages(
+        self, day: date, start_page: int = 1
+    ) -> Iterator[tuple[int, int, list[dict[str, Any]]]]:
+        """Atas incluidas ou alteradas no dia D (`dataAtualizacaoGlobal`)."""
+        return self._iter_day_pages(ATAS_UPDATED_PATH, day, self._atas_filters(), start_page)
+
+    def iter_contratos_updated_pages(
+        self, day: date, start_page: int = 1
+    ) -> Iterator[tuple[int, int, list[dict[str, Any]]]]:
+        """Contratos incluidos ou alterados no dia D (`dataAtualizacaoGlobal`)."""
+        return self._iter_day_pages(CONTRATOS_UPDATED_PATH, day, self._contratos_filters(), start_page)
 
     # --- detalhe (fase 2) ----------------------------------------------------
 

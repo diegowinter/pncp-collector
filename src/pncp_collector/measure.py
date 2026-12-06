@@ -131,6 +131,54 @@ def b_report(verdicts: Sequence[Verdict], published: Mapping[tuple[str, int, int
     return report
 
 
+#: Chamadas de listagem de uma varredura completa, com 500 registros por pagina (medido em
+#: 2026-12-05): 455 dias de atas por vigencia a 486 mil registros cada (973 chamadas por
+#: dia) mais 401 dias de contratos por publicacao (1,93 milhao de registros, 4,3 mil
+#: chamadas). E o denominador da meta "menos de 5%" da fase 2.
+FULL_SCAN_CALLS = 455 * 973 + 4_300
+GOAL_CALLS_PERCENT = 5.0
+
+
+def collection_report(repo: Any) -> dict[str, Any]:
+    """As medidas da coleta incremental (plano, fase 2), lidas do banco."""
+    from sqlalchemy import text
+
+    session = repo.session
+    contratos_until, atas_until = session.execute(
+        text(
+            "select (select max(data_publicacao_pncp) from contratos), "
+            "(select max(data_atualizacao_global) from atas)"
+        )
+    ).one()
+    compras_without_items = session.execute(
+        text("select count(*) from compras where items_status in ('pendente', 'erro')")
+    ).scalar()
+    items_without_prediction = session.execute(
+        text("select count(*) from itens where descricao is not null and predicted_model is null")
+    ).scalar()
+    run = session.execute(
+        text(
+            """
+            select started_at, stats from collection_runs
+             where dataset = 'etapa:capas' and finished_at is not null and coalesce(stats->>'stopped', '') = ''
+             order by id desc limit 1
+            """
+        )
+    ).first()
+    details = ((run[1] or {}).get("details") or {}) if run else {}
+    calls = details.get("calls")
+    return {
+        "contratos_until": contratos_until,
+        "atas_until": atas_until,
+        "compras_without_items": compras_without_items or 0,
+        "items_without_prediction": items_without_prediction or 0,
+        "last_run_at": run[0] if run else None,
+        "last_run_days": sum((details.get("days_before") or {}).values()) if run else None,
+        "last_run_calls": calls,
+        "last_run_calls_percent": 100.0 * calls / FULL_SCAN_CALLS if calls is not None else None,
+    }
+
+
 def collect(repo: Any, targets: Sequence[Any]) -> dict[str, Any]:
     """Le do banco o que o `medir` imprime. `targets`: os precos-alvo de agora."""
     session = repo.session

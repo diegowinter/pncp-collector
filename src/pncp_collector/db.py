@@ -241,6 +241,118 @@ def latest_reference(session: Session, datasets: Sequence[str]) -> date | None:
     )
 
 
+# --- coleta incremental (plano, fase 2) -------------------------------------------
+
+
+def load_delta_days(session: Session, dataset: str) -> dict[date, date]:
+    """Dia de atualizacao -> data da rodada que o buscou por inteiro pela ultima vez.
+    Na coleta incremental a `reference` de `collection_days` e o dia em que a rodada
+    comecou: o mesmo dia pode ser buscado em mais de uma rodada (a cauda)."""
+    query = (
+        select(CollectionDay.day, func.max(CollectionDay.reference))
+        .where(CollectionDay.dataset == dataset)
+        .group_by(CollectionDay.day)
+    )
+    return dict(session.execute(query).all())
+
+
+def _capa_pk(model: type[Ata] | type[Contrato]) -> Any:
+    return model.numero_controle_pncp_ata if model is Ata else model.numero_controle_pncp
+
+
+def stored_capas(session: Session, model: type[Ata] | type[Contrato], ids: Sequence[str]) -> dict[str, Any]:
+    """id -> payload gravado (`raw`) das capas que ja estao no banco."""
+    if not ids:
+        return {}
+    pk = _capa_pk(model)
+    return dict(session.execute(select(pk, model.raw).where(pk.in_(list(ids)))).all())
+
+
+def derivation_keys(
+    session: Session, ata_refs: Sequence[str], compra_refs: Sequence[str]
+) -> tuple[set[str], set[str]]:
+    """O mesmo par de `load_ata_keys`, so para as atas e compras citadas numa pagina de
+    contratos: (atas que estao na base, compras que tem ata na base)."""
+    ata_ids: set[str] = set()
+    compra_ids: set[str] = set()
+    if ata_refs:
+        ata_ids = set(
+            session.scalars(select(Ata.numero_controle_pncp_ata).where(Ata.numero_controle_pncp_ata.in_(list(ata_refs))))
+        )
+    if compra_refs:
+        compra_ids = set(
+            session.scalars(
+                select(Ata.numero_controle_pncp_compra)
+                .where(Ata.numero_controle_pncp_compra.in_(list(compra_refs)))
+                .distinct()
+            )
+        )
+    return ata_ids, compra_ids
+
+
+def mark_capas_changed(
+    session: Session, model: type[Ata] | type[Contrato], new_ids: Sequence[str], changed_ids: Sequence[str]
+) -> None:
+    """Carimba as capas novas e alteradas (`capa_changed_at`) e reabre o passo A das
+    alteradas: a lista de arquivos pode ter mudado (aditivo, arquivo que faltava)."""
+    pk = _capa_pk(model)
+    touched = [*new_ids, *changed_ids]
+    if touched:
+        session.execute(update(model).where(pk.in_(touched)).values(capa_changed_at=func.now()))
+    if changed_ids:
+        session.execute(
+            update(model)
+            .where(pk.in_(list(changed_ids)))
+            .values(detail_status=DetailStatus.PENDENTE, detail_error=None, detailed_at=None)
+        )
+
+
+def seed_compras(session: Session, rows: Sequence[dict[str, Any]]) -> None:
+    """Cria a compra a partir da capa (chave, o que se deriva dela e o objeto). Compra que
+    ja existe so ganha o objeto, se ainda nao tiver. Uma linha por compra."""
+    unique: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        known = unique.get(row["compra_key"])
+        if known is None or (known.get("objeto") is None and row.get("objeto") is not None):
+            unique[row["compra_key"]] = row
+    if not unique:
+        return
+    statement = insert(Compra).values(list(unique.values()))
+    statement = statement.on_conflict_do_update(
+        index_elements=["compra_key"],
+        set_={
+            "objeto": func.coalesce(Compra.objeto, statement.excluded.objeto),
+            "objeto_source": func.coalesce(Compra.objeto_source, statement.excluded.objeto_source),
+        },
+        where=Compra.objeto.is_(None),
+    )
+    session.execute(statement)
+
+
+def reopen_compras(session: Session, compra_keys: Sequence[str], min_interest: float) -> int:
+    """Poe de novo na fila da etapa `itens` as compras cuja capa entrou ou mudou, quando
+    vale a pena baixar os itens outra vez: a compra tem item de interesse (o preco dele
+    pode ter mudado, ou outro item pode ter sido homologado) ou tinha voltado sem item
+    nenhum. Compra nova ja nasce na fila. Devolve quantas voltaram."""
+    keys = sorted(set(compra_keys))
+    if not keys:
+        return 0
+    has_interest = (
+        select(Item.compra_key)
+        .where(Item.compra_key == Compra.compra_key, Item.predicted_interest >= min_interest)
+        .exists()
+    )
+    result = session.execute(
+        update(Compra)
+        .where(
+            Compra.compra_key.in_(keys),
+            (Compra.items_status == ItemsStatus.SEM_ITENS) | ((Compra.items_status == ItemsStatus.OK) & has_interest),
+        )
+        .values(items_status=ItemsStatus.PENDENTE, items_attempts=0)
+    )
+    return result.rowcount or 0
+
+
 def load_ata_keys(session: Session) -> tuple[set[str], set[str]]:
     """Ids de atas e das compras que ja tem ata salva.
 
@@ -728,20 +840,7 @@ class DetailRepository:
         )
 
     def _seed_batch(self, rows: list[dict[str, Any]]) -> None:
-        if not rows:
-            return
-        statement = insert(Compra).values(rows)
-        statement = statement.on_conflict_do_update(
-            index_elements=["compra_key"],
-            set_={
-                "objeto": func.coalesce(Compra.objeto, statement.excluded.objeto),
-                "objeto_source": func.coalesce(
-                    Compra.objeto_source, statement.excluded.objeto_source
-                ),
-            },
-            where=Compra.objeto.is_(None),
-        )
-        self.session.execute(statement)
+        seed_compras(self.session, rows)
 
     def select_compras_for_triage(
         self,

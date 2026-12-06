@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated
 
 import typer
@@ -931,7 +931,7 @@ def medir() -> None:
     """Compara o estado atual com a lista de conferencia e imprime as metas do plano:
     ponto de partida (2026-12-05), valor de agora, meta e de onde vem o numero."""
     from . import categories as category_files
-    from .measure import BASELINE, GOALS, collect
+    from .measure import BASELINE, GOAL_CALLS_PERCENT, GOALS, collect, collection_report
     from .publish import load_targets
     from .stages import build_scope
 
@@ -940,6 +940,7 @@ def medir() -> None:
     with context.repository_factory() as repo:
         targets = load_targets(repo, category_files.load(), scope.categories, scope.min_interest)
         data = collect(repo, targets)
+        coleta = collection_report(repo)
     report = data["b"]
     rates = report.rates
     source_b = f"auditoria B, {report.kept} de {report.total} linhas (com peso)"
@@ -1004,6 +1005,26 @@ def medir() -> None:
         "As taxas da auditoria B valem para as linhas dela que continuam publicadas e iguais; "
         "linha que mudou so entra depois de conferida de novo (GABARITO.md, secao 4)."
     )
+
+    yesterday = date.today() - timedelta(days=1)
+    table = Table(title="Coleta (fase 2)")
+    for column, justify in (("Medida", "left"), ("Agora", "right"), ("Meta", "right")):
+        table.add_column(column, justify=justify)
+    day = lambda value: f"{value:%d/%m/%Y}" if value else "-"  # noqa: E731
+    table.add_row("Contratos no banco: publicacao ate", day(coleta["contratos_until"]), day(yesterday))
+    table.add_row("Atas no banco: atualizacao ate", day(coleta["atas_until"]), day(yesterday))
+    table.add_row("Compras sem itens", f"{_count(coleta['compras_without_items'])}", "0")
+    table.add_row("Itens sem previsao", f"{_count(coleta['items_without_prediction'])}", "0")
+    if coleta["last_run_calls"] is None:
+        table.add_row("Chamadas de listagem na ultima rodada de capas", "-", f"menos de {GOAL_CALLS_PERCENT:g}%")
+    else:
+        table.add_row(
+            f"Chamadas de listagem na ultima rodada de capas ({coleta['last_run_at'].astimezone():%d/%m}, "
+            f"{_count(coleta['last_run_days'])} dias buscados)",
+            f"{_count(coleta['last_run_calls'])} = {_percent(coleta['last_run_calls_percent'])} de uma varredura completa",
+            f"menos de {GOAL_CALLS_PERCENT:g}%",
+        )
+    console.print(table)
 
 
 @app.command()

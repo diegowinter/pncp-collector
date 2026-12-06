@@ -737,6 +737,149 @@ def test_pagina_sobrevive_a_queda_da_conexao(collector, monkeypatch):
     assert ("atas", TODAY, day) in store["done"]
 
 
+# --- coleta incremental (plano, fase 2) ----------------------------------------
+
+
+@pytest.fixture
+def delta(collector, monkeypatch):
+    """Banco de mentira da coleta incremental: capas gravadas (id -> raw), atas da base
+    e o que cada pagina mandou reabrir."""
+    from pncp_collector import pipeline
+
+    state = {"stored": {}, "atas": (set(), set()), "changed": [], "reopen_asked": [], "seeded": [], "scanned": {}}
+    collector.state = state
+    monkeypatch.setattr(pipeline, "stored_capas", lambda s, model, ids: {i: state["stored"][i] for i in ids if i in state["stored"]})
+    monkeypatch.setattr(pipeline, "derivation_keys", lambda s, atas, compras: state["atas"])
+    monkeypatch.setattr(pipeline, "mark_capas_changed", lambda s, model, new, changed: state["changed"].append((list(new), list(changed))))
+
+    def fake_reopen(session, keys, min_interest):
+        state["reopen_asked"].append(sorted(set(keys)))
+        return len(set(keys))
+
+    monkeypatch.setattr(pipeline, "reopen_compras", fake_reopen)
+    monkeypatch.setattr(pipeline, "seed_compras", lambda s, rows: state["seeded"].extend(rows))
+    monkeypatch.setattr(pipeline, "load_delta_days", lambda s, dataset: dict(state["scanned"]))
+    monkeypatch.setattr(pipeline, "latest_reference", lambda s, datasets: date(2026, 9, 5))
+    return collector
+
+
+COMPRA = "00394452000103-1-000019/2026"
+
+
+def write_delta(collector, dataset, raws):
+    from pncp_collector import pipeline
+
+    return collector._write_delta_page(collector.session_factory(), pipeline.DELTAS[dataset], raws, TODAY, 0.5)
+
+
+def test_pagina_incremental_grava_a_nova_e_a_alterada_e_pula_a_igual(delta):
+    same = ata_payload("A-igual", compra=COMPRA)
+    old = ata_payload("A-mudou", compra=COMPRA)
+    delta.state["stored"] = {"A-igual": same, "A-mudou": old}
+    changed = dict(old, vigenciaFim="2028-01-01")
+
+    counts = write_delta(delta, "atas_alteradas", [dict(same), changed, ata_payload("A-nova", compra=COMPRA)])
+
+    assert (counts.fetched, counts.kept, counts.new, counts.changed, counts.unchanged) == (3, 2, 1, 1, 1)
+    assert {r["numero_controle_pncp_ata"] for r in delta.store["atas"]} == {"A-mudou", "A-nova"}
+    assert delta.state["changed"] == [(["A-nova"], ["A-mudou"])]
+
+
+def test_pagina_incremental_cria_a_compra_e_pede_os_itens_de_novo(delta):
+    counts = write_delta(delta, "atas_alteradas", [ata_payload("A-1", compra=COMPRA), ata_payload("A-2", compra=COMPRA)])
+
+    assert delta.state["reopen_asked"] == [[COMPRA]]
+    assert counts.compras_reopened == 1
+    seeded = delta.state["seeded"]
+    assert {row["compra_key"] for row in seeded} == {COMPRA}
+    assert seeded[0]["cnpj"] == "00394452000103" and seeded[0]["objeto_source"] == "ata"
+
+
+def test_ata_cancelada_ja_gravada_e_regravada_como_cancelada(delta):
+    old = ata_payload("A-1", compra=COMPRA)
+    delta.state["stored"] = {"A-1": old}
+    cancelled = dict(old, cancelado=True, dataCancelamento="2026-09-01")
+
+    counts = write_delta(delta, "atas_alteradas", [cancelled, dict(ata_payload("A-2"), cancelado=True)])
+
+    assert counts.changed == 1
+    assert counts.discarded[DiscardReason.CANCELLED] == 1  # a cancelada que nunca esteve no banco
+    assert [(r["numero_controle_pncp_ata"], r["cancelado"]) for r in delta.store["atas"]] == [("A-1", True)]
+
+
+def test_capa_antiga_so_e_atualizada_se_ja_estava_no_banco(delta):
+    old = ata_payload("A-velha", signed="2023-06-16")
+    delta.state["stored"] = {"A-velha": old}
+
+    counts = write_delta(
+        delta, "atas_alteradas", [dict(old, vigenciaFim="2029-01-01"), ata_payload("A-outra-velha", signed="2023-06-16")]
+    )
+
+    assert counts.changed == 1
+    assert counts.discarded[DiscardReason.OLD_SIGNATURE] == 1
+
+
+def test_repetida_na_mesma_pagina_fica_a_ultima(delta):
+    first = ata_payload("A-1")
+    counts = write_delta(delta, "atas_alteradas", [first, dict(first, vigenciaFim="2030-01-01")])
+
+    assert (counts.fetched, counts.duplicates, counts.kept) == (2, 1, 1)
+    assert str(delta.store["atas"][0]["vigencia_fim"]) == "2030-01-01"
+
+
+def test_contrato_incremental_marca_derivado_de_ata(delta):
+    delta.state["atas"] = ({"A-1"}, {"C-9"})
+    counts = write_delta(delta, "contratos_alterados", DERIVADOS[date(2026, 9, 1)])
+
+    assert counts.kept == 3 and counts.derived_from_ata == 2
+    rows = {row["numero_controle_pncp"]: row for row in delta.store["contratos"]}
+    assert rows["K-1"]["derivation_match"] == "ata"
+    assert rows["K-2"]["derivation_match"] == "compra"
+    assert rows["K-3"]["derived_from_ata"] is False
+
+
+def test_plano_incremental_parte_da_ultima_varredura_completa(delta):
+    days = delta.delta_plan("atas_alteradas", TODAY, rescan_days=2)
+    assert days == [date(2026, 9, 5), date(2026, 9, 6), date(2026, 9, 7)]
+
+    delta.state["scanned"] = {d: TODAY for d in days}
+    assert delta.delta_plan("atas_alteradas", TODAY, rescan_days=2) == []
+
+
+def test_coleta_incremental_busca_so_os_dias_que_faltam(delta, monkeypatch):
+    from pncp_collector import pipeline
+
+    asked = []
+
+    class FakeClient:
+        list_calls = 7
+
+        def __init__(self, config, on_page=None):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def stop(self):
+            pass
+
+        def iter_atas_updated_pages(self, day, start_page):
+            asked.append(day)
+            yield 1, 1, [ata_payload(f"A-{day.day}", compra=COMPRA)]
+
+    monkeypatch.setattr(pipeline, "PNCPClient", FakeClient)
+    delta.state["scanned"] = {date(2026, 9, 5): TODAY, date(2026, 9, 6): TODAY}
+
+    stats = delta.collect_delta("atas_alteradas", TODAY, min_interest=0.5, rescan_days=2)
+
+    assert asked == [date(2026, 9, 7)]
+    assert (stats.kept, stats.new, stats.calls) == (1, 1, 7)
+    assert ("atas_alteradas", TODAY, date(2026, 9, 7)) in delta.store["done"]
+
+
 # --- memoria ------------------------------------------------------------------
 
 

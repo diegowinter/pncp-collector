@@ -366,6 +366,31 @@ def test_casado_sem_ligacao_unica_e_retido():
     assert (out.stage, out.status, out.reason) == (CASAR, PriceState.RETIDO, "nao_casou")
 
 
+def test_ata_cancelada_depois_tira_o_preco_com_motivo():
+    """Fase 2: a coleta incremental grava o cancelamento; o preco sai e diz por que."""
+    p = price()
+    key = keys_of(p, context([p])).base
+    cancelled = dict(DOCUMENTS)
+    cancelled[("ata", ATA)] = (*DOCUMENTS[("ata", ATA)], True)
+    out = decide(p, context([p], [decision(key)], documents=cancelled))
+    assert (out.stage, out.status, out.reason) == ("capas", PriceState.RETIDO, "documento_cancelado")
+    assert out.row is None
+
+
+def test_ata_cancelada_cede_o_lugar_ao_contrato_que_tambem_casou():
+    p = price()
+    both = [match(), match(tipo="contrato", doc=CONTRATO, url="https://pncp.gov.br/contrato/9", index=0)]
+    cancelled = dict(DOCUMENTS)
+    cancelled[("ata", ATA)] = (*DOCUMENTS[("ata", ATA)], True)
+    cancelled[("contrato", CONTRATO)] = (*DOCUMENTS[("contrato", CONTRATO)], False)
+    ctx = context([p], matches=both, documents=cancelled)
+    found = resolve(p, ctx)
+    assert found.best[3] == "contrato"
+    out = decide(p, context([p], [decision(found.keys.base)], matches=both, documents=cancelled))
+    assert out.status == PriceState.PUBLICADO
+    assert out.row["documento_tipo"] == "contrato" and out.row["outros_pdfs"] in ("", None, [])
+
+
 def test_filtro_de_preco_tira_o_que_esta_longe_da_mediana_da_classe():
     prices = [price(item=n, valor="100000") for n in range(1, 6)] + [price(item=6, valor="3000000"), price(item=7, valor="4000")]
     matches = [match(item=n) for n in range(1, 8)]

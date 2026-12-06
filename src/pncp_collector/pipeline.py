@@ -30,18 +30,36 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .client import CollectionInterrupted, DayFetchError, PNCPClient
 from .config import Settings, settings as default_settings
+from .collect_rules import (
+    ALTERADA,
+    DELTA_ATAS,
+    DELTA_CONTRATOS,
+    DESCARTADA,
+    IGUAL,
+    NOVA,
+    capa_action,
+    delta_days,
+    delta_start,
+)
 from .db import (
     build_engine,
     build_session_factory,
     create_schema,
+    derivation_keys,
     latest_reference,
     load_ata_keys,
+    load_delta_days,
     load_done_days,
     load_partial_days,
+    mark_capas_changed,
     mark_day_done,
+    reopen_compras,
     save_day_progress,
+    seed_compras,
+    stored_capas,
     upsert,
 )
+from .ids import parse_compra_key, url_publica_compra
 from .memory import release_heap
 from .filters import (
     ATA_FIELDS,
@@ -72,6 +90,45 @@ T = TypeVar("T")
 
 # (cliente, dia, pagina inicial) -> (pagina, totalPaginas, registros) por pagina
 PageFetch = Callable[[PNCPClient, date, int], Iterator[tuple[int, int, list[dict[str, Any]]]]]
+# (sessao, registros crus da pagina) -> contadores da pagina; grava dentro da transacao
+PageWriter = Callable[[Session, list[dict[str, Any]]], FilterStats]
+
+
+@dataclass(frozen=True)
+class _Delta:
+    """Um dos dois conjuntos da coleta incremental (por data de atualizacao)."""
+
+    dataset: str
+    #: a varredura completa correspondente (para saber de onde partir)
+    full_dataset: str
+    model: type[Ata] | type[Contrato]
+    fields: DatasetFields
+    normalize: Callable[[dict[str, Any]], dict[str, Any]]
+    #: nome do metodo do cliente que le um dia
+    fetch: str
+    #: coluna do objeto, copiado para a compra, e o valor de `compras.objeto_source`
+    objeto: str
+    source: str
+    #: so contrato tem a marca "derivado de ata"
+    derivation: bool
+
+
+DELTAS: dict[str, _Delta] = {
+    DELTA_ATAS: _Delta(
+        DELTA_ATAS, "atas", Ata, ATA_FIELDS, normalize_ata, "iter_atas_updated_pages", "objeto_contratacao", "ata", False
+    ),
+    DELTA_CONTRATOS: _Delta(
+        DELTA_CONTRATOS,
+        "contratos",
+        Contrato,
+        CONTRATO_FIELDS,
+        normalize_contrato,
+        "iter_contratos_updated_pages",
+        "objeto_contrato",
+        "contrato",
+        True,
+    ),
+}
 
 
 def date_range(start: date, end: date) -> list[date]:
@@ -257,6 +314,130 @@ class Collector:
             ata_keys=ata_keys,
         )
 
+    # --- coleta incremental (plano, fase 2) ---------------------------------------
+
+    def delta_plan(self, dataset: str, today: date, rescan_days: int) -> list[date]:
+        """Dias de atualizacao que a coleta incremental de `dataset` ainda tem de buscar
+        (`collect_rules.delta_days`). So le o banco."""
+        spec = DELTAS[dataset]
+
+        def load(session: Session) -> tuple[dict[date, date], date | None]:
+            return load_delta_days(session, dataset), latest_reference(session, [spec.full_dataset])
+
+        scanned, last_full = self._transaction("dias ja buscados", load)
+        start = delta_start(
+            min(scanned) if scanned else None, last_full, today, self.config.signature_max_age_days
+        )
+        return delta_days(scanned, start, today, rescan_days)
+
+    def collect_delta(
+        self, dataset: str, today: date | None = None, *, min_interest: float, rescan_days: int
+    ) -> FilterStats:
+        """Busca o que foi incluido ou alterado no PNCP nos dias que faltam, do mais
+        antigo para o mais novo. Interrompida, a proxima rodada continua do dia (e, no
+        mesmo dia de calendario, da pagina) em que parou."""
+        today = today or date.today()
+        spec = DELTAS[dataset]
+        days = self.delta_plan(dataset, today, rescan_days)
+
+        def fetch(client: PNCPClient, day: date, start_page: int):
+            return getattr(client, spec.fetch)(day, start_page)
+
+        def write_page(session: Session, raws: list[dict[str, Any]]) -> FilterStats:
+            return self._write_delta_page(session, spec, raws, today, min_interest)
+
+        return self._run(
+            dataset=dataset,
+            days=days,
+            today=today,
+            fetch=fetch,
+            normalize=spec.normalize,
+            model=spec.model,
+            fields=spec.fields,
+            seen=set(),
+            write_page=write_page,
+        )
+
+    def _write_delta_page(
+        self, session: Session, spec: _Delta, raws: list[dict[str, Any]], today: date, min_interest: float
+    ) -> FilterStats:
+        """Uma pagina da busca por atualizacao: compara cada capa com a gravada, grava a
+        nova e a alterada, e deixa reaberto o que depende dela (`capa_action`).
+
+        Tudo na transacao da pagina. Os contadores sao devolvidos, nao somados aqui: a
+        transacao pode ser repetida se a conexao cair.
+        """
+        counts = FilterStats()
+        records: dict[str, dict[str, Any]] = {}
+        for raw in raws:
+            counts.fetched += 1
+            record = spec.normalize(raw)
+            identifier = record.get(spec.fields.identifier)
+            if not identifier:
+                counts.discarded[DiscardReason.NO_ID] += 1
+                continue
+            if identifier in records:
+                counts.duplicates += 1  # repetida na mesma pagina: vale a ultima
+            records[identifier] = record
+
+        stored = stored_capas(session, spec.model, list(records))
+        ata_keys: tuple[set[str], set[str]] | None = None
+        if spec.derivation:
+            ata_keys = derivation_keys(
+                session,
+                [r["numero_controle_pncp_ata"] for r in records.values() if r.get("numero_controle_pncp_ata")],
+                [r["numero_controle_pncp_compra"] for r in records.values() if r.get("numero_controle_pncp_compra")],
+            )
+
+        keep: list[dict[str, Any]] = []
+        touched: dict[str, list[str]] = {NOVA: [], ALTERADA: []}
+        compras: list[dict[str, Any]] = []
+        for identifier, record in records.items():
+            discard, suspicious_reasons = check_record(record, spec.fields, self.config, today)
+            action = capa_action(identifier in stored, stored.get(identifier) == record["raw"], discard)
+            if action != DESCARTADA and ata_keys is not None:
+                match = self._derivation_match(record, ata_keys)
+                record["derived_from_ata"] = match is not None
+                record["derivation_match"] = match
+                if match is not None and self.config.discard_derived_contracts:
+                    action, discard = DESCARTADA, DiscardReason.DERIVED_FROM_ATA
+            if action == DESCARTADA:
+                counts.discarded[discard] += 1
+                continue
+            if action == IGUAL:
+                counts.unchanged += 1
+                continue
+            record["suspicious"] = bool(suspicious_reasons)
+            record["suspicious_reasons"] = suspicious_reasons or None
+            counts.suspicious += bool(suspicious_reasons)
+            counts.derived_from_ata += bool(record.get("derived_from_ata"))
+            keep.append(record)
+            touched[action].append(identifier)
+            ref = parse_compra_key(record.get("numero_controle_pncp_compra"))
+            if ref is not None:
+                compras.append(
+                    {
+                        "compra_key": ref.key,
+                        "cnpj": ref.cnpj,
+                        "ano": ref.ano,
+                        "sequencial": ref.sequencial,
+                        "url_pncp": url_publica_compra(ref),
+                        "objeto": record.get(spec.objeto),
+                        "objeto_source": spec.source,
+                    }
+                )
+
+        if keep:
+            upsert(session, spec.model, keep)
+            mark_capas_changed(session, spec.model, touched[NOVA], touched[ALTERADA])
+            # antes de criar as novas: so volta para a fila a compra que ja tinha itens
+            counts.compras_reopened = reopen_compras(session, [c["compra_key"] for c in compras], min_interest)
+            seed_compras(session, compras)
+        counts.kept = len(keep)
+        counts.new = len(touched[NOVA])
+        counts.changed = len(touched[ALTERADA])
+        return counts
+
     @staticmethod
     def _derivation_match(
         record: dict[str, Any], ata_keys: tuple[set[str], set[str]]
@@ -371,8 +552,14 @@ class Collector:
         fields: DatasetFields,
         seen: set[str],
         ata_keys: tuple[set[str], set[str]] | None = None,
+        write_page: PageWriter | None = None,
     ) -> FilterStats:
         """Varre `days` com PNCP_LIST_CONCURRENCY dias em paralelo, um dia por thread.
+
+        Com `write_page` (coleta incremental) a pagina inteira e decidida e gravada por
+        ele, dentro da transacao da pagina; sem ele vale o caminho da varredura completa
+        (dedup entre dias e filtros locais, registro a registro).
+
 
         As threads so baixam: cada pagina entra numa fila limitada e so a
         thread principal toca o banco, filtrando e gravando pagina a pagina. A
@@ -485,28 +672,36 @@ class Collector:
                             continue
 
                         kept_before = stats.kept
-                        for raw in event.records:
-                            self._handle_record(
-                                raw=raw,
-                                normalize=normalize,
-                                fields=fields,
-                                today=today,
-                                seen=seen,
-                                ata_keys=ata_keys,
-                                stats=stats,
-                                buffer=buffer,
-                            )
-                        kept_by_day[event.day] += stats.kept - kept_before
+                        if write_page is None:
+                            for raw in event.records:
+                                self._handle_record(
+                                    raw=raw,
+                                    normalize=normalize,
+                                    fields=fields,
+                                    today=today,
+                                    seen=seen,
+                                    ata_keys=ata_keys,
+                                    stats=stats,
+                                    buffer=buffer,
+                                )
+
                         # Checkpoint: os registros da pagina e o "ate aqui" do dia
                         # vao no mesmo commit.
-                        def save_page(session: Session, page: _DayEvent = event) -> None:
-                            if buffer:
+                        def save_page(session: Session, page: _DayEvent = event) -> FilterStats | None:
+                            counts = None
+                            if write_page is not None:
+                                counts = write_page(session, page.records or [])
+                            elif buffer:
                                 upsert(session, model, buffer)
                             save_day_progress(
                                 session, dataset, today, page.day, page.page, page.total_pages
                             )
+                            return counts
 
-                        self._transaction(f"pagina {event.page} de {event.day}", save_page)
+                        counts = self._transaction(f"pagina {event.page} de {event.day}", save_page)
+                        if counts is not None:
+                            stats.add(counts)
+                        kept_by_day[event.day] += stats.kept - kept_before
                         buffer.clear()
                         pages_saved += 1
                         if pages_saved % TRIM_EVERY_PAGES == 0:
@@ -520,6 +715,7 @@ class Collector:
                     pool.shutdown(wait=False, cancel_futures=True)
                     raise
                 pool.shutdown()
+                stats.calls = getattr(client, "list_calls", 0)
 
         def finish_run(session: Session) -> None:
             stored = session.get(CollectionRun, run_id)

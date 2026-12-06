@@ -46,17 +46,23 @@ pagas respeitam o teto de gasto guardado na tabela `settings` (`budget_usd_day` 
 `budget_usd_month`, em dólares; nascem em 0, isto é, nenhuma chamada paga) e nunca ficam
 esperando lote do Gemini: enviam, e a rodada seguinte coleta. Todo preço das categorias
 ativas tem uma linha em `price_status` (etapa, situação e, quando parou, o motivo); os
-publicados estão em `export_rows`, que é o que o `exportar` despeja. Na fase 1 do plano a
-etapa `capas` só retoma varredura incompleta; varredura nova ainda se começa por `atas` e
-`contratos`.
+publicados estão em `export_rows`, que é o que o `exportar` despeja.
+
+A etapa `capas` busca só o que é novo (fase 2 do plano): pergunta ao PNCP o que foi
+incluído ou alterado em cada dia que falta, do último dia já buscado até ontem, e refaz
+uma cauda curta (`settings.capas_rescan_days`, padrão 2 dias). A capa nova cria a compra,
+que entra na fila da etapa `itens`; a capa alterada reabre o que depende dela (lista de
+arquivos, itens, casamento); a ata cancelada tira o preço da tabela de exportação, com o
+motivo `documento_cancelado`. A varredura completa (`atas` e `contratos`, abaixo) ficou
+como manutenção: o `atualizar` não a chama.
 
 ### Comandos de antes do pipeline
 
 Continuam funcionando, fora da lista do `--help`. São as peças que as etapas chamam:
 
 ```bash
-uv run pncp-collector atas          # fase 1: varredura por vigência
-uv run pncp-collector contratos     # fase 1: varredura por publicação
+uv run pncp-collector atas          # varredura completa por vigência (manutenção; leva semanas)
+uv run pncp-collector contratos     # varredura completa por publicação (manutenção)
 uv run pncp-collector triar --origem ata   # fase 3: triagem pelo objeto (modelo de decisões), só compras de atas
 uv run python avulsos/utilitarios/baixar_itens.py   # passo B fora do `detalhar` (hoje e a etapa `itens`)
 uv run pncp-collector triar-itens          # fase 4: rotula descrições de item para treinar o classificador local

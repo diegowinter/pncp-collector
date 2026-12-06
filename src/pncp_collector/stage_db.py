@@ -13,13 +13,14 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import delete, func, select, text, tuple_
+from sqlalchemy import delete, func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 
 from .db import MAX_BIND_PARAMS, DetailRepository, upsert
 from .models import (
     BUDGET_USD_DAY_KEY,
     BUDGET_USD_MONTH_KEY,
+    CAPAS_RESCAN_DAYS_KEY,
     CategoryRow,
     CategoryStatus,
     CollectionRun,
@@ -29,6 +30,7 @@ from .models import (
     ExportRow,
     ExtractionStatus,
     FileExtraction,
+    Item,
     ItemCatalogMatch,
     ItemMatchRequest,
     ItemsStatus,
@@ -80,6 +82,23 @@ class StageRepository(DetailRepository):
             else:
                 out.append(float(row.value))
         return out[0], out[1]
+
+    def capas_rescan_days(self, default: int) -> int:
+        """Cauda da coleta incremental, em dias. O banco manda; na primeira vez grava o
+        padrao (o do `.env`)."""
+        row = self.session.get(Setting, CAPAS_RESCAN_DAYS_KEY)
+        if row is None:
+            self.session.add(
+                Setting(
+                    key=CAPAS_RESCAN_DAYS_KEY,
+                    value=str(default),
+                    description="Coleta incremental: quantos dias, depois de fechado, um dia de atualizacao "
+                    "do PNCP ainda e buscado de novo (0 = cada dia e buscado uma vez so).",
+                )
+            )
+            self.session.commit()
+            return default
+        return max(0, int(float(row.value)))
 
     def spent_usd(self, since: datetime) -> float:
         """Gasto registrado pelas etapas desde `since` (`collection_runs`, `etapa:*`)."""
@@ -141,10 +160,53 @@ class StageRepository(DetailRepository):
             query = query.where(~((Compra.items_status == ItemsStatus.ERRO) & (Compra.items_attempts >= max_attempts)))
         return list(self.session.scalars(query.order_by(Compra.compra_key)))
 
+    def stored_items(self, compra_keys: Sequence[str]) -> dict[str, dict[int, dict[str, Any]]]:
+        """compra -> numero_item -> os campos que `collect_rules.item_changes` compara, dos
+        itens ja gravados dessas compras (compra nova nao aparece)."""
+        out: dict[str, dict[int, dict[str, Any]]] = {}
+        if not compra_keys:
+            return out
+        query = select(
+            Item.compra_key,
+            Item.numero_item,
+            Item.descricao,
+            Item.data_atualizacao,
+            Item.situacao_compra_item_nome,
+            Item.tem_resultado,
+            Item.results_fetched_at,
+        ).where(Item.compra_key.in_(list(compra_keys)))
+        for row in self.session.execute(query):
+            out.setdefault(row[0], {})[row[1]] = {
+                "descricao": row[2],
+                "data_atualizacao": row[3],
+                "situacao_compra_item_nome": row[4],
+                "tem_resultado": row[5],
+                "results_fetched_at": row[6],
+            }
+        return out
+
+    def reopen_items(self, compra_key: str, repredict: Sequence[int], refetch_results: Sequence[int]) -> None:
+        """Item baixado de novo que mudou: sem `predicted_model` a etapa `classificar` o
+        preve de novo; sem `results_fetched_at` a etapa `precos` busca o resultado de novo.
+        Sem commit: vai junto com a gravacao dos itens."""
+        if repredict:
+            self.session.execute(
+                update(Item)
+                .where(Item.compra_key == compra_key, Item.numero_item.in_(list(repredict)))
+                .values(predicted_model=None)
+            )
+        if refetch_results:
+            self.session.execute(
+                update(Item)
+                .where(Item.compra_key == compra_key, Item.numero_item.in_(list(refetch_results)))
+                .values(results_fetched_at=None)
+            )
+
     def match_pending_compras(self, min_interest: float, compra_keys: Iterable[str], since: datetime | None) -> list[str]:
         """Compras do recorte que as regras do casamento precisam (re)ver: com preco
-        valido de item de interesse ainda sem situacao, ou com extracao gravada depois
-        de `since` (a ultima rodada de casamento)."""
+        valido de item de interesse ainda sem situacao, ou com algo gravado depois de
+        `since` (a ultima rodada de casamento): extracao de arquivo, capa de ata ou de
+        contrato que entrou ou mudou (fase 2), resultado buscado de novo (fase 2)."""
         wanted = set(compra_keys)
         found = set(
             self.session.scalars(
@@ -176,6 +238,14 @@ class StageRepository(DetailRepository):
                         select c.compra_key from file_extractions e
                           join contratos c on c.numero_controle_pncp = e.documento_id
                          where e.documento_tipo = 'contrato' and e.status = 'ok' and e.extracted_at > :since
+                         union
+                        select coalesce(compra_key, numero_controle_pncp_compra) from atas
+                         where capa_changed_at > :since
+                         union
+                        select coalesce(compra_key, numero_controle_pncp_compra) from contratos
+                         where capa_changed_at > :since
+                         union
+                        select compra_key from itens_resultados where updated_at > :since
                         """
                     ),
                     {"since": since},
@@ -274,13 +344,14 @@ class StageRepository(DetailRepository):
             "documents": run(
                 """
                 select 'ata', numero_controle_pncp_ata, nome_orgao, cnpj_orgao, null, vigencia_fim, data_assinatura,
-                       false, objeto_contratacao
+                       false, objeto_contratacao, (cancelado or data_cancelamento is not null)
                   from atas
                  where numero_controle_pncp_ata in
                        (select documento_id from item_matches where kind = 'unico' and documento_tipo = 'ata')
                  union all
                 select 'contrato', numero_controle_pncp, orgao_entidade_razao_social, orgao_entidade_cnpj,
-                       unidade_orgao_uf_sigla, data_vigencia_fim, data_assinatura, derived_from_ata, objeto_contrato
+                       unidade_orgao_uf_sigla, data_vigencia_fim, data_assinatura, derived_from_ata, objeto_contrato,
+                       false
                   from contratos
                  where numero_controle_pncp in
                        (select documento_id from item_matches where kind = 'unico' and documento_tipo = 'contrato')

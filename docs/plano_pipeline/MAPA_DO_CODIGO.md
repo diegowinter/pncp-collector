@@ -9,8 +9,9 @@ os trocam por regra de verdade. Nada aqui pede decisão sua.
 
 ## Detalhe (para o agente)
 
-Retrato de 2026-12-05, ao fim da fase 1. Se o código tiver mudado, o código vence: corrija
-este arquivo na seção "Para encerrar" da fase.
+Retrato de 2026-12-05, ao fim da fase 2 (os números de linhas das tabelas são os do fim
+da fase 1: a recuperação do atraso da fase 2 ainda estava rodando). Se o código tiver
+mudado, o código vence: corrija este arquivo na seção "Para encerrar" da fase.
 
 ### 1. Módulos (`src/pncp_collector/`, 14,4 mil linhas)
 
@@ -18,8 +19,9 @@ este arquivo na seção "Para encerrar" da fase.
 |---|---|---|---|
 | `cli.py` | Na ajuda: `init-db`, `atualizar`, `status`, `medir`, `exportar`. Os 16 comandos de antes continuam funcionando, escondidos (`hidden=True`); o `status` antigo é `status-detalhe` | todas | ganha `categoria` (fase 7) |
 | `config.py` | `Settings` lido do `.env` (prefixo `PNCP_`) | todas | fica |
-| `client.py` | HTTP do PNCP: consulta e detalhe, retry, limite de taxa | 1, 2, 4 | fica |
-| `pipeline.py` | `Collector`: varredura dia a dia, retomada por dia e página | 1 | fica; ganha a diferença (fase 2). Apesar do nome, **não** é o pipeline novo |
+| `client.py` | HTTP do PNCP: consulta e detalhe, retry, limite de taxa. Desde a fase 2, também a busca por data de atualização (`iter_atas_updated_pages`, `iter_contratos_updated_pages`) e o contador `list_calls` | 1, 2, 4 | fica |
+| `pipeline.py` | `Collector`: varredura dia a dia, retomada por dia e página. Desde a fase 2, a coleta incremental (`delta_plan`, `collect_delta`, `_write_delta_page`); a varredura completa (`collect_atas`, `collect_contratos`) ficou como manutenção | 1 | fica. Apesar do nome, **não** é o pipeline novo |
+| `collect_rules.py` (fase 2) | regras puras da coleta incremental: quais dias buscar (`delta_days`, `delta_start`), o que fazer com cada capa (`capa_action`), o que um item baixado de novo reabre (`item_changes`) | 1 e 2 | fica |
 | `filters.py`, `schemas.py`, `ids.py` | filtro local, payload → linha, chaves e URLs | 1, 2, 4 | ficam |
 | `detail.py`, `detail_rules.py` | `Detailer`: passos A (arquivos), B (itens), C (resultados), D (status) | 2 e 4 | fica; B vira etapa 2, C+A+D viram etapa 4 |
 | `categories.py` | carga e conferência de `categories/*.toml`; monta os dicionários de `item_rules` e `triage_rules` | todas | fica (fase 0); as fases 3, 5 e 6 passam a ler `[scope]`, `[matching]`, `[catalog]` |
@@ -35,12 +37,12 @@ este arquivo na seção "Para encerrar" da fase.
 | `matching.py`, `match_prompt.py` | `ItemMatcher` (regras), `ModelMatcher` (modelo de texto em lote) | 6 | ficam |
 | `catalog.py`, `catalog_rules.py` | carga do CATMAT/CATSER, vetores, escolha de classe e item | 7 | base da etapa 7; a escolha de item é refeita (fase 6) |
 | `plaseg_export.py` | formatos do arquivo, escolha do documento (`_best`), descrição específica; o export antigo (`export`, comando `exportar-plaseg`); desde a fase 1, `export_file_row` e `write_export` (despejo de `export_rows`) | 8 e `exportar` | fica |
-| `stages/` (fase 1) | uma etapa por arquivo (`capas`, `itens`, `classificar`, `precos`, `pdfs`, `casar`, `codificar`, `publicar`), finas; `base.py` tem `Stage`, `Scope`, `Budget`, `StageResult`, `Targets`; `__init__.py` tem a ordem e o `run_pipeline` | todas | cada fase mexe na etapa dela |
+| `stages/` (fase 1) | uma etapa por arquivo (`capas`, `itens`, `classificar`, `precos`, `pdfs`, `casar`, `codificar`, `publicar`), finas; `base.py` tem `Stage`, `Scope`, `Budget`, `StageResult`, `Targets`; `__init__.py` tem a ordem e o `run_pipeline`. Fase 2: `capas.py` passou a ser a coleta incremental e `itens.py` reabre o item que mudou | todas | cada fase mexe na etapa dela |
 | `publish_rules.py` (fase 1) | regras puras de `codificar` e `publicar`: item-alvo, chave do pacote, decisão automática, destino do preço (`decide`), linha de exportação, filtro de preço. É onde moram os remendos da seção 4 | 7 e 8 | as fases 3, 5 e 6 trocam as regras |
 | `publish.py` (fase 1) | lê do banco os preços-alvo (`load_targets`) e o contexto de `decide` (`load_context`) | 5 a 8, `medir` | fica |
 | `stage_db.py` (fase 1) | `StageRepository` = `DetailRepository` + consultas das etapas, do `status` e do `exportar`; grava `price_status` e `export_rows` pela diferença | todas | consultas novas do pipeline entram aqui |
-| `measure.py` (fase 1) | `medir`: taxas da auditoria B (com peso), os casos da seção 4 do `GABARITO.md`, pontos de partida e metas | `medir` | cada fase acrescenta a medida dela |
-| `db.py` | engine, upsert em lote, `sync_categories`, `DetailRepository` (100 funções; a fase 1 só acrescentou `files_to_read_by_compra`) | todas | fica |
+| `measure.py` (fase 1) | `medir`: taxas da auditoria B (com peso), os casos da seção 4 do `GABARITO.md`, pontos de partida e metas. Fase 2: `collection_report` (a tabela "Coleta" do `medir`) | `medir` | cada fase acrescenta a medida dela |
+| `db.py` | engine, upsert em lote, `sync_categories`, `DetailRepository` (100 funções; a fase 1 só acrescentou `files_to_read_by_compra`). Fase 2: as funções da coleta incremental, soltas, ao lado das do controle da varredura (`load_delta_days`, `stored_capas`, `derivation_keys`, `mark_capas_changed`, `seed_compras`, `reopen_compras`) | todas | fica |
 | `models.py` | ORM das tabelas (fase 0: `CategoryRow`, `PackageReview`, `AuditVerdict`, `SchemaMigration`; fase 1: `PriceStatus`, `ExportRow`, `DescriptionDecision`) | todas | ganha as colunas das fases 3 a 5 |
 | `memory.py` | `malloc_trim` para a TV box | 1 | fica |
 
@@ -101,7 +103,9 @@ sufixo `+preco` ou `+descricao`).
 | `data/export/itens_plaseg.xlsx` e `.csv` | o que o `exportar` grava (despejo de `export_rows`) | regravado a cada `exportar` |
 | `avulsos/auditoria/` | scripts da auditoria de 05/12 e `carrega_vereditos.py` | ficam como registro |
 | `data/export/auditoria_2026-12-05/` | os **dados** da auditoria: lotes, instruções, vereditos `out_*.csv`, `*_keymap.pkl`, `scripts/rows.pkl` | ficam; os vereditos já estão em `audit_verdicts` |
-| `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo) e 014 (estado inicial das categorias) | aplicadas pelo `init-db` |
+| `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo), 014 (estado inicial das categorias) e 015 (fase 2: `capa_changed_at` em `atas` e `contratos`) | aplicadas pelo `init-db` |
+| `avulsos/fase2/` | medições que decidiram a coleta incremental (`sonda_api.py`, `mede_atas.py`, `confere_igual.py`, consultas) | registro; `mede_atas.py` é o que a fase 8 repete em 30 dias |
+| `data/export/fase2/` | as páginas baixadas pela medição e o resultado (`medicao_atas.json`) | ficam |
 | `categories/` | definição de cada categoria | fonte única; ver `CONTRATOS.md`, seção 7 |
 | `docs/catalogo_classes_categorias.csv` | as 122 classes com categoria, com o nome de cada classe | registro de 29/11; a fonte é `[catalog].classes` dos TOML (um teste exige que batam) |
 | `models/` | classificador atual e cópias anteriores | fica (fora do git) |
@@ -157,6 +161,15 @@ pacote decidiu, o resultado de cada remendo já está gravado na decisão
   invertida de cada par: arquivo com regex se escreve com a ferramenta de arquivo.
 - O `status` recalcula o que falta em cada etapa e leva cerca de 1 minuto (o `publicar`
   refaz a decisão dos 30 mil preços para dizer quantas linhas mudariam).
+- A API de consulta leva cerca de 15 segundos por página de 500 registros (medido em
+  2026-12-05, nas buscas por atualização e por vigência). Chamadas em paralelo ajudam; o
+  coletor paraleliza por dia (`PNCP_LIST_CONCURRENCY`), não por página.
+- Na coleta incremental o primeiro dia buscado define de onde ela parte nas rodadas
+  seguintes (junto com a referência da última varredura completa). Não rode a busca por
+  atualização de um dia solto, no meio do período, num banco de verdade.
+- A página de um dia de atualização anda enquanto é lida (registro alterado de novo sai
+  do dia). Por isso a retomada por página só vale no mesmo dia de calendário e cada dia é
+  buscado de novo na cauda (`capas_rescan_days`).
 - O resultado homologado (passo C) só é buscado para itens de interesse; o documento lista
   todos os itens do fornecedor. Essa assimetria é a origem de casamento errado por
   "preço igual" (ver `OBSTACULOS_CICLO_2026-11-29.md`, seção 1.1).

@@ -143,6 +143,23 @@ Como o `medir` calcula as que não vêm de B:
 Ao fim da fase 1 (2026-12-05), com 807 das 817 linhas de B publicadas e iguais: 67,1%,
 94,1%, 45,0% (8.845 de 19.670), 3,4%, 19,1% e 0 preços sem motivo (eram 5.267).
 
+**Medidas da coleta** (fase 2; tabela "Coleta" do `medir`, `measure.collection_report`):
+
+- **Contratos no banco até**: `select max(data_publicacao_pncp) from contratos`; meta, a
+  véspera da rodada. **Atas no banco até**: `max(data_atualizacao_global)` de `atas`.
+- **Compras sem itens**: `compras` com `items_status` em (`pendente`, `erro`); meta 0, fora
+  o erro do PNCP, que fica em `items_error`.
+- **Itens sem previsão**: `itens` com descrição e `predicted_model` nulo; meta 0.
+- **Chamadas de listagem**: `stats.details.calls` da última rodada `etapa:capas` que
+  terminou, dividido por `measure.FULL_SCAN_CALLS` (447 mil: 455 dias de atas por vigência
+  a 973 chamadas cada, mais 4,3 mil dos contratos, com 500 registros por página); meta,
+  menos de 5%.
+- **Atas perdidas pela busca por atualização**: não sai do `medir`. É a medição de
+  `avulsos/fase2/mede_atas.py` (resultado em `data/export/fase2/medicao_atas.json`): das
+  atas que uma varredura completa de um dia de vigência devolve com `dataAtualizacaoGlobal`
+  nos dias de amostra, quantas a busca por atualização não devolveu. A fase 8 repete com
+  30 dias de amostra.
+
 ### 5. Reproduzir os números de 05/12
 
 Os scripts estão em `avulsos/auditoria/` desde a fase 0 (`q.py` é o auxiliar de consulta,

@@ -68,10 +68,25 @@ class FilterStats:
     derived_from_ata: int = 0
     failed_days: list[str] = field(default_factory=list)
     discarded: Counter = field(default_factory=Counter)
+    #: chamadas de listagem feitas ao PNCP (uma por pagina, mais a do dia vazio)
+    calls: int = 0
+    # So a coleta incremental preenche (plano, fase 2): das capas mantidas, quantas sao
+    # novas e quantas chegaram diferentes do que estava gravado; as iguais nao sao
+    # regravadas; e quantas compras voltaram para a fila da etapa `itens`.
+    new: int = 0
+    changed: int = 0
+    unchanged: int = 0
+    compras_reopened: int = 0
 
     @property
     def total_discarded(self) -> int:
         return sum(self.discarded.values())
+
+    def add(self, other: "FilterStats") -> None:
+        """Soma os contadores de uma pagina aos da rodada."""
+        for name in ("fetched", "duplicates", "kept", "suspicious", "derived_from_ata", "new", "changed", "unchanged", "compras_reopened"):
+            setattr(self, name, getattr(self, name) + getattr(other, name))
+        self.discarded.update(other.discarded)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -82,6 +97,11 @@ class FilterStats:
             "derived_from_ata": self.derived_from_ata,
             "failed_days": self.failed_days,
             "discarded": dict(self.discarded),
+            "calls": self.calls,
+            "new": self.new,
+            "changed": self.changed,
+            "unchanged": self.unchanged,
+            "compras_reopened": self.compras_reopened,
         }
 
 

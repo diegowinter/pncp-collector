@@ -64,6 +64,18 @@ Substituídas pela categoria ativa (tabela `categories`) quando a fase 1 fechar.
 |---|---|
 | `confere_entrega.py` | Compara `export_rows` com a entrega de 29/11, linha a linha, e grava `data/export/fase1/diferencas.csv` com o porquê de cada diferença. Só lê |
 
+### `fase2/` (plano do pipeline, fase 2)
+
+Medições que decidiram a coleta incremental. Todas só leem (API pública do PNCP e banco).
+
+| Arquivo | O que foi |
+|---|---|
+| `ponto_de_partida.sql`, `volume.sql` | Até onde o banco ia, como estava o controle da varredura e os volumes (compras novas por dia, ritmo da busca de itens). Rodam com `auditoria/q.py` |
+| `sonda_api.py` | Uma chamada por caminho da API: mostrou que existe busca por data de atualização para atas e contratos |
+| `mede_atas.py` | A medição da entrega 2: três dias de amostra, busca por atualização contra uma varredura completa de um dia de vigência (atas) e contra a busca por publicação (contratos). Grava em `data/export/fase2/`; o resultado é `medicao_atas.json`. É a medição que a fase 8 repete em 30 dias |
+| `confere_igual.py` | Confere, num dia antigo, que a capa que não mudou chega idêntica ao `raw` gravado |
+| `plano_de_dias.py` | Mostra que dias a etapa `capas` buscaria agora |
+
 ### `pacote_2026-11-29/` (vieram de `data/export/pacote_dados/`)
 
 A montagem manual do pacote entregue em 29/11, com subagentes Sonnet. O `carrega_decisoes.py` é da
