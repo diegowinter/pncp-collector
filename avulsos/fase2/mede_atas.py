@@ -109,7 +109,8 @@ def main(args: list[str]) -> None:
     update_days = [sample[0] + timedelta(days=offset) for offset in range((today - sample[0]).days + 1)]
     vigencia_day = sample[-1] + timedelta(days=1)
     OUT.mkdir(parents=True, exist_ok=True)
-    config = Settings(page_size=500)
+    # 300 s: as ultimas paginas de um dia de vigencia (perto da 970) nao respondem em 60 s
+    config = Settings(page_size=500, timeout=300.0)
     report: dict[str, object] = {"sample": [d.isoformat() for d in sample], "vigencia_day": vigencia_day.isoformat()}
 
     with PNCPClient(config) as client:

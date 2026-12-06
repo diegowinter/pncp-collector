@@ -7,6 +7,11 @@ Os contratos estão parados desde 24/09: esta fase também recupera esse atraso.
 Custo: nenhum (o PNCP é grátis). A fase fecha com a medição curta; a comparação longa
 (30 dias contra uma varredura completa) fica para a conferência final (fase 8).
 
+**Situação (2026-12-06):** pronta, falta a conferência final. O PNCP tem uma busca por
+data de atualização, e é ela que o sistema usa agora, para atas e contratos. Atas e
+contratos estão em dia; nos três dias de amostra a busca nova não perdeu nada. O que foi
+medido e o que ficou diferente do plano está no `ESTADO.md`, na entrada da fase 2.
+
 ## Para começar (agente)
 
 - Ler, nesta ordem: `CLAUDE.md` (raiz), `ESTADO.md`, este arquivo, `CONTRATOS.md`,

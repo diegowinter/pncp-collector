@@ -5,7 +5,15 @@ a memória técnica das sessões.
 
 ## 1. Painel do Diego
 
-**Hoje:** fase 1 pronta (2026-12-05). Um comando só (`atualizar`) roda as oito etapas e
+**Hoje:** fase 2 pronta, falta a conferência final (2026-12-06). O sistema agora pergunta
+ao PNCP só o que entrou ou mudou em cada dia, em vez de varrer tudo de novo. Atas e
+contratos estão em dia, até 04/12 (os contratos estavam parados em 24/09): entraram 405
+mil contratos e 35 mil atas. Isso custou 1.389 chamadas ao PNCP, 0,3% de uma varredura
+completa. Nos três dias de amostra a busca nova não perdeu nenhuma ata (0 de 12.577) nem
+contrato (0 de 30.497). 259 atas que foram canceladas no PNCP agora estão marcadas; antes
+continuariam valendo. O que ainda roda sozinho, sem custo: baixar os itens de 120 mil
+compras novas, classificar e buscar os preços (ver o aviso abaixo).
+**Fase 1** (2026-12-05): um comando só (`atualizar`) roda as oito etapas e
 monta a tabela final. Ele refez sozinho a entrega de 29/11: 9.072 das 9.091 linhas saíram
 idênticas, e as 30 diferenças têm explicação escrita. Todo preço das três categorias
 ativas (30.369) agora tem estado e, quando parou, o motivo: antes, 5.267 saíam sem
@@ -16,8 +24,12 @@ foram enviados para leitura: gasto de cerca de US$ 3,90 até aqui. A resposta vo
 uma medição curta. A conferência com calma (rodada completa, linhas conferidas uma a uma)
 ficou toda numa fase nova, a 8. A operação diária passou a ser a fase 9. Os números de
 qualidade (85%, 97% e os outros) só ficam confirmados na fase 8.
-**Próximo passo:** rodar `atualizar` de novo (amanhã) para recolher as respostas; depois,
-fase 2 (baixar só o que é novo no PNCP), numa sessão nova.
+**Próximo passo:** esperar a recuperação do atraso terminar e rodar `atualizar` (recolhe
+as respostas pagas pendentes e confirma, no `medir`, que a rodada do dia seguinte faz
+poucas chamadas); depois, fase 3, numa sessão nova.
+**Backup:** há um backup válido do banco de 2026-12-05 em `data/backup/` (1,83 GB, no
+disco C). O disco externo corrompeu três tentativas de gravação: não confie nele até
+trocar o cabo ou a porta e repetir a cópia conferida.
 
 ### Aviso para quem for começar a fase 3 (escrito em 2026-12-05, a pedido do Diego)
 
@@ -42,7 +54,7 @@ Quem terminar a recuperação (ou confirmar que terminou) apaga este aviso.
 |---|---|---|
 | 0 | Casa arrumada | pronta |
 | 1 | Um comando roda tudo, do começo à tabela final | pronta. A parte paga já rodou de verdade (envio e recolhimento); falta só recolher o último lote enviado |
-| 2 | Baixa só o que é novo no PNCP | em andamento: código pronto e no git; falta a medição dos três dias de amostra e a recuperação do atraso terminar |
+| 2 | Baixa só o que é novo no PNCP | pronta, falta conferência final. A recuperação do atraso ainda está baixando itens (roda sozinha; retoma com `atualizar --ate precos`) |
 | 3 | Para de confundir compra com seguro, locação e peça | não começou |
 | 4 | Leitura dos PDFs conferida | não começou |
 | 5 | Ligação com o documento e preço conferidos | não começou |
@@ -85,6 +97,7 @@ opção marcada como padrão.
 | 2026-12-05 | Teto de gasto das etapas pagas liberado: US$ 5 por dia e US$ 20 por mês. É limite, não gasto fixo |
 | 2026-12-05 | Fechar a fase 1 sem testes longos: o que o Gemini ainda vai devolver é recolhido pelo próximo `atualizar` |
 | 2026-12-05 | Testes em dois níveis: cada fase fecha com a medição curta; a conferência completa fica numa fase final (a 8), antes da operação diária (que virou a 9) |
+| 2026-12-05 | Fase 3 só começa a mexer em itens e no classificador depois que a recuperação do atraso da fase 2 terminar (aviso no painel) |
 
 ## 2. Diário técnico (para o agente)
 
@@ -102,6 +115,90 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
+
+### 2026-12-05 e 06, fase 2, sessão coleta incremental inteira
+- Entregue: as seis entregas, em `feat(coleta): ...` (`9bc5d3c`), mais o aviso da fase 3
+  (`0f89ad2`) e o commit de encerramento.
+  1 e 2. Contratos e atas por diferença, pelo mesmo caminho: a API tem busca por data de
+     atualização (`/atas/atualizacao`, `/contratos/atualizacao`, filtro em
+     `dataAtualizacaoGlobal`). `collect_rules.py` (puro, com teste), `Collector.
+     collect_delta`, etapa `capas` nova. Varredura completa virou manutenção (`atas`,
+     `contratos`); o `atualizar` não a chama.
+  3. Etapa `itens`: a capa nova cria a compra (`db.seed_compras`, antes só a triagem
+     antiga criava) e ela nasce na fila; a compra de capa nova ou alterada volta à fila
+     se tem item de interesse.
+  4. Capa alterada reabre: passo A (`detail_status` pendente), itens, e o casamento
+     (`capa_changed_at`, migração 015; `match_pending_compras`). Item que mudou pede
+     previsão e resultado de novo. Ata cancelada: gravada como cancelada e o preço sai
+     com o motivo novo `documento_cancelado`.
+  5. `classificar` já só tocava item sem previsão do modelo atual: nada a mudar.
+  6. Recuperação: `atualizar --ate precos` iniciada em 2026-12-05 22:28, em segundo plano.
+- Medido:
+  - Atas perdidas nos três dias de amostra (01 a 03/12; `avulsos/fase2/mede_atas.py`,
+    resultado em `data/export/fase2/medicao_atas.json`): 0 de 12.577 (meta: menos de
+    0,5%). Verdade usada: varredura completa do dia de vigência 04/12 (484.047 atas, 969
+    chamadas), filtrada pelas que têm `dataAtualizacaoGlobal` nos dias de amostra. A busca
+    por atualização ainda achou 546 atas desses dias que a varredura de vigência não
+    devolve. Contratos: 0 perdidos de 30.497 contra a busca por publicação.
+  - Contratos no banco: publicação até 24/09 → 04/12, a véspera (`medir`). Atas:
+    atualização até 11/11 → 04/12.
+  - Chamadas de listagem (`collection_runs` 294 a 296): 1.389 para 144 dias (atas 325,
+    contratos 1.064) = 0,31% de uma varredura completa (447 mil). Rodada diária esperada:
+    3 dias por conjunto (ontem mais a cauda de 2), cerca de 110 chamadas (0,02%).
+  - Rodada 294 (`etapa:capas`): 22:28 a 02:39, com a medição disputando o limite do PNCP.
+    Atas: 35.151 novas, 14.725 alteradas, 79.857 iguais, 259 canceladas gravadas, 1.298
+    compras devolvidas à fila. Contratos: 405.560 novos, 18.667 alterados, 42.331 iguais,
+    3.223 compras devolvidas. Cerca de 113 mil compras novas.
+  - Comparação "capa igual" com dado real, antes de ligar (`confere_igual.py`, dia
+    22/09): de 5.189 capas no banco, 13 diferentes, todas mudança de verdade.
+  - Etapa `itens` (rodada 297, desde 02:39): cerca de 380 compras por minuto; às 03:31
+    faltavam 102,5 mil.
+  - Testes: 324 → 355, todos passando.
+- Desvios do plano:
+  - Sem cauda de 15 dias para contratos: a retificação aparece no dia em que foi feita.
+    Cauda única de 2 dias (`capas_rescan_days`), para a página que anda durante a leitura.
+  - A alternativa "varrer só vigência futura e últimos N dias" não foi medida: a primeira
+    saída (busca por atualização) existe e não perdeu nada.
+  - "Duas rodadas em dias seguidos" não coube numa sessão: a segunda rodada é a do
+    próximo `atualizar`; o `medir` mostra as chamadas e o percentual.
+  - Compra de capa alterada só volta à fila de itens se tem item de interesse (53,6 mil
+    de 724 mil compras tinham): baixar de novo as outras não muda nenhum preço.
+  - "Capa mudou" = payload diferente do `raw` gravado, não uma lista de campos.
+  - A fase fechou com a recuperação ainda rodando (o plano permite). "Compras novas sem
+    itens" e "itens novos sem previsão" só zeram quando ela terminar.
+- Contratos alterados: seção 1 (`capas`, `itens`, quando o `casar` refaz); seção 4
+  (`capa_changed_at`, em vigor); seção 5 (`documento_cancelado`); seção 8
+  (`capas_rescan_days`; some o `contracts_rescan_days` proposto); seção 9 (`atas` e
+  `contratos` como manutenção); seção 10 nova (coleta incremental).
+- Fica para a conferência final: repetir `avulsos/fase2/mede_atas.py` com 30 dias de
+  amostra (argumentos = os dias; escolher um dia de vigência logo depois do último) e
+  ler `perda_pct` de atas e contratos; conferir que cada dia de `collection_days`
+  (`atas_alteradas`, `contratos_alterados`) tem três linhas depois de assentar; conferir
+  o motivo `documento_cancelado` nos preços das 259 atas canceladas depois do primeiro
+  `publicar`; decidir se a varredura completa de manutenção é necessária (se a perda em
+  30 dias for 0, não é).
+- Pendências para a próxima sessão:
+  - (a) Confirmar que a recuperação terminou (aviso no painel) e apagar o aviso. Se
+    parou: `uv run pncp-collector atualizar --ate precos`.
+  - (b) Rodar `atualizar` inteiro: recolhe os lotes pagos da fase 1 (pendência (a) de lá),
+    refaz o casamento das compras com capa alterada e publica. Conferir no `medir` a
+    rodada diária de capas e as medidas de B (não podem piorar).
+  - (c) Backup: o válido é `data/backup/pncp_local_2026-12-05.dump` (1,83 GB, conferido
+    com `pg_restore -f NUL`). Copiar para fora do disco C quando o disco externo for
+    confiável.
+  - (d) Atualizar os números de linhas das tabelas em `MAPA_DO_CODIGO.md`, seção 2.
+- Armadilhas novas:
+  - O disco externo (D:) corrompe o que é gravado, sem acusar erro: dois `pg_dump`
+    direto nele e uma cópia de arquivo bom saíram com o conteúdo estragado (hash
+    diferente). `pg_dump` devolve 0 mesmo assim: sempre conferir com `pg_restore -f NUL`.
+  - O banco tem 55 GB, mas o backup comprimido tem 1,83 GB: a tabela `itens` (47 GB)
+    está inchada pelas previsões refeitas.
+  - A API de consulta leva uns 15 s por página de 500 e, sob carga, devolve 429 e fica
+    sem responder. As últimas páginas de um dia de vigência (perto da 970) não respondem
+    em 60 s: a medição precisou de espera de 300 s.
+  - `collection_runs.dataset` tem 20 caracteres: `contratos_alterados` tem 19.
+  - Demais (primeiro dia define o ponto de partida; página que anda) estão no
+    `MAPA_DO_CODIGO.md`, seção 5.
 
 ### 2026-12-05, entre as fases 1 e 2, sessão plano com conferência final
 - Entregue: só documentação, nenhum código. Fase nova `fase-8-conferencia-final.md`;
