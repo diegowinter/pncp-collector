@@ -7,12 +7,14 @@ a memória técnica das sessões.
 
 **Hoje:** fase 2 pronta, falta a conferência final (2026-12-06). O sistema agora pergunta
 ao PNCP só o que entrou ou mudou em cada dia, em vez de varrer tudo de novo. Atas e
-contratos estão em dia, até 04/12 (os contratos estavam parados em 24/09): entraram 405
+contratos estão em dia, até 05/12 (os contratos estavam parados em 24/09): entraram 405
 mil contratos e 35 mil atas. Isso custou 1.389 chamadas ao PNCP, 0,3% de uma varredura
 completa. Nos três dias de amostra a busca nova não perdeu nenhuma ata (0 de 12.577) nem
 contrato (0 de 30.497). 259 atas que foram canceladas no PNCP agora estão marcadas; antes
-continuariam valendo. O que ainda roda sozinho, sem custo: baixar os itens de 120 mil
-compras novas, classificar e buscar os preços (ver o aviso abaixo).
+continuariam valendo. A recuperação do atraso terminou em 06/12 às 11:38, sem custo: 121
+mil compras novas com itens baixados (1,25 milhão de itens), todos classificados, e os
+preços dos itens de interesse buscados. A rodada normal de um dia fez 75 chamadas ao PNCP
+(0,02% de uma varredura completa) e levou 17 minutos nas capas.
 **Fase 1** (2026-12-05): um comando só (`atualizar`) roda as oito etapas e
 monta a tabela final. Ele refez sozinho a entrega de 29/11: 9.072 das 9.091 linhas saíram
 idênticas, e as 30 diferenças têm explicação escrita. Todo preço das três categorias
@@ -24,37 +26,18 @@ foram enviados para leitura: gasto de cerca de US$ 3,90 até aqui. A resposta vo
 uma medição curta. A conferência com calma (rodada completa, linhas conferidas uma a uma)
 ficou toda numa fase nova, a 8. A operação diária passou a ser a fase 9. Os números de
 qualidade (85%, 97% e os outros) só ficam confirmados na fase 8.
-**Próximo passo:** esperar a recuperação do atraso terminar e rodar `atualizar` (recolhe
-as respostas pagas pendentes e confirma, no `medir`, que a rodada do dia seguinte faz
-poucas chamadas); depois, fase 3, numa sessão nova.
+**Próximo passo:** rodar `atualizar` inteiro (recolhe as respostas pagas pendentes, lê os
+PDFs novos dentro do teto e publica; 3.609 preços novos ainda esperam por isso); depois,
+fase 3, numa sessão nova. A fase 3 já pode mexer em itens e no classificador.
 **Backup:** há um backup válido do banco de 2026-12-05 em `data/backup/` (1,83 GB, no
 disco C). O disco externo corrompeu três tentativas de gravação: não confie nele até
 trocar o cabo ou a porta e repetir a cópia conferida.
-
-### Aviso para quem for começar a fase 3 (escrito em 2026-12-05, a pedido do Diego)
-
-A recuperação do atraso da fase 2 está rodando em segundo plano (`atualizar --ate precos`,
-iniciada em 2026-12-05 às 22:28; cerca de 14 horas de máquina). Ela baixa capas e itens
-novos e classifica os itens com o modelo atual. Enquanto ela não terminar:
-
-- **Pode:** ler, escrever código e testes, medir no banco só com leitura.
-- **Não pode:** retreinar o classificador, rodar a previsão dos itens, aplicar migração
-  ou qualquer alteração na tabela `itens`, nem rodar `atualizar`. Se o modelo trocar no
-  meio, a recuperação refaz a previsão do banco inteiro e as duas sessões se atropelam.
-
-Como saber que terminou: `uv run pncp-collector medir`, tabela "Coleta (fase 2)". Tem de
-mostrar contratos com publicação até 04/12/2026 ou depois, "Compras sem itens" em 0 (ou
-só as que o PNCP recusou) e "Itens sem previsão" em 0. Confira também que não há processo
-`pncp-collector` rodando. Se a recuperação tiver sido interrompida, rode
-`uv run pncp-collector atualizar --ate precos` e espere acabar antes de mexer em `itens`.
-
-Quem terminar a recuperação (ou confirmar que terminou) apaga este aviso.
 
 | Fase | O que entrega | Situação |
 |---|---|---|
 | 0 | Casa arrumada | pronta |
 | 1 | Um comando roda tudo, do começo à tabela final | pronta. A parte paga já rodou de verdade (envio e recolhimento); falta só recolher o último lote enviado |
-| 2 | Baixa só o que é novo no PNCP | pronta, falta conferência final. A recuperação do atraso ainda está baixando itens (roda sozinha; retoma com `atualizar --ate precos`) |
+| 2 | Baixa só o que é novo no PNCP | pronta, falta conferência final. Atraso recuperado em 2026-12-06 |
 | 3 | Para de confundir compra com seguro, locação e peça | não começou |
 | 4 | Leitura dos PDFs conferida | não começou |
 | 5 | Ligação com o documento e preço conferidos | não começou |
@@ -199,6 +182,36 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
   - `collection_runs.dataset` tem 20 caracteres: `contratos_alterados` tem 19.
   - Demais (primeiro dia define o ponto de partida; página que anda) estão no
     `MAPA_DO_CODIGO.md`, seção 5.
+
+### 2026-12-06, fase 2, fim da recuperação do atraso (mesma conversa)
+- Entregue: recuperação terminada às 11:38; `fix(banco): ...` (`8394ac7`); aviso da fase 3
+  retirado do painel.
+- Medido (`medir`, tabela "Coleta"; `collection_runs` 297 a 309):
+  - Contratos: publicação até 05/12 (a véspera). Atas: atualização até 05/12.
+  - Compras sem itens: 0. Itens sem previsão: 0.
+  - Rodada diária de capas (302, a segunda em dias seguidos): 75 chamadas para 6 dias
+    (3 por conjunto) = 0,017% de uma varredura completa; 17 minutos; 275 capas novas e
+    88 alteradas. Etapas 1 a 4 do dia, sem atraso acumulado: capas 17 min, itens e
+    classificar 3 min (140 compras, 2.703 itens).
+  - `itens` (297): 121.544 compras em 5h23, 0 falhas, 1.245.666 itens gravados, 127
+    itens com resultado a buscar de novo. `classificar` (298): 1.003.148 itens em 9 min.
+    `precos` (300 e 308): cerca de 14,6 mil preços buscados; lista de arquivos de 2.307
+    atas e 32.290 contratos (81.086 arquivos gravados), 0 erros.
+  - Preços-alvo: 30.369 → 33.974. 3.609 ainda sem linha em `price_status`: são os
+    novos, e ganham estado no próximo `publicar` (o `medir` os mostra como "sem estado"
+    até lá; não é regressão). Medidas de B iguais às do fim da fase 1 (807 de 817).
+  - Testes: 355 → 356.
+- Desvios do plano: nenhum novo.
+- Contratos alterados: nenhum.
+- Pendências para a próxima sessão: (b), (c) e (d) da entrada abaixo. A (a) fechou.
+- Armadilhas novas:
+  - `db.upsert` media o lote pelas colunas enviadas, mas o SQLAlchemy acrescenta um
+    parâmetro por linha para coluna com default em Python que não veio
+    (`arquivos.download_attempts`): 5.959 arquivos num lote do passo A passaram dos
+    65.535 parâmetros e a etapa `precos` parou (rodada 300). Corrigido: mede pelo total
+    de colunas do modelo.
+  - Rodar `atualizar` depois da meia-noite faz a rodada diária de capas antes de
+    retomar o resto: é o esperado.
 
 ### 2026-12-05, entre as fases 1 e 2, sessão plano com conferência final
 - Entregue: só documentação, nenhum código. Fase nova `fase-8-conferencia-final.md`;
