@@ -160,7 +160,11 @@ def upsert(session: Session, model: type[Base], rows: Sequence[dict[str, Any]]) 
         for column in model.__table__.columns
         if column.name in sent and column.name not in preserved
     ]
-    batch_size = max(1, MAX_BIND_PARAMS // max(1, len(sent)))
+    # Pelo total de colunas do modelo, nao pelas enviadas: o SQLAlchemy acrescenta um
+    # parametro por linha para cada coluna com default em Python que nao veio (ex.:
+    # `arquivos.download_attempts`). Contando so as enviadas, 5.959 arquivos de um lote
+    # do passo A passaram do limite em 2026-12-06.
+    batch_size = max(1, MAX_BIND_PARAMS // max(1, len(sent), len(model.__table__.columns)))
 
     for start in range(0, len(rows), batch_size):
         statement = insert(model).values(list(rows[start : start + batch_size]))
