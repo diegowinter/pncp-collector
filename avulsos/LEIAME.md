@@ -88,6 +88,9 @@ grava no banco (na tabela `scope_labels`); o resto só lê.
 | `despeja_rotulos.py` | Grava `data/export/fase3/rotulos.jsonl` (os rótulos com os campos do item), para explorar sem ir ao banco |
 | `explora_regras.py`, `lista_rotulos.py` | Medem uma regra candidata **só no treino**: em quantos itens bate e como os rótulos se repartem; listam as descrições de um rótulo |
 | `treina_offline.py` | Ensaio do treino do modelo de escopo a partir do arquivo, sem gravar modelo; com `--erros`, lista as compras derrubadas e o que passou indevidamente no teste |
+| `explora_objeto.py`, `passam_no_treino.py` | Medem **só no treino** regra candidata sobre o objeto da compra e o que ainda passa pelas regras sem ser o bem da categoria (de onde saiu a exclusão ampliada de viatura) |
+| `amostra_conferencia.py`, `confere_respostas.py` | Conferência em lote por subagentes Sonnet (2026-12-07): sorteia itens de interesse de todas as categorias por estrato (excluído, regra do item, regra do objeto, modelo, passa), sem mostrar a decisão do sistema, e compara as respostas (`data/export/fase3/conferencia/`). `--banco` compara com o que está gravado hoje |
+| `b_que_sairam.sql`, `depois.sql` | Linhas da auditoria B fora da publicação, com o motivo; como ficou o banco depois da aplicação |
 | `simula.py` | Refaz em memória a previsão dos itens que têm preço e diz o que mudaria: gabarito humano, preços-alvo por destino, linhas publicadas e da auditoria B que sairiam, documentos de compra que sai do caminho. **É o que se roda antes de mudar regra de escopo ou de exclusão** |
 
 ### `pacote_2026-11-29/` (vieram de `data/export/pacote_dados/`)

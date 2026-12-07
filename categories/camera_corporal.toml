@@ -37,3 +37,6 @@ generic = '^\W*c[aâ]meras?( de)?( v[ií]deos?)?\y'
 [scope]
 # compra e locacao entram; a fase 3 decide como separar
 nature = "ambos"
+# Nomes do bem no objeto da compra, para a regra geral de locacao (`_scope.toml`,
+# `[object_starts]`): so vale "locacao de <bem>". Texto sem acento e em minusculas.
+object_nouns = 'cameras? (corpora|operaciona|individua|portat)|body ?cam|\ycop\y'

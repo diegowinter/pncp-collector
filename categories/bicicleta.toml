@@ -20,3 +20,10 @@ patterns = [
 classes = [
     { tipo = "material", class_code = 653, confidence = "alta" },  # BICICLETA
 ]
+
+[scope]
+# So a compra do bem; locacao, servico e seguro ficam marcados no item (fase 3).
+nature = "aquisicao"
+# Nomes do bem no objeto da compra, para a regra geral de locacao (`_scope.toml`,
+# `[object_starts]`): so vale "locacao de <bem>". Texto sem acento e em minusculas.
+object_nouns = 'bicicleta'

@@ -254,7 +254,7 @@ def train_scope(
     classes = sorted(set(y))
     inside = oof[:, classes.index(AQUISICAO)]
 
-    ruled = [None if is_excluded(r.category, r.descricao) else rules.rule(r.category, r.descricao, r.unidade, r.estimado) for r in train]
+    ruled = [None if is_excluded(r.category, r.descricao) else rules.rule(r.category, r.descricao, r.unidade, r.estimado, r.objeto) for r in train]
     excluded = [is_excluded(r.category, r.descricao) for r in train]
     for category in sorted({r.category for r in train}):
         idx = [i for i, r in enumerate(train) if r.category == category]
@@ -300,18 +300,18 @@ def scopes_for(
     coberta em que nenhuma regra bateu, de uma vez."""
     out: list[tuple[str, str] | None] = []
     ask: list[int] = []
-    for n, (category, descricao, _objeto, unidade, estimado, _ms) in enumerate(items):
-        ruled = rules.rule(category, descricao, unidade, estimado)
+    for n, (category, descricao, objeto, unidade, estimado, _ms) in enumerate(items):
+        ruled = rules.rule(category, descricao, unidade, estimado, objeto)
         if ruled is None and model is not None and model.covers(category) and rules.nature(category) != scope_rules.SERVICO:
             out.append(None)
             ask.append(n)
         else:
-            out.append(ruled if ruled is not None else rules.decide(category, descricao, unidade, estimado))
+            out.append(ruled if ruled is not None else rules.decide(category, descricao, unidade, estimado, objeto=objeto))
     if ask:
         proba = model.predict_proba([features(*items[n]) for n in ask])
         for n, p in zip(ask, proba):
-            category, descricao, _objeto, unidade, estimado, _ms = items[n]
-            out[n] = rules.decide(category, descricao, unidade, estimado, p, model)
+            category, descricao, objeto, unidade, estimado, _ms = items[n]
+            out[n] = rules.decide(category, descricao, unidade, estimado, p, model, objeto)
     return out  # type: ignore[return-value]
 
 

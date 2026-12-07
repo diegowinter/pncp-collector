@@ -12,6 +12,31 @@
 # ACENTO e em MINUSCULAS. `starts` vale no comeco da descricao (depois de numero, traco
 # ou marcador); `contains`, em qualquer lugar.
 
+# Objeto da compra (fase 3, 2026-12-07). So e olhado quando o proprio item nao disse nada
+# (texto e unidade), e so o COMECO do objeto, depois da formula de abertura ("registro de
+# precos para futura contratacao de empresa especializada na prestacao de servicos de").
+# Nao vale quando o objeto ou o item falam em compra (`object_unless`): compra mista fica
+# para o modelo e para o PDF.
+# `{bem}` e trocado pelos nomes do bem da categoria do item (`scope.object_nouns` do
+# arquivo dela): a locacao so vale quando o objeto diz locacao DO BEM ("locacao de 8
+# viaturas", "locacao mensal de impressoras"). Sem isso a regra errava: "calca tatica" em
+# compra de "locacao de imovel", "municao" em "locacao de estande" (medido em amostra do
+# banco, 2026-12-07). A categoria que nao informa `object_nouns` nao usa a regra de locacao.
+# Medido no treino de viatura, nos 8.387 itens sem outra regra: locacao (sem amarrar ao
+# bem) batia em 179, com 14 rotulados "compra" que sao locacao anotada errado (preco
+# anual); seguro bate em 112, 0 compra.
+object_unless = 'aquisic|\ycompras?\y|\yadquir'
+# Trava do modelo: quando o objeto comeca por "aquisicao de <bem>" e nao fala de seguro,
+# locacao, peca nem manutencao, o modelo de escopo nao tira o item: fica `indefinido` e
+# segue para o PDF. Na conferencia por subagentes (2026-12-07) as 3 compras de verdade que
+# o modelo tirava em 100 eram assim ("onibus" em "aquisicao de veiculos tipo onibus").
+object_keeps = '(?:aquisic|compra\y)\S*(?: \S+){0,6}? {bem}'
+object_keeps_unless = 'seguro|apolice|locac|alugu|\ypecas?\y|manutenc|\ypneus?\y|leilao|alienac'
+
+[object_starts]
+locacao = '(?:locac|alugu)\S*(?: \S+){0,6}? {bem}'
+seguro = '(seguros?\y|apolice|cobertura securit)'
+
 [units]
 # Palavra inteira da unidade de medida. Medido no treino de viatura (2026-12-06): unidade
 # de tempo ou distancia pegou 0 compra em 1.546 itens; "ano" e "apolice", 0 em 167.

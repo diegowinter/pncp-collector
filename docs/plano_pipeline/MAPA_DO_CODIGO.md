@@ -107,8 +107,8 @@ sufixo `+preco` ou `+descricao`).
 | `avulsos/auditoria/` | scripts da auditoria de 05/12 e `carrega_vereditos.py` | ficam como registro |
 | `data/export/auditoria_2026-12-05/` | os **dados** da auditoria: lotes, instruções, vereditos `out_*.csv`, `*_keymap.pkl`, `scripts/rows.pkl` | ficam; os vereditos já estão em `audit_verdicts` |
 | `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo), 014 (estado inicial das categorias), 015 (fase 2: `capa_changed_at` em `atas` e `contratos`) e 016 (fase 3: `predicted_scope` e `scope_source` em `itens`, tabela `scope_labels`) | aplicadas pelo `init-db` |
-| `avulsos/fase3/` | `carrega_rotulos_escopo.py` (decisões → `scope_labels`), `despeja_rotulos.py`, `explora_regras.py` e `lista_rotulos.py` (medir regra candidata só no treino), `treina_offline.py` (ensaio do treino em arquivo, com a lista de erros do teste), `simula.py` (efeito do escopo nas linhas publicadas e na auditoria B, antes de regravar o banco), consultas `.sql` | registro; `simula.py` é o que se roda antes de mudar regra de escopo |
-| `data/export/fase3/` | `rotulos.jsonl` (os rótulos com os campos do item), `erros_teste.txt`, `simulacao.json`, os registros da aplicação (`aplica_*.log`, `medir_depois.log`) | ficam |
+| `avulsos/fase3/` | `carrega_rotulos_escopo.py` (decisões → `scope_labels`), `despeja_rotulos.py`, `explora_regras.py` e `lista_rotulos.py` (medir regra candidata só no treino), `treina_offline.py` (ensaio do treino em arquivo, com a lista de erros do teste), `simula.py` (efeito do escopo nas linhas publicadas e na auditoria B, antes de regravar o banco), `explora_objeto.py` e `passam_no_treino.py` (regra do objeto da compra e exclusão, medidas no treino), `amostra_conferencia.py` e `confere_respostas.py` (conferência em lote por subagentes Sonnet, de todas as categorias), consultas `.sql` | registro; `simula.py` é o que se roda antes de mudar regra de escopo |
+| `data/export/fase3/` | `rotulos.jsonl` (os rótulos com os campos do item), `erros_teste.txt`, `simulacao.json`, os registros da aplicação (`aplica*_*.log`, `medir_depois*.log`), `conferencia/` (lotes, chave, instruções e respostas dos subagentes de 2026-12-07; `piloto/` é o primeiro lote, antes de amarrar a regra do objeto ao bem) | ficam |
 | `avulsos/fase2/` | medições que decidiram a coleta incremental (`sonda_api.py`, `mede_atas.py`, `confere_igual.py`, consultas) | registro; `mede_atas.py` é o que a fase 8 repete em 30 dias |
 | `data/export/fase2/` | as páginas baixadas pela medição e o resultado (`medicao_atas.json`) | ficam |
 | `categories/` | definição de cada categoria | fonte única; ver `CONTRATOS.md`, seção 7 |
@@ -155,6 +155,11 @@ pacote decidiu, o resultado de cada remendo já está gravado na decisão
   qualquer regra de escopo, de exclusão ou de interesse por texto nos arquivos de
   categoria (`ItemClassifier.prediction_id`). Antes de editar regra, rode
   `avulsos/fase3/simula.py` (só leitura) e veja o efeito nas linhas publicadas.
+- O objeto da compra engana quando não fala do bem do item: "calça tática" em compra de
+  "locação de imóvel", "munição" em "locação de estande". Por isso a regra de locação
+  pelo objeto exige o nome do bem da categoria (`scope.object_nouns`). A fórmula de
+  abertura do objeto (`scope_rules._OBJECT_LEADING`) é frágil: ao mexer nela, conferir
+  com os testes e com `avulsos/fase3/explora_objeto.py`.
 - Os rótulos de escopo (`scope_labels`) nasceram de `price_status` ligado às decisões. Não
   dá para refazer a carga depois que a `publicar` rodou com o escopo ligado: a tabela é a
   fonte, e está no backup do banco.

@@ -9,14 +9,20 @@ a memória técnica das sessões.
 cada item a natureza dele (compra, locação, serviço, seguro, peça, usado) logo no começo,
 antes de gastar com PDF, e cada classe diz no arquivo dela qual natureza quer. Locação não
 é descartada: fica marcada, para um dia existir a classe "locação de veículo". No conjunto
-de prova, dos itens "viatura" que seguem em frente, 94 de cada 100 são compra de veículo
-(antes 45; meta 85), e só 0,6% das compras de verdade ficam para trás (limite 2%). Sua
-amostra de 300 descrições ficou igual (95,7%). A tabela final passou de 9.087 para 9.006
+de prova, dos itens "viatura" que seguem em frente, 96 de cada 100 são compra de veículo
+(antes 45; meta 85), e só 0,7% das compras de verdade ficam para trás (limite 2%). Sua
+amostra de 300 descrições ficou igual (95,7%). A tabela final passou de 9.087 para 8.990
 linhas: as que saíram são locação que estava sendo entregue como compra. Sem custo.
+**Segunda rodada (2026-12-07, a seu pedido):** o sistema passou a olhar também o título da
+compra, mas só quando o item não diz nada e o título fala em locação do próprio bem da
+classe ("locação de veículos"). Onze subagentes conferiram 1.020 itens de 11 classes sem
+ver a decisão do sistema: dos 516 itens tirados, 2 eram compra de verdade; a regra do
+título acertou 155 de 155. Achado para as fases finais: nas outras classes, cerca de 1 em
+cada 5 itens que seguem é peça avulsa ou serviço, não a compra do bem.
 **Dois pontos abaixo do plano:** arma não letal foi de 75 para 79 em cada 100 (meta 90): o
 que sobra é descrição genérica ("arma não letal", "granada"), que só o PDF resolve. E os
 PDFs que deixam de ser lidos ficaram em 35% (meta 40%). Os dois são revistos na
-conferência final.
+conferência final. A segunda rodada não mudou esses dois números.
 **Fase 2** (2026-12-06): o sistema pergunta
 ao PNCP só o que entrou ou mudou em cada dia, em vez de varrer tudo de novo. Atas e
 contratos estão em dia, até 05/12 (os contratos estavam parados em 24/09): entraram 405
@@ -97,6 +103,7 @@ opção marcada como padrão.
 | 2026-12-06 | Escopo marca, não descarta: locação, seguro e peça ficam marcados no item; viatura continua só compra, e um dia pode existir a classe "locação de veículo", descrita no arquivo dela |
 | 2026-12-06 | O escopo deve servir a todas as classes, não só a viatura e não letal; o ajuste fino das outras fica para as fases finais |
 | 2026-12-07 | Aplicar o escopo no banco inteiro (regravar a previsão de 10,9 milhões de itens) e publicar, sem etapa paga |
+| 2026-12-07 | Segunda rodada da fase 3: testar a regra pelo título da compra, com amostras maiores e de outras classes conferidas por subagentes Sonnet, e reaplicar no banco |
 
 ## 2. Diário técnico (para o agente)
 
@@ -114,6 +121,65 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
+
+### 2026-12-07, fase 3, sessão objeto da compra e conferência por subagentes
+- Entregue (commit `feat(classificar): usa o objeto da compra ...`), além das seis entregas
+  da entrada de baixo:
+  1. Regra pelo objeto da compra (`scope_source = regra:objeto`): só quando o item não
+     disse nada (texto e unidade), só no começo do objeto depois da fórmula de abertura
+     (`scope_rules.object_start`, 80 caracteres), e nunca quando objeto ou item falam em
+     aquisição/compra (`object_unless`). A locação só vale como "locação de <bem>", com o
+     bem da categoria (`scope.object_nouns`); categoria sem `object_nouns` não usa.
+  2. Unidade de tempo ou distância só marca `locacao` em categoria com `object_nouns`.
+  3. Trava do modelo (`object_keeps`): objeto que começa por "aquisição de <bem>", sem
+     seguro, locação, peça ou manutenção, faz o item ficar `indefinido` em vez de sair.
+  4. `[exclusion]` de viatura ampliado (fórmula antes do nome; tanque, carro maca,
+     aeronave, imóvel e outros). "caçamba basculante" entrou e saiu (tirava caminhão).
+  5. `[scope]` com `nature = "aquisicao"` e `object_nouns` em `equip_ti`,
+     `equip_comunicacao`, `drone_rpas`, `bicicleta`; `object_nouns` em `camera_corporal`.
+  6. Modelo de escopo retreinado: `escopo-20261207-154315`.
+  7. Conferência cega por 11 subagentes Sonnet: `avulsos/fase3/amostra_conferencia.py`
+     (sorteio por estrato) e `confere_respostas.py` (`--banco` usa a decisão gravada hoje).
+- Medido (`medir` em `data/export/fase3/medir_depois2.log`; antes = entrada de baixo):
+  - Viatura que é compra de veículo, no teste: 93,7% → 96,3%; 1.666 de 3.587 passam. Só
+    regras: 85,0% → 89,8%.
+  - Compras de verdade derrubadas (viatura): 10 → 12 de 1.617 (0,7%, meta até 2%). Das
+    12, 4 saem por `regra:objeto` e são locação rotulada como compra ("locação de
+    veículos pesados", "locação de ambulância").
+  - Não letal: 79,2% → 79,2% (0 de 137 derrubadas). Regra não melhora: o que sobra é
+    genérico ("arma não letal", "granada", "spray").
+  - Linhas certas de B que saíram: 1 de 660 (a mesma `B04-025`, esperando código). Saíram
+    com apontamento: 18 → 21; as 3 novas são `fora` na auditoria (caminhão e ambulância
+    em compra de locação, por `regra:objeto`).
+  - PDFs evitados: 35,4% → 35,1% (9.407 de 26.763; a trava devolve itens ao PDF).
+  - `export_rows`: 9.006 → 8.990. B (792 de 817): sem apontamento 67,4%; certas 94,6%;
+    preço errado 2,8%. Tirados só na exportação: 0. Itens sem previsão: 0.
+  - Conferência dos subagentes, 1.020 itens de 11 categorias, contra o banco depois da
+    reaplicação (`confere_respostas.py --banco --lista`): `regra_objeto` 155 de 155
+    confirmados fora (viatura 106, outras 49); `regra_item` 1 compra em 269; `modelo_sai`
+    (viatura) 1 compra em 92, 13 "não sei"; excluído de viatura 1 errado em 90; "passa":
+    viatura 3 de 111 não são compra, não letal 9 de 104, outras 44 de 199.
+  - Previsão do banco: 10.941.805 itens; `publicar`: 2.857 linhas. Testes: 381 → 385.
+- Desvios do plano:
+  - Regra do objeto sem amarra ao bem errava nas outras classes ("calça tática" em
+    "locação de imóvel", "munição" em "locação de estande"): por isso `{bem}`.
+  - As três correções finais (unidade, trava, caçamba) vieram de erros apontados pelos
+    subagentes na mesma amostra que depois as mede: os números da conferência são um
+    pouco otimistas. A fase 8 confere em linhas novas.
+  - Mantidos como estão, por decisão do pacote: moto triciclo excluído de viatura;
+    "DATAKIT" como peça em não letal.
+- Contratos alterados: seção 7 (`object_nouns`; `object_unless`, `object_keeps`,
+  `object_keeps_unless`, `[object_starts]` em `_scope.toml`); seção 11 (unidade só em
+  categoria alugável, passo `regra:objeto`, trava do modelo).
+- Fica para a conferência final:
+  - "Passa" nas outras classes: 44 de 199 não são compra do bem (peça e acessório avulso,
+    serviço com drone, curso). Lista em `data/export/fase3/conferencia/discordancias.txt`;
+    é o ajuste fino das outras classes (`[scope.starts]` de cada uma).
+  - Material da conferência em `data/export/fase3/conferencia/` (fora do git): refazer
+    com sorteio novo depois das fases 4 e 5.
+  - As 12 compras derrubadas no teste e os rótulos "aquisição" que são locação.
+- Armadilhas novas: regex de TOML se edita com a ferramenta de arquivo (heredoc perde
+  barra); mudar regra de escopo refaz o banco inteiro (1 h 10).
 
 ### 2026-12-06 e 07, fase 3, sessão escopo marcado no item
 - Entregue: as seis entregas, no commit `feat(classificar): ...` de encerramento.

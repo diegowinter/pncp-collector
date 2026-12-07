@@ -390,7 +390,9 @@ categoria (`rascunho` ... `ativa`) fica na tabela `categories`; o `init-db` inse
    leva adiante a natureza que quer. As regras gerais (unidade "mês", descrição que começa
    por "seguro", "locação", "serviço de") já valem para toda categoria
    (`categories/_scope.toml`); no arquivo da categoria entram só as dela: piso de preço
-   (`min_estimated_price`), começos de descrição que denunciam peça ou acessório
+   (`min_estimated_price`), os nomes do bem no título da compra (`object_nouns`: liga a
+   regra "locação de <bem>" pelo objeto e a unidade de tempo como locação; só para bem que
+   pode ser alugado), começos de descrição que denunciam peça ou acessório
    (`[scope.starts]`) e o que não é da categoria mesmo quando o modelo a escolhe
    (`[exclusion]`). Medir cada regra nos rótulos antes de ligar e rodar
    `avulsos/fase3/simula.py` (só lê) para ver o efeito. O modelo de escopo só vale para

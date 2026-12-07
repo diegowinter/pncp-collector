@@ -380,6 +380,8 @@ interest_pattern = 'proj[eé]til.*borracha'       # fase 3: descrição que ganh
 [scope]                          # fase 3: a natureza que a categoria QUER e as regras de escopo só dela
 nature = "aquisicao"             # "aquisicao" (só compra), "locacao" (só aluguel), "ambos" (os dois: camera_corporal),
                                  # "servico" (categoria que é serviço por natureza: aceita tudo)
+object_nouns = 'veiculo|viatura'  # nomes do bem no objeto da compra: liga a regra geral de locação pelo objeto,
+                                 # a unidade de tempo como locação e a trava do modelo (seção 11). Sem ele, nenhuma das três vale
 min_estimated_price = 5000       # abaixo disso não é o bem: escopo `outro`. Vale pelo preço estimado (etapa 3) e pelo homologado (etapa 4)
 
 [scope.starts]                   # começo da descrição que denuncia a natureza: escopo -> regex
@@ -434,6 +436,11 @@ código são montados dela: `item_rules.CATEGORIAS` = `categories.criteria()`,
 - `_scope.toml`: `[units]` (escopo -> palavras inteiras da unidade de medida), `[starts]`
   e `[contains]` (escopo -> regex), para todo item de qualquer categoria. As regras da
   categoria valem antes das gerais.
+- `_scope.toml`, objeto da compra: `[object_starts]` (escopo -> regex no começo do objeto,
+  depois da fórmula de abertura; `{bem}` é trocado pelo `scope.object_nouns` da categoria
+  do item, e a regra que cita `{bem}` não vale para a categoria que não o informa),
+  `object_unless` (se bate no objeto ou na descrição, a regra do objeto não vale: compra
+  mista), `object_keeps` e `object_keeps_unless` (a trava do modelo; seção 11).
 - Categoria nova de outra natureza (ex.: "locação de veículo") é um arquivo com
   `nature = "locacao"`: os itens já estão marcados `locacao` no banco. O que ela ainda
   precisa é do caminho de categoria nova (fase 7), porque o classificador de categorias
@@ -559,12 +566,22 @@ descartado na dúvida, e a dúvida se resolve com o PDF.
 1. `regra:inicio`: começo da descrição, regras da categoria e depois as gerais.
 2. `regra:texto`: qualquer lugar da descrição (`contains`).
 3. `regra:unidade`: palavra inteira da unidade de medida (`[units]` de `_scope.toml`).
+   A unidade de tempo ou distância só marca `locacao` na categoria que informa
+   `scope.object_nouns` (bem que pode ser alugado): balaclava com unidade "KM" é erro de
+   preenchimento.
+3a. `regra:objeto`: começo do objeto da compra (`scope_rules.object_start` tira a fórmula
+   "registro de preços para futura contratação de empresa especializada na prestação de
+   serviços de"). Só é olhado quando o próprio item não disse nada, e nunca quando o
+   objeto ou o item falam em aquisição (`object_unless`). `locacao` exige a locação **do
+   bem da categoria** ("locação de 8 viaturas"); `seguro` vale para toda categoria.
 4. `regra:piso_preco`: preço estimado maior que zero e abaixo de
    `scope.min_estimated_price` → `outro`.
 5. `regra:natureza`: categoria de natureza `servico` sem regra → `servico`.
 6. `modelo:<id>`: só nas categorias que o modelo cobre. P(aquisicao) a partir de
    `accept_at` → `aquisicao`; abaixo de `drop_below` → a classe mais provável que não é
-   compra; entre os dois → `indefinido`.
+   compra; entre os dois → `indefinido`. Trava: se o modelo tiraria o item e o objeto
+   começa por "aquisição de <bem da categoria>" sem falar de seguro, locação, peça ou
+   manutenção (`object_keeps`), o item fica `indefinido` e segue para o PDF.
 7. `sem_sinal` → `indefinido`.
 
 O escopo é gravado para **todo** item com descrição, de qualquer categoria (inclusive

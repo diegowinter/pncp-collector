@@ -11,6 +11,7 @@ from pncp_collector.scope_rules import (
     BY_NATURE,
     BY_START,
     BY_TEXT,
+    BY_OBJECT,
     BY_UNIT,
     INDEFINIDO,
     LOCACAO,
@@ -34,6 +35,7 @@ GENERAL = {
 CATEGORY_SCOPES = {
     "viatura": {
         "nature": "aquisicao",
+        "object_nouns": "veiculo",
         "min_estimated_price": 5000,
         "starts": {"peca": r"(pneus?|kit)\y"},
         "contains": {"outro": r"\yplaca\W{0,3}[a-z]{3}\W?[0-9][a-z0-9][0-9]{2}\y"},
@@ -175,6 +177,80 @@ def test_regras_dos_arquivos_de_categoria_carregam_e_marcam_sem_descartar():
     assert rules.rule("arma_nao_letal", "Espargidor de agente OC, 70 g", "UN", 35.0) is None
     # a unidade "servico" nao e regra: onibus de 940 mil veio com ela preenchida errado
     assert rules.rule("viatura", "Ônibus, 47 lugares", "SERVIÇO (SV)", 940259.6) is None
+
+
+def test_objeto_da_compra_so_decide_quando_o_item_nao_diz_nada_e_nao_ha_compra_no_texto():
+    rules = categories.scope()
+    rental = "Registro de preços para futura contratação de empresa especializada na locação de veículos para as secretarias"
+    assert rules.rule("viatura", "Veículo pick-up cabine dupla", "UN", 162000, rental) == (LOCACAO, BY_OBJECT)
+    assert rules.rule("viatura", "Caminhão", "Unidade", 943999.92, "CONTRATAÇÃO DE JURÍDICA PARA PRESTAÇÃO DE SERVIÇO DE LOCAÇÃO DE VEÍCULOS PESADOS") == (
+        LOCACAO,
+        BY_OBJECT,
+    )
+    assert rules.rule("viatura", "Veículo sedan", "UN", 90000, "Contratação de seguro veicular para a frota") == (SEGURO, BY_OBJECT)
+    # vale para qualquer categoria: a regra e geral
+    assert rules.rule("drone_rpas", "Drone com câmera térmica", "UN", 90000, "Locação de drones para monitoramento") == (LOCACAO, BY_OBJECT)
+    # so vale a locacao DO BEM da categoria; categoria sem `object_nouns` nao usa a regra
+    assert rules.rule("viatura", "Veículo sedan", "UN", 90000, "Locação de imóvel para a sede da secretaria") is None
+    assert rules.rule("vestuario_operacional", "Calça tática 6 bolsos", "UN", 173, "Locação de imóvel para servir como estadia") is None
+    assert rules.rule("municao", "Munição 9mm para treinamento", "UN", 7.7, "Locação de estande para práticas de disparos") is None
+    assert rules.rule("equip_ti", "Impressora multifuncional laser", "UN", 450, "Serviços de locação de impressoras para o legislativo") == (LOCACAO, BY_OBJECT)
+    assert rules.rule("equip_ti", "Notebook", "UN", 5938, "Locação de espaço para sessão solene") is None
+    # o item fala antes do objeto
+    assert rules.rule("viatura", "Seguro total do veículo", "UN", 90000, rental) == (SEGURO, BY_START)
+    # compra mista ou objeto de compra: a regra nao vale
+    assert rules.rule("viatura", "Veículo sedan", "UN", 90000, "Locação e aquisição de veículos para a frota municipal") is None
+    assert rules.rule("viatura", "Aquisição de veículo sedan", "UN", 90000, rental) is None
+    # so o comeco do objeto conta
+    assert rules.rule("viatura", "Veículo sedan", "UN", 90000, "Fornecimento de veículos zero km, vedada a locação") is None
+    assert rules.rule("viatura", "Veículo sedan", "UN", 90000, "Veículos novos com seguro total incluso") is None
+    assert rules.rule("viatura", "Veículo sedan", "UN", 90000, None) is None
+    assert rules.decide("viatura", "Veículo sedan", "UN", 90000, objeto=rental) == (LOCACAO, BY_OBJECT)
+
+
+def test_unidade_de_tempo_so_marca_locacao_em_categoria_que_pode_ser_alugada():
+    rules = categories.scope()
+    assert rules.rule("viatura", "Veículo tipo van", "Mês", 9000) == (LOCACAO, BY_UNIT)
+    assert rules.rule("equip_ti", "Impressora multifuncional", "Mês", 300) == (LOCACAO, BY_UNIT)
+    # balaclava com unidade "KM" e espargidor com unidade "MES": erro de preenchimento
+    assert rules.rule("vestuario_operacional", "Balaclava de combate a incêndio", "KM", 214.17) is None
+    assert rules.rule("arma_nao_letal", "Espargidor defensivo", "MES", 552.22) is None
+
+
+def test_modelo_nao_tira_item_de_compra_cujo_objeto_e_aquisicao_do_bem():
+    rules = categories.scope()
+    model = ScopeModel("escopo-x", ("aquisicao", "locacao"), {"viatura": (0.5, 0.5)})
+    out = (0.1, 0.9)
+    buy = "Registro de preços para futura e eventual aquisição de veículos tipo ônibus e micro ônibus"
+    assert rules.decide("viatura", "Ônibus fretamento 47 lugares", "UND", 1090566.67, out, model, buy) == (INDEFINIDO, "modelo:escopo-x")
+    assert rules.decide("viatura", "Ônibus fretamento 47 lugares", "UND", 1090566.67, out, model, "Serviços diversos") == (LOCACAO, "modelo:escopo-x")
+    assert rules.decide("viatura", "Ônibus", "UND", 1090566.67, out, model, "Aquisição de seguro para veículos da frota") == (LOCACAO, "modelo:escopo-x")
+    assert rules.decide("viatura", "Ônibus", "UND", 1090566.67, (0.9, 0.1), model, buy) == (AQUISICAO, "modelo:escopo-x")
+
+
+def test_exclusao_de_viatura_pega_maquina_depois_da_formula_de_abertura():
+    for descricao in (
+        "Aquisição de 01 (um) rolo compactador",
+        "Viatura tipo quadriciclo",
+        "Veículo - Tipo: Quadriciclo; Tração: 4 x 4",
+        "(ID-145046) Trator agrícola, zero quilômetro",
+        "Equipamento rodoviário tipo retroescavadeira",
+        "Aquisição de 01 (uma) pá carregadeira 0 (zero) hora",
+        "Tanque",
+        "Carro maca simples",
+        "Aeronave - tipo: helicóptero",
+    ):
+        assert item_rules.excluded("viatura", descricao), descricao
+    for descricao in (
+        "Caminhão trator 6x4",
+        "Caminhão tanque pipa 10.000 litros",
+        "Aquisição de 01 (um) veículo tipo sedan",
+        "Viatura tipo SUV caracterizada",
+        "Veículo tipo caminhão com caçamba basculante",
+        "Motocicleta 160 cc",
+        "Caçamba Volkswagen 24.280",
+    ):
+        assert not item_rules.excluded("viatura", descricao), descricao
 
 
 def test_arquivo_de_escopo_invalido_e_recusado(tmp_path):

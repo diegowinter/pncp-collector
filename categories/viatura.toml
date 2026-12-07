@@ -35,13 +35,20 @@ patterns = [
 # quadriciclo, embarcacao (decisoes do pacote de 29/11: todas "fora"). So no COMECO da
 # descricao: "caminhao trator" e "caminhao guincho com reboque" continuam viatura.
 # Medido no treino (2026-12-06): 0 compra de veiculo em 324 itens. Texto sem acento.
-starts = '(trator|mini ?trator|retro ?escavadeira|escavadeira|mini ?escavadeira|pa carregadeira|mini ?carregadeira|motoniveladora|rolo compactador|empilhadeira|implemento|rocadeira|quadriciclo|triciclo|reboque|semi-?reboque|carretinha|carreta\y|lancha|embarcac|barco|bote\y|moto aquatica|jet ?ski|motor de popa)'
+# Ampliado em 2026-12-07: a formula que vem antes do nome ("aquisicao de 01 (um)",
+# "viatura tipo", "veiculo - tipo:", "id-123)") e mais bens que nao sao veiculo (tanque,
+# carro maca, aeronave, imovel). Medido no treino, nos itens que
+# passavam: 110 "outro bem" e 2 rotulados compra ("tanque", com confianca baixa).
+starts = '(?:contrapartida )?(?:aquisicao (?:e instalacao )?(?:de |do |da )?(?:um |uma |\d+ ?(?:\(\w+\) ?)?)?(?:equipamentos? (?:agricolas? )?tipo )?|id-?\d+\) ?|catmat \w+ |tipo: |equipamento rodoviario tipo |maquina |viatura (?:caracterizada )?tipo |veiculo (?:motorizado |utilitario |ciclomotor de 3 rodas )?(?:do )?tipo:? |veiculo - tipo: |moto |[a-z]\) |\d+ \(\w+\) )?(?:trator|mini ?trator|micro ?trator|retro ?escavadeira|escavadeira|mini ?escavadeira|(?:mini )?pa[ -]carregadeira|mini ?carregadeira|motoniveladora|rolo compactador|empilhadeira|implemento|rocadeira|quadriciclo|triciclo|reboque|semi-?reboque|carretinha|carretao|carretas?\y|lancha|embarcac|barco|bote\y|moto aquatica|jet ?ski|motor de popa|tanque|carro maca|plantadeira|distribuidor de|motocultivador|triturador|elevador|grupo gerador|guinchos? de aeronave|aeronave|helicoptero|terreno|imovel|estofado|grade aradora|guindaste|guincho hidraulico|aparelho)'
 
 [scope]
 # Viatura e COMPRA de veiculo. Locacao, seguro, manutencao e peca ficam marcados com a
 # natureza deles (nao sao descartados): uma categoria "locacao de veiculo" seria outro
 # arquivo, com nature = "locacao". Regras gerais em _scope.toml; aqui so as de veiculo.
 nature = "aquisicao"
+# Nomes do bem no objeto da compra, para a regra geral de locacao (`_scope.toml`,
+# `[object_starts]`): so vale "locacao de <bem>". Texto sem acento e em minusculas.
+object_nouns = 'veiculo|viatura|automove|caminh|ambulanc|onibus|micro-?onibus|frota|motocicleta|carros?\y|pick-?up|picape|vans?\y|utilitario'
 # Abaixo disto nao e o veiculo (seguro, peca, servico). Valor do remendo de 29/11; medido
 # no treino pelo preco ESTIMADO: 6 compras em 5.310 itens.
 min_estimated_price = 5000

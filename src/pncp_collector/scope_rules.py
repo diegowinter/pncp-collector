@@ -29,6 +29,7 @@ do arquivo dela (formato em docs/plano_pipeline/CONTRATOS.md, secao 7).
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import re
@@ -52,9 +53,12 @@ MODEL_PREFIX = "modelo:"
 BY_START = RULE_PREFIX + "inicio"
 BY_TEXT = RULE_PREFIX + "texto"
 BY_UNIT = RULE_PREFIX + "unidade"
+BY_OBJECT = RULE_PREFIX + "objeto"
 BY_FLOOR = RULE_PREFIX + "piso_preco"
 BY_NATURE = RULE_PREFIX + "natureza"
 NO_SIGNAL = "sem_sinal"
+#: nas regras do objeto da compra, onde entram os nomes do bem da categoria
+BEM = "{bem}"
 
 #: quanto do comeco da descricao a regra de "comeco" olha
 START_CHARS = 60
@@ -76,6 +80,40 @@ def start_of(plain_text: str) -> str:
     return _LEADING.sub("", plain_text)[:START_CHARS]
 
 
+#: o que vem antes do assunto no objeto da compra: "registro de precos para futura e
+#: eventual contratacao de empresa especializada na prestacao de servicos de ..."
+_OBJECT_LEADING = re.compile(
+    r"^\W*(?:"
+    r"o objeto (?:da|do|desta|deste) (?:presente )?\w+ (?:e|consiste n?a) (?:a )?|"
+    r"constitui objeto \w+ \w+ (?:a )?|"
+    r"registro de precos? (?:para |visando |objetivando )?(?:a |o )?(?:(?:futuras?|eventua(?:l|is)|e|ou|possivel|possiveis)(?:\(s\))? )*|"
+    r"pregao \w+ (?:para )?|"
+    r"portal de compras publicas\W+|srp\W+sistema de registro de precos\W+|"
+    r"contratac(?:ao|oes) (?:emergencial )?(?:de |da )?(?:empresas?|pessoa juridica|juridica|servicos?)?"
+    r"(?: especializadas?)?(?: (?:para|em|na|no|de|do|visando)(?: a| o)?)? ?|"
+    r"prestac(?:ao|oes) (?:de |dos? )?servicos? (?:continuos? |continuados? |comuns? )?(?:de |para )?|"
+    r"servicos? (?:continuos? |continuados? |comuns? )?(?:de |para )?|"
+    r"fornecimento de |execucao d[eo]s? |(?:futuras?|eventua(?:l|is))(?: e| ou)? |a "
+    r")*"
+)
+OBJECT_CHARS = 80
+
+
+def object_start(plain_text: str) -> str:
+    """O comeco do objeto da compra (ja em `plain`), sem a formula de abertura: e onde as
+    regras de `object_starts` batem. So o comeco conta: "aquisicao de veiculos ...
+    vedada a locacao" nao e locacao."""
+    return _OBJECT_LEADING.sub("", plain_text)[:OBJECT_CHARS]
+
+
+@functools.lru_cache(maxsize=8192)
+def _object_text(objeto: str) -> tuple[str, str]:
+    """(objeto em `plain`, comeco dele). O mesmo objeto se repete em todos os itens da
+    compra: por isso o cache."""
+    whole = plain(objeto)
+    return whole, object_start(whole)
+
+
 def compile_rule(pattern: str) -> re.Pattern[str]:
     """Regex do arquivo de categoria (sintaxe do Postgres: `\\y` = fronteira de palavra),
     escrita para o texto ja sem acento e em minusculas."""
@@ -95,6 +133,15 @@ class CategoryScope:
     #: (escopo, regex) que vale no comeco da descricao / em qualquer lugar dela
     starts: tuple[tuple[str, re.Pattern[str]], ...] = ()
     contains: tuple[tuple[str, re.Pattern[str]], ...] = ()
+    #: regras gerais do objeto da compra ja com o bem desta categoria no lugar de
+    #: `{bem}` (`scope.object_nouns`); sem `object_nouns`, so as que nao citam o bem
+    object_starts: tuple[tuple[str, re.Pattern[str]], ...] = ()
+    #: a categoria informou `object_nouns`: o bem dela pode ser alugado. So nela a
+    #: unidade de tempo ou distancia marca locacao (balaclava com unidade "KM" e erro de
+    #: preenchimento, nao aluguel)
+    rentable: bool = False
+    #: objeto que diz "aquisicao de <bem>": o modelo nao tira o item, deixa `indefinido`
+    object_keeps: re.Pattern[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -150,18 +197,28 @@ class ScopeRules:
     starts: tuple[tuple[str, re.Pattern[str]], ...] = ()
     contains: tuple[tuple[str, re.Pattern[str]], ...] = ()
     by_category: Mapping[str, CategoryScope] = field(default_factory=dict)
+    #: se bate no objeto, `object_keeps` nao vale
+    object_keeps_unless: re.Pattern[str] | None = None
+    #: a categoria sem arquivo ou sem `[scope]` (`outros`): so as regras gerais
+    default: CategoryScope = field(default_factory=CategoryScope)
+    #: se bate no objeto ou na descricao do item, a regra do objeto nao vale (compra mista)
+    object_unless: re.Pattern[str] | None = None
     #: muda quando qualquer regra muda: entra no identificador da previsao
     signature: str = ""
 
     def category(self, name: str | None) -> CategoryScope:
-        return self.by_category.get(name or "", _DEFAULT)
+        return self.by_category.get(name or "", self.default)
 
     def nature(self, name: str | None) -> str:
         return self.category(name).nature
 
-    def rule(self, category: str | None, descricao: str | None, unit: str | None, estimated: float | None) -> tuple[str, str] | None:
+    def rule(
+        self, category: str | None, descricao: str | None, unit: str | None, estimated: float | None, objeto: str | None = None
+    ) -> tuple[str, str] | None:
         """(escopo, fonte) pela primeira regra que bate, ou None. As regras da categoria
-        valem antes das gerais; o tipo mais especifico (seguro, locacao) antes do piso."""
+        valem antes das gerais; o tipo mais especifico (seguro, locacao) antes do piso.
+        O objeto da compra so e olhado depois que o proprio item nao disse nada, e nunca
+        quando o objeto ou o item falam em aquisicao (`object_unless`)."""
         own = self.category(category)
         text = plain(descricao)
         head = start_of(text)
@@ -173,8 +230,15 @@ class ScopeRules:
                 return scope, BY_TEXT
         for token in unit_tokens(unit):
             scope = self.units.get(token) or self.units.get(token.rstrip("s"))
-            if scope:
+            if scope and (scope != LOCACAO or own.rentable):
                 return scope, BY_UNIT
+        if objeto and own.object_starts:
+            whole, head = _object_text(objeto)
+            unless = self.object_unless
+            if unless is None or not (unless.search(whole) or unless.search(text)):
+                for scope, pattern in own.object_starts:
+                    if pattern.match(head):
+                        return scope, BY_OBJECT
         floor = own.min_estimated_price
         if floor is not None and estimated is not None and 0 < float(estimated) < float(floor):
             return OUTRO, BY_FLOOR
@@ -188,26 +252,38 @@ class ScopeRules:
         estimated: float | None,
         proba: Sequence[float] | None = None,
         model: ScopeModel | None = None,
+        objeto: str | None = None,
     ) -> tuple[str, str]:
         """(escopo, fonte) de um item. `proba` e a resposta do modelo de escopo para o
         item, quando a categoria e coberta por ele e nenhuma regra bateu."""
-        ruled = self.rule(category, descricao, unit, estimated)
+        ruled = self.rule(category, descricao, unit, estimated, objeto)
         if ruled is not None:
             return ruled
         if self.nature(category) == SERVICO:
             return SERVICO, BY_NATURE
         if model is not None and proba is not None and model.covers(category):
             accept_at, drop_below = model.thresholds[category]
-            return model_scope(proba, model.classes, accept_at, drop_below), MODEL_PREFIX + model.model_id
+            scope = model_scope(proba, model.classes, accept_at, drop_below)
+            if scope not in (AQUISICAO, INDEFINIDO) and self._object_buys(category, objeto):
+                scope = INDEFINIDO
+            return scope, MODEL_PREFIX + model.model_id
         return INDEFINIDO, NO_SIGNAL
+
+    def _object_buys(self, category: str | None, objeto: str | None) -> bool:
+        """O objeto da compra comeca por "aquisicao de <bem da categoria>" e nao fala de
+        seguro, locacao, peca ou manutencao? Entao o modelo nao tira o item."""
+        keeps = self.category(category).object_keeps
+        if not objeto or keeps is None:
+            return False
+        whole, head = _object_text(objeto)
+        if self.object_keeps_unless is not None and self.object_keeps_unless.search(whole):
+            return False
+        return keeps.match(head) is not None
 
     def below_floor(self, category: str | None, price: float | None) -> bool:
         """O preco (homologado) esta abaixo do piso da categoria?"""
         floor = self.category(category).min_estimated_price
         return floor is not None and price is not None and 0 < float(price) < float(floor)
-
-
-_DEFAULT = CategoryScope()
 
 
 def accepts(nature: str, scope: str | None) -> bool:
@@ -256,10 +332,35 @@ def _patterns(table: Mapping[str, Any] | None, where: str) -> tuple[tuple[str, r
     return tuple(found)
 
 
-def category_scope(scope: Mapping[str, Any] | None, where: str = "[scope]") -> CategoryScope:
-    """O `[scope]` de um arquivo de categoria, conferido e compilado."""
+def _object_patterns(general: Mapping[str, Any] | None, nouns: str | None, where: str) -> tuple[tuple[str, re.Pattern[str]], ...]:
+    """As regras gerais do objeto para uma categoria: `{bem}` vira os nomes do bem dela;
+    a regra que cita `{bem}` nao vale para a categoria que nao os informou."""
+    table = {}
+    for scope, pattern in (general or {}).items():
+        if BEM in pattern:
+            if not nouns:
+                continue
+            pattern = pattern.replace(BEM, f"(?:{nouns})")
+        table[scope] = pattern
+    return _patterns(table, where)
+
+
+def _keeps(pattern: str | None, nouns: str | None, where: str) -> re.Pattern[str] | None:
+    if not pattern or (BEM in pattern and not nouns):
+        return None
+    try:
+        return compile_rule(pattern.replace(BEM, f"(?:{nouns})"))
+    except re.error as exc:
+        raise ValueError(f"{where}: regex invalida em object_keeps: {exc}") from exc
+
+
+def category_scope(
+    scope: Mapping[str, Any] | None, where: str = "[scope]", object_starts: Mapping[str, Any] | None = None, object_keeps: str | None = None
+) -> CategoryScope:
+    """O `[scope]` de um arquivo de categoria, conferido e compilado. `object_starts` sao
+    as regras gerais do objeto da compra (`_scope.toml`)."""
     scope = scope or {}
-    unknown = set(scope) - {"nature", "min_estimated_price", "starts", "contains"}
+    unknown = set(scope) - {"nature", "min_estimated_price", "starts", "contains", "object_nouns"}
     if unknown:
         raise ValueError(f"{where}: campos desconhecidos: {sorted(unknown)}")
     nature = scope.get("nature", AQUISICAO)
@@ -268,18 +369,25 @@ def category_scope(scope: Mapping[str, Any] | None, where: str = "[scope]") -> C
     floor = scope.get("min_estimated_price")
     if floor is not None and (isinstance(floor, bool) or not isinstance(floor, (int, float)) or floor <= 0):
         raise ValueError(f"{where}: min_estimated_price tem de ser um numero positivo")
+    nouns = scope.get("object_nouns")
+    if nouns is not None and (not isinstance(nouns, str) or not nouns.strip()):
+        raise ValueError(f"{where}: object_nouns tem de ser uma regex")
     return CategoryScope(
         nature=nature,
         min_estimated_price=float(floor) if floor is not None else None,
         starts=_patterns(scope.get("starts"), f"{where}.starts"),
         contains=_patterns(scope.get("contains"), f"{where}.contains"),
+        object_starts=_object_patterns(object_starts, nouns, f"{where}.object_nouns"),
+        rentable=bool(nouns),
+        object_keeps=_keeps(object_keeps, nouns, f"{where}.object_nouns"),
     )
 
 
 def build_rules(general: Mapping[str, Any], category_scopes: Mapping[str, Mapping[str, Any]]) -> ScopeRules:
-    """`general` e o conteudo de `_scope.toml` (`units`, `starts`, `contains`);
+    """`general` e o conteudo de `_scope.toml` (`units`, `starts`, `contains`,
+    `object_starts`, `object_unless`);
     `category_scopes` e categoria -> `[scope]` cru do arquivo dela."""
-    unknown = set(general) - {"units", "starts", "contains"}
+    unknown = set(general) - {"units", "starts", "contains", "object_starts", "object_unless", "object_keeps", "object_keeps_unless"}
     if unknown:
         raise ValueError(f"_scope.toml: campos desconhecidos: {sorted(unknown)}")
     units: dict[str, str] = {}
@@ -288,12 +396,26 @@ def build_rules(general: Mapping[str, Any], category_scopes: Mapping[str, Mappin
             raise ValueError(f"_scope.toml [units]: escopo desconhecido {scope!r}")
         for word in words:
             units[plain(word)] = scope
+    unless = general.get("object_unless")
+    if unless is not None and not isinstance(unless, str):
+        raise ValueError("_scope.toml: object_unless tem de ser uma regex")
+    try:
+        object_unless = compile_rule(unless) if unless else None
+    except re.error as exc:
+        raise ValueError(f"_scope.toml: regex invalida em object_unless: {exc}") from exc
+    object_starts = general.get("object_starts") or {}
+    _object_patterns(object_starts, "bem", "_scope.toml [object_starts]")  # confere as regex
+    keeps = general.get("object_keeps")
+    _keeps(keeps, "bem", "_scope.toml")
     canonical = json.dumps({"general": general, "categories": category_scopes}, sort_keys=True, ensure_ascii=False, default=str)
     return ScopeRules(
         units=units,
         starts=_patterns(general.get("starts"), "_scope.toml [starts]"),
         contains=_patterns(general.get("contains"), "_scope.toml [contains]"),
-        by_category={name: category_scope(raw, f"{name}.toml [scope]") for name, raw in category_scopes.items()},
+        object_unless=object_unless,
+        object_keeps_unless=compile_rule(general["object_keeps_unless"]) if general.get("object_keeps_unless") else None,
+        by_category={name: category_scope(raw, f"{name}.toml [scope]", object_starts, keeps) for name, raw in category_scopes.items()},
+        default=category_scope({}, "_scope.toml", object_starts, keeps),
         signature=hashlib.md5(canonical.encode()).hexdigest()[:8],
     )
 
@@ -303,6 +425,7 @@ __all__ = [
     "AQUISICAO",
     "BY_FLOOR",
     "BY_NATURE",
+    "BY_OBJECT",
     "BY_START",
     "BY_TEXT",
     "BY_UNIT",
@@ -329,6 +452,7 @@ __all__ = [
     "compile_rule",
     "meta_tokens",
     "model_scope",
+    "object_start",
     "plain",
     "start_of",
     "unit_tokens",
