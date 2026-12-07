@@ -149,6 +149,13 @@ class MemoryRepo:
             if k in compra_keys
         ]
 
+    def items_for_prediction(self, compra_keys):
+        return [
+            (k, n, it["descricao"], self.compras_objeto.get(k, ""), it.get("unidade"), it.get("estimado"), it.get("ms"))
+            for (k, n), it in self.itens.items()
+            if k in compra_keys
+        ]
+
     def update_item_predictions(self, rows):
         for r in rows:
             self.itens[(r["compra_key"], r["numero_item"])].update(r)
@@ -205,9 +212,10 @@ def test_previsao_grava_categoria_confianca_interesse_e_retoma(world):
     repo, clf, _ = world
     repo.compras_objeto = {"c1": "aquisicao de viaturas", "c2": "merenda escolar"}
     repo.itens = {
-        ("c1", 1): {"descricao": "VEICULO   tipo SUV novo"},
+        ("c1", 1): {"descricao": "VEICULO   tipo SUV novo", "unidade": "UN", "estimado": 180000.0},
         ("c1", 2): {"descricao": "Pneu veiculo automotivo"},
         ("c2", 1): {"descricao": "Arroz tipo 1 5kg"},
+        ("c1", 3): {"descricao": "VEICULO tipo SUV novo com motorista", "unidade": "Mês", "estimado": 9000.0},
     }
     with pytest.raises(FileNotFoundError):
         clf.predict()
@@ -221,11 +229,18 @@ def test_previsao_grava_categoria_confianca_interesse_e_retoma(world):
     assert suv["predicted_interest"] > Decimal("0.5")
     assert repo.itens[("c2", 1)]["predicted_category"] == "outros"
     assert repo.itens[("c2", 1)]["predicted_interest"] < Decimal("0.5")
-    assert summary["items"] == 3 and summary["compras"] == 2
+    assert summary["items"] == 4 and summary["compras"] == 2
     assert repo.runs[-1]["dataset"] == "previsao_itens"
+    # fase 3 do plano: o escopo e gravado ao lado da categoria. Sem modelo de escopo
+    # salvo, so as regras decidem; o que nenhuma regra pega fica `indefinido`
+    assert (suv["predicted_scope"], suv["scope_source"]) == ("indefinido", "sem_sinal")
+    rental = repo.itens[("c1", 3)]
+    assert rental["predicted_category"] == "viatura"  # a locacao nao sai da categoria: fica marcada
+    assert (rental["predicted_scope"], rental["scope_source"]) == ("locacao", "regra:unidade")
+    assert suv["predicted_model"] == clf.prediction_id() and "+esem-r" in suv["predicted_model"]
     # retomada: nada a fazer com o mesmo modelo
     assert clf.predict()["items"] == 0
-    assert clf.predict(refresh=True)["items"] == 3
+    assert clf.predict(refresh=True)["items"] == 4
 
 
 def test_normalizacao_usada_na_previsao_bate_com_a_das_etiquetas():

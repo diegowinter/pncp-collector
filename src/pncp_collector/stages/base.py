@@ -19,7 +19,7 @@ from .. import categories as category_files
 from ..config import Settings, settings as default_settings
 from ..db import build_engine, build_session_factory, create_schema
 from ..publish import load_targets
-from ..publish_rules import Price
+from ..publish_rules import Price, in_scope
 from ..stage_db import StageRepository
 
 STOPPED_BUDGET = "teto"
@@ -98,7 +98,10 @@ class Targets:
         return self._cache[1]
 
     def compra_keys(self, scope: Scope) -> list[str]:
-        return sorted({price.compra_key for price in self.prices(scope)})
+        """As compras em que as etapas 5 a 7 trabalham: as que tem preco-alvo DENTRO do
+        escopo (fase 3 do plano). Compra so com locacao, seguro ou peca nao baixa PDF."""
+        rules = category_files.scope()
+        return sorted({price.compra_key for price in self.prices(scope) if in_scope(price, rules)})
 
     def reset(self) -> None:
         self._cache = None

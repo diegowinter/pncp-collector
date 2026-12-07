@@ -383,6 +383,20 @@ categoria (`rascunho` ... `ativa`) fica na tabela `categories`; o `init-db` inse
    mostrou os 47 falsos.
 7. **Coleta.** `detalhar` (passos C, A e D) pega sozinho os itens que passaram a ter
    interesse; as fases 6 a 8 seguem a fila normal.
+8. **Escopo (desde 2026-12-06).** No `[scope]` do arquivo, dizer a natureza que a categoria
+   quer: `nature = "aquisicao"` (só compra), `"locacao"` (só aluguel), `"ambos"` ou
+   `"servico"` (categoria que é serviço por natureza). O item nunca é descartado por ser
+   locação, seguro ou peça: fica marcado em `itens.predicted_scope`, e a categoria só
+   leva adiante a natureza que quer. As regras gerais (unidade "mês", descrição que começa
+   por "seguro", "locação", "serviço de") já valem para toda categoria
+   (`categories/_scope.toml`); no arquivo da categoria entram só as dela: piso de preço
+   (`min_estimated_price`), começos de descrição que denunciam peça ou acessório
+   (`[scope.starts]`) e o que não é da categoria mesmo quando o modelo a escolhe
+   (`[exclusion]`). Medir cada regra nos rótulos antes de ligar e rodar
+   `avulsos/fase3/simula.py` (só lê) para ver o efeito. O modelo de escopo só vale para
+   categoria com ao menos 300 exemplos rotulados de cada lado (`scope_labels`); hoje,
+   só `viatura`. Mudar regra refaz a previsão do banco inteiro no próximo `atualizar`.
+   Formato em `docs/plano_pipeline/CONTRATOS.md`, seções 7 e 11.
 
 Na câmera corporal: 1.330 descrições rotuladas por US$ 0,17 (219 da vizinhança do nome e
 1.111 de "body", "câmera", "câmera vídeo" e dock station), 20 delas da categoria. Cinco

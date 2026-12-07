@@ -346,6 +346,10 @@ class Item(Base, StampMixin):
     predicted_interest: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), index=True)
     predicted_model: Mapped[str | None] = mapped_column(String(80))
     predicted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Plano do pipeline, fase 3: a natureza do item (`scope_rules.SCOPES`) e quem decidiu
+    # (`regra:<nome>`, `modelo:<id>`, `sem_sinal`). Nulo = previsao anterior a fase 3.
+    predicted_scope: Mapped[str | None] = mapped_column(String(20))
+    scope_source: Mapped[str | None] = mapped_column(String(60))
 
     # Passo C: quando o resultado deste item foi buscado (None = ainda nao). Por item,
     # e nao so por compra, porque com o filtro do classificador so parte dos itens da
@@ -793,6 +797,33 @@ class PackageReview(Base):
     #: quantos precos a descricao cobre
     offers: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ScopeLabel(Base):
+    """Rotulo de escopo de um item (plano do pipeline, fase 3): o que o item e, segundo
+    quem decidiu com o documento na frente. Treino e medida do escopo saem daqui.
+
+    `label`: `aquisicao` (compra do bem da categoria), `locacao`, `servico`, `seguro`,
+    `peca`, `usado`, `outro_bem` (compra de um bem que nao e da categoria: trator,
+    reboque, airsoft), `preco_baixo` (fora pelo piso de preco, tipo nao identificado) e
+    `vago` (compra do bem, mas a descricao nao diz qual). `split`: `treino` ou `teste`,
+    pela regra fixa de GABARITO.md, secao 3; o `teste` nunca treina."""
+
+    __tablename__ = "scope_labels"
+
+    compra_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    numero_item: Mapped[int] = mapped_column(Integer, primary_key=True)
+    category: Mapped[str] = mapped_column(String(40))
+    label: Mapped[str] = mapped_column(String(20))
+    split: Mapped[str] = mapped_column(String(10))
+    #: package_reviews | catalogo_automatico; categoria nova acrescenta a origem dela
+    source: Mapped[str] = mapped_column(String(40))
+    description_key: Mapped[str | None] = mapped_column(String(12))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+Index("ix_scope_labels_category", ScopeLabel.category, ScopeLabel.split)
 
 
 class AuditVerdict(Base, StampMixin):

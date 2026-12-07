@@ -30,13 +30,31 @@ patterns = [
     'ambul[aâ]ncia',
 ]
 
+[exclusion]
+# Descricao que nao e viatura mesmo quando o modelo a escolhe: maquina, reboque, triciclo,
+# quadriciclo, embarcacao (decisoes do pacote de 29/11: todas "fora"). So no COMECO da
+# descricao: "caminhao trator" e "caminhao guincho com reboque" continuam viatura.
+# Medido no treino (2026-12-06): 0 compra de veiculo em 324 itens. Texto sem acento.
+starts = '(trator|mini ?trator|retro ?escavadeira|escavadeira|mini ?escavadeira|pa carregadeira|mini ?carregadeira|motoniveladora|rolo compactador|empilhadeira|implemento|rocadeira|quadriciclo|triciclo|reboque|semi-?reboque|carretinha|carreta\y|lancha|embarcac|barco|bote\y|moto aquatica|jet ?ski|motor de popa)'
+
 [scope]
-# Piso de preco e unidades de locacao: valores do remendo de 29/11 (passo1_lotes.py do pacote).
-# service_field_excludes e proposta de CONTRATOS.md. Nenhum codigo le isto ainda: fase 3.
+# Viatura e COMPRA de veiculo. Locacao, seguro, manutencao e peca ficam marcados com a
+# natureza deles (nao sao descartados): uma categoria "locacao de veiculo" seria outro
+# arquivo, com nature = "locacao". Regras gerais em _scope.toml; aqui so as de veiculo.
 nature = "aquisicao"
+# Abaixo disto nao e o veiculo (seguro, peca, servico). Valor do remendo de 29/11; medido
+# no treino pelo preco ESTIMADO: 6 compras em 5.310 itens.
 min_estimated_price = 5000
-rental_units = ["mes", "meses", "mensal", "mensalidade", "km", "quilometro", "diaria", "dia", "hora", "h", "hr", "hs"]
-service_field_excludes = true
+
+[scope.starts]
+# Medido no treino: peca 1 compra em 116; transporte 0 em 75.
+peca = '(pecas?|pneus?|baterias?|acessorios?|kit|oleo|filtro|capota|carroceria|bau)\y'
+servico = '(servicos? de |contratacao de )?(transporte|frete|fretamento)\y'
+
+[scope.contains]
+# Veiculo ja identificado por placa: e seguro, manutencao ou venda de usado, nunca a
+# compra do veiculo novo. Medido no treino: 1 compra em 3.367 itens.
+outro = '\yplaca\W{0,3}[a-z]{3}\W?[0-9][a-z0-9][0-9]{2}\y'
 
 [catalog]
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por

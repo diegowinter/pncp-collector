@@ -22,6 +22,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from . import scope_rules
+
 __all__ = [
     "Category",
     "CategoryError",
@@ -32,13 +34,14 @@ __all__ = [
     "criteria",
     "default_dir",
     "load",
+    "scope",
     "sieve_pattern",
 ]
 
 OUTROS = "outros"
 COVER_GROUPS_FILE = "_cover_groups.toml"
+SCOPE_FILE = "_scope.toml"
 CRITERION_SEPARATOR = " NAO ENTRA: "
-NATURES = ("aquisicao", "servico", "ambos")
 
 _TOP_KEYS = {
     "name",
@@ -49,6 +52,7 @@ _TOP_KEYS = {
     "criterion",
     "sieve",
     "rule",
+    "exclusion",
     "scope",
     "target",
     "matching",
@@ -75,9 +79,13 @@ class Category:
     sieve: tuple[str, ...] = ()
     #: (nome inequivoco, comeco de acessorio, comeco generico) ou None
     rule: tuple[str, str, str] | None = None
+    #: descricao que NAO e da categoria mesmo quando o modelo a escolhe: regex para o
+    #: comeco da descricao (`starts`) e para qualquer lugar dela (`contains`)
+    exclusion: dict[str, str] = field(default_factory=dict)
     scope: dict[str, Any] = field(default_factory=dict)
     #: itens que entram como alvo da categoria sem o classificador os ter posto nela:
-    #: `extra_pattern` (qualquer categoria prevista) e `from_categories` {categoria: regex}
+    #: `extra_pattern` (qualquer categoria prevista) e `from_categories` {categoria: regex};
+    #: `interest_pattern`: descricao que ganha interesse 1 na previsao, para chegar a ser alvo
     target: dict[str, Any] = field(default_factory=dict)
     matching: dict[str, Any] = field(default_factory=dict)
     catalog: dict[str, Any] = field(default_factory=dict)
@@ -180,13 +188,25 @@ def _parse(path: Path) -> Category:
             raise fail(f"regex invalida {pattern!r}: {exc}") from exc
 
     scope = dict(data.get("scope") or {})
-    if scope.get("nature", "aquisicao") not in NATURES:
-        raise fail(f"scope.nature tem de ser um de {NATURES}")
+    try:
+        scope_rules.category_scope(scope)
+    except ValueError as exc:
+        raise fail(str(exc)) from exc
+    exclusion = dict(data.get("exclusion") or {})
+    unknown = set(exclusion) - {"starts", "contains"}
+    if unknown:
+        raise fail(f"[exclusion]: campos desconhecidos: {sorted(unknown)}")
+    for pattern in exclusion.values():
+        try:
+            scope_rules.compile_rule(pattern)
+        except re.error as exc:
+            raise fail(f"regex invalida {pattern!r}: {exc}") from exc
     target = dict(data.get("target") or {})
-    unknown = set(target) - {"extra_pattern", "from_categories"}
+    unknown = set(target) - {"extra_pattern", "from_categories", "interest_pattern"}
     if unknown:
         raise fail(f"[target]: campos desconhecidos: {sorted(unknown)}")
-    for pattern in (target.get("extra_pattern"), *(target.get("from_categories") or {}).values()):
+    target_patterns = (target.get("extra_pattern"), target.get("interest_pattern"), *(target.get("from_categories") or {}).values())
+    for pattern in target_patterns:
         if pattern:
             try:
                 re.compile(pattern.replace(r"\y", r"\b"))
@@ -208,6 +228,7 @@ def _parse(path: Path) -> Category:
         secondary_groups=tuple(data.get("secondary_groups") or ()),
         sieve=sieve,
         rule=rule,
+        exclusion=exclusion,
         scope=scope,
         target=target,
         matching=dict(data.get("matching") or {}),
@@ -274,3 +295,24 @@ def catalog_class_rows(directory: Path | str | None = None) -> list[dict[str, An
         for c in load(directory).values()
         for row in c.catalog.get("classes") or ()
     ]
+
+
+def scope(directory: Path | str | None = None) -> scope_rules.ScopeRules:
+    """As regras de escopo: as gerais de `_scope.toml` mais o `[scope]` de cada categoria
+    (`scope_rules.ScopeRules`). Arquivo geral ausente = sem regra geral."""
+    folder = Path(directory) if directory else default_dir()
+    categories = load(folder)
+    path = folder / SCOPE_FILE
+    stamp = (path.stat().st_mtime_ns, path.stat().st_size) if path.exists() else None
+    return _scope(str(folder), stamp, tuple(c.config_hash for c in categories.values()))
+
+
+@lru_cache(maxsize=8)
+def _scope(directory: str, stamp: tuple | None, hashes: tuple) -> scope_rules.ScopeRules:
+    folder = Path(directory)
+    path = folder / SCOPE_FILE
+    try:
+        general = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        return scope_rules.build_rules(general, {name: c.scope for name, c in load(folder).items()})
+    except (ValueError, tomllib.TOMLDecodeError) as exc:
+        raise CategoryError(f"{SCOPE_FILE}: {exc}") from exc

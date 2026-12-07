@@ -4,7 +4,9 @@ import hashlib
 from datetime import date
 from decimal import Decimal
 
-from pncp_collector import categories
+from dataclasses import replace
+
+from pncp_collector import categories, scope_rules
 from pncp_collector.categories import Category
 from pncp_collector.item_rules import normalize_descricao
 from pncp_collector.match_rules import CASADO, FRACO, GRUPO, NO_DOCUMENT, PENDENTE
@@ -14,6 +16,7 @@ from pncp_collector.publish_rules import (
     BY_AUTOMATIC,
     BY_PACKAGE,
     CASAR,
+    CLASSIFICAR,
     CODIFICAR,
     DENTRO,
     FORA,
@@ -27,9 +30,10 @@ from pncp_collector.publish_rules import (
     decide,
     decide_all,
     enrichment_key,
-    is_rental_unit,
+    in_scope,
     package_keys,
     resolve,
+    scope_gate,
     scope_reason,
     target_category,
     target_rules,
@@ -45,7 +49,7 @@ VIATURA = Category(
     order=1,
     includes="veiculo",
     export_group="Viatura",
-    scope={"nature": "aquisicao", "min_estimated_price": 5000, "rental_units": ["mes", "km", "diaria", "hora"]},
+    scope={"nature": "aquisicao", "min_estimated_price": 5000},
     catalog={"classes": [{"tipo": "material", "class_code": 14419}]},
 )
 NAO_LETAL = Category(
@@ -57,6 +61,7 @@ NAO_LETAL = Category(
 )
 CAMERA = Category(name="camera_corporal", order=3, includes="camera", scope={"nature": "ambos"})
 CATEGORIES = {c.name: c for c in (VIATURA, NAO_LETAL, CAMERA)}
+SCOPE_RULES = scope_rules.build_rules({}, {c.name: c.scope for c in CATEGORIES.values()})
 
 
 def price(item=1, category="viatura", descricao="Veiculo Pick-up 4x4", status=CASADO, reason=None, valor="250000.5", unidade="UN"):
@@ -168,16 +173,6 @@ def test_motivo_de_fora_cai_na_gaveta_da_lista_fechada():
     assert scope_reason("peça", "pneu") == "fora_escopo:peca"
     assert scope_reason("manutenção preventiva", None) == "fora_escopo:servico"
     assert scope_reason(None, None) == "fora_escopo:outro"
-
-
-def test_unidade_de_locacao_e_palavra_inteira_sem_acento_e_com_plural():
-    units = ["mes", "km", "diaria", "hora"]
-    assert is_rental_unit("MÊS", units)
-    assert is_rental_unit("Diárias", units)
-    assert is_rental_unit("valor por km rodado", units)
-    assert not is_rental_unit("UNIDADE", units)
-    assert not is_rental_unit("Mesa", units)
-    assert not is_rental_unit(None, units)
 
 
 # --- decisao da etapa automatica ----------------------------------------------------------------
@@ -299,23 +294,82 @@ def test_descricao_nova_espera_a_etapa_automatica():
     assert out.description_key == keys_of(p, context([p])).base
 
 
-def test_decisao_automatica_aplica_a_regra_de_unidade_e_de_piso_por_preco():
+def test_decisao_automatica_publica_com_confianca_baixa():
     auto = dict(decided_by=BY_AUTOMATIC, code_confidence="baixa", code_source=BY_MODEL, item_kind=None, enriched_description=None)
-    for p, reason in (
-        (price(unidade="Mês"), "fora_escopo:locacao"),
-        (price(valor="4999.99"), "fora_escopo:outro"),
-        (price(), None),
-    ):
-        key = keys_of(p, context([p])).base
-        out = decide(p, context([p], [decision(key, **auto)]))
-        assert out.reason == reason
-    publicado = out.row
+    p = price()
+    key = keys_of(p, context([p])).base
+    publicado = decide(p, context([p], [decision(key, **auto)])).row
     assert (publicado["confianca_codigo"], publicado["codigo_atribuido_por"]) == ("baixa", BY_MODEL)
     assert publicado["descricao_enriquecida"] == ""
-    # a decisao do pacote ja embutiu a regra por descricao: nao e refeita por preco
-    p = price(valor="4999.99")
+
+
+def test_porta_de_escopo_para_o_preco_antes_do_pdf_e_grava_a_natureza():
+    """Fase 3: a natureza vem da etapa `classificar`; a publicacao so a le. O preco para
+    com o motivo mesmo sem casamento e mesmo com decisao `dentro` do pacote."""
+    for scope, reason in (("locacao", "fora_escopo:locacao"), ("seguro", "fora_escopo:seguro"), ("peca", "fora_escopo:peca"), ("outro", "fora_escopo:outro")):
+        for status in (CASADO, None, PENDENTE):
+            p = replace(price(status=status), scope=scope, scope_source="regra:unidade")
+            key = keys_of(price(), context([price()])).base
+            out = decide(p, context([p], [decision(key)], scope_rules=SCOPE_RULES))
+            assert (out.stage, out.status, out.reason) == (CLASSIFICAR, PriceState.RETIDO, reason)
+            assert "regra:unidade" in out.detail and out.row is None
+            assert not in_scope(p, SCOPE_RULES)
+
+
+def test_item_indefinido_sem_escopo_ou_de_compra_segue_adiante():
+    for scope in (None, "indefinido", "aquisicao"):
+        p = replace(price(), scope=scope)
+        key = keys_of(p, context([p])).base
+        assert scope_gate(p, SCOPE_RULES) is None and in_scope(p, SCOPE_RULES)
+        assert decide(p, context([p], [decision(key)], scope_rules=SCOPE_RULES)).status == PriceState.PUBLICADO
+    # sem as regras no contexto a porta fica desligada
+    assert decide(replace(price(), scope="locacao"), context([price()], [decision(key)])).status == PriceState.PUBLICADO
+
+
+def test_categoria_decide_a_natureza_que_quer():
+    """A locacao nao e descartada: fica marcada, e a categoria diz se a quer."""
+    rental = replace(price(category="camera_corporal"), scope="locacao")
+    assert in_scope(rental, SCOPE_RULES)  # camera_corporal: nature = "ambos"
+    only_rental = scope_rules.build_rules({}, {"locacao_veiculo": {"nature": "locacao"}})
+    assert in_scope(replace(price(category="locacao_veiculo"), scope="locacao"), only_rental)
+    buy = replace(price(category="locacao_veiculo"), scope="aquisicao")
+    assert scope_gate(buy, only_rental)[1] == "fora_escopo:aquisicao"
+
+
+def test_piso_de_preco_vale_pelo_homologado_na_etapa_precos():
+    p = replace(price(valor="4999.99"), scope="aquisicao")
     key = keys_of(p, context([p])).base
-    assert decide(p, context([p], [decision(key)])).status == PriceState.PUBLICADO
+    out = decide(p, context([p], [decision(key)], scope_rules=SCOPE_RULES))
+    assert (out.stage, out.status, out.reason) == (PRECOS, PriceState.RETIDO, "fora_escopo:outro")
+    assert "5000" in out.detail
+    # categoria sem piso nao tem essa porta
+    barato = replace(price(category="arma_nao_letal", valor="90.00"), scope="aquisicao")
+    assert in_scope(barato, SCOPE_RULES)
+
+
+def test_decisao_automatica_fora_por_classe_de_servico_nao_derruba_item_que_e_compra():
+    """A decisao ja gravada como `fora` so pela classe de servico deixa de valer para o
+    preco cujo item a etapa `classificar` marcou como compra: fica retido por codigo."""
+    auto = dict(scope_final=FORA, decided_by=BY_AUTOMATIC, item_kind=None, item_code=None, catalog_tipo="servico",
+                note="classe de servico do catalogo: COMERCIALIZACAO - AUTOMOVEL")  # fmt: skip
+    for scope, reason in (("aquisicao", "sem_codigo"), ("indefinido", "fora_escopo:servico"), (None, "fora_escopo:servico")):
+        p = replace(price(), scope=scope, scope_source="modelo:escopo-x")
+        key = keys_of(p, context([p])).base
+        out = decide(p, context([p], [decision(key, **auto)], scope_rules=SCOPE_RULES))
+        assert (out.stage, out.status, out.reason) == (CODIFICAR, PriceState.RETIDO, reason)
+    # a decisao do pacote (revisor com o PDF na frente) continua valendo
+    out = decide(p, context([p], [decision(key, scope_final=FORA, note="seguro de frota", catalog_tipo="servico")], scope_rules=SCOPE_RULES))
+    assert out.reason == "fora_escopo:seguro"
+
+
+def test_classe_de_servico_em_item_que_e_compra_fica_dentro_sem_codigo():
+    """"Comercializacao - Automovel" para um veiculo: o errado e o codigo, nao o escopo."""
+    keys = package_keys("viatura", "Veiculo sedan zero km", None, None)
+    found = ("servico", 77, "COMERCIALIZACAO - AUTOMOVEL", 5, "alta")
+    assert automatic_decision(VIATURA, keys, found, CLASSES).scope_final == FORA
+    assert automatic_decision(VIATURA, keys, found, CLASSES, item_scope="indefinido").scope_final == FORA
+    d = automatic_decision(VIATURA, keys, found, CLASSES, item_scope="aquisicao")
+    assert (d.scope_final, d.item_code, d.class_code) == (DENTRO, None, None) and "item de compra" in d.note
 
 
 def test_decisao_automatica_sem_codigo_fica_retida():

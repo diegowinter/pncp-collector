@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from . import categories as category_files
 from .publish_rules import Context, Decision, Price, target_category, target_rules
 
 _DECISION_FIELDS = tuple(Decision.__dataclass_fields__)
@@ -47,6 +48,8 @@ def load_targets(
                 match_status=row[11],
                 match_reason=row[12],
                 material_ou_servico=row[13],
+                scope=row[14] if len(row) > 14 else None,
+                scope_source=row[15] if len(row) > 15 else None,
             )
         )
     return prices
@@ -83,4 +86,5 @@ def load_context(repo: Any, categories: Mapping[str, Any], prices: Sequence[Pric
         waiting_files=waiting,
         listed_files=frozenset(listed),
         open_for_model=frozenset(key for offers in open_offers.values() for key in offers),
+        scope_rules=category_files.scope(),
     )

@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from . import categories
+from . import categories, scope_rules
 from .categories import OUTROS
 from .models import LabelStatus
 
@@ -48,6 +48,8 @@ __all__ = [
     "build_item_questions",
     "build_item_state",
     "decide_item",
+    "excluded",
+    "forces_interest",
     "normalize_descricao",
     "rule_category",
     "sieve_regex",
@@ -94,6 +96,55 @@ def rule_category(descricao: str, objeto: str | None = None) -> str | None:
         if objeto and generic.search(descricao) and include.search(objeto):
             return category
     return None
+
+
+# Exclusao por texto (`[exclusion]` do arquivo da categoria): descricao que NAO e da
+# categoria mesmo quando o modelo a escolhe (trator e reboque em `viatura`, simulacro e
+# spray de silicone em `arma_nao_letal`). Regex escrita para o texto sem acento e em
+# minusculas (`scope_rules.plain`): `starts` vale no comeco da descricao, depois de
+# numero, marcador e "item 3 -"; `contains`, em qualquer lugar dela. O item excluido vai
+# para `outros`, sem interesse. So a descricao decide: excluir pelo objeto da compra
+# tirava bastao de verdade de compra que tambem tinha airsoft (medido em 2026-12-06).
+_EXCLUSION_KEYS = ("starts", "contains")
+
+
+def _exclusions() -> dict[str, tuple[re.Pattern[str] | None, ...]]:
+    found = {}
+    for name, category in categories.load().items():
+        patterns = tuple(category.exclusion.get(key) for key in _EXCLUSION_KEYS)
+        if any(patterns):
+            found[name] = tuple(scope_rules.compile_rule(p) if p else None for p in patterns)
+    return found
+
+
+_EXCLUSIONS = _exclusions()
+
+
+def excluded(category: str, descricao: str) -> bool:
+    """A descricao esta na exclusao por texto desta categoria?"""
+    rule = _EXCLUSIONS.get(category)
+    if rule is None:
+        return False
+    starts, contains = rule
+    text = scope_rules.plain(descricao)
+    if starts is not None and starts.match(scope_rules.start_of(text)):
+        return True
+    return contains is not None and contains.search(text) is not None
+
+
+# Interesse por texto (`target.interest_pattern`): descricao que o classificador costuma
+# deixar em `outros` ou abaixo do limiar e que e alvo de uma categoria ("projetil nao
+# letal de borracha", "lancador 40 mm"). Ganha interesse 1 na previsao, para ter o
+# resultado buscado; quem a poe na categoria e o `[target]` (`publish_rules`).
+_INTEREST = tuple(
+    _compile(category.target["interest_pattern"])
+    for category in categories.load().values()
+    if category.target.get("interest_pattern")
+)
+
+
+def forces_interest(descricao: str) -> bool:
+    return any(pattern.search(descricao) for pattern in _INTEREST)
 
 
 def sieve_regex() -> re.Pattern[str]:

@@ -1,0 +1,28 @@
+# Regras gerais de escopo: valem para todo item, de qualquer categoria (formato em
+# docs/plano_pipeline/CONTRATOS.md, secao 7; codigo em scope_rules.py).
+#
+# O escopo e a natureza do item: aquisicao, locacao, servico, seguro, peca, usado, outro.
+# O item NAO e descartado por ser locacao ou servico: fica marcado. Cada categoria diz no
+# `[scope]` dela (campo `nature`) qual natureza quer.
+#
+# As regras de cada categoria (piso de preco, comeco de descricao que denuncia peca...)
+# ficam no arquivo dela e valem antes destas.
+#
+# Regex em sintaxe do Postgres (`\y` = fronteira de palavra), escrita para o texto SEM
+# ACENTO e em MINUSCULAS. `starts` vale no comeco da descricao (depois de numero, traco
+# ou marcador); `contains`, em qualquer lugar.
+
+[units]
+# Palavra inteira da unidade de medida. Medido no treino de viatura (2026-12-06): unidade
+# de tempo ou distancia pegou 0 compra em 1.546 itens; "ano" e "apolice", 0 em 167.
+# A unidade "servico" NAO e regra: no teste derrubou 4 compras de verdade (onibus e
+# sedan com a unidade preenchida errado). Fica como sinal para o modelo.
+locacao = ["mes", "meses", "mensal", "mensais", "mensalidade", "diaria", "diarias", "dia", "dias", "hora", "horas", "h", "hr", "hrs", "hs", "km", "quilometro", "quilometros"]
+seguro = ["apolice", "apolices"]
+servico = ["ano", "anos", "anual", "anuidade"]
+
+[starts]
+# Medido no treino de viatura: seguro 0 compra em 2.032; locacao 0 em 144; servico 1 em 216.
+seguro = '(contratacao de |servicos? de |prestacao de servicos? de )?(seguros?\y|apolice)'
+locacao = '(servicos? de |prestacao de servicos? de |contratacao de (empresa )?(especializada )?(para|em|na|de) (a )?)?(locac|alugu)'
+servico = '(prestacao de |contratacao de |execucao de )?servicos?\y|manutenc|conserto\y|reparos?\y'

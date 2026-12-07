@@ -36,7 +36,7 @@ from .files import (
     render_extraction_summary,
 )
 from .gemini import GeminiError
-from .item_classifier import ItemClassifier, render_predict_summary, render_train_summary
+from .item_classifier import ItemClassifier, render_predict_summary, render_scope_summary, render_train_summary
 from .item_labeling import SLICES, ItemLabeler, render_label_summary
 from .matching import ItemMatcher, ModelMatcher, render_match_summary, render_model_match_summary
 from .models import LabelStatus, TriageStatus
@@ -458,6 +458,30 @@ def treinar_itens(
         raise typer.Exit(code=2)
     stats = ItemClassifier(settings, console).train(holdout=holdout, class_weight=class_weight)
     render_train_summary(console, stats)
+
+
+@app.command("treinar-escopo", hidden=True)
+def treinar_escopo(
+    limite: Annotated[
+        float | None,
+        typer.Option(
+            "--limite",
+            help="Quanto das compras de verdade o escopo pode derrubar na validacao (ex.: 0.015). "
+            "Padrao: PNCP_SCOPE_MAX_FALSE_DROP.",
+        ),
+    ] = None,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Fase 3 do plano: treina o modelo de escopo (compra, locacao, servico, seguro, peca,
+    usado) com os rotulos de `scope_labels`, mede no conjunto de teste gravado la e salva
+    em PNCP_MODELS_DIR. So banco e disco.
+
+    Depois do treino todo item fica sem previsao atual: o proximo `atualizar` (etapa
+    `classificar`) refaz o banco inteiro, cerca de 1 hora.
+    """
+    _setup_logging(verbose)
+    stats = ItemClassifier(settings, console).train_scope(max_false_drop=limite)
+    render_scope_summary(console, stats)
 
 
 @app.command("prever-itens", hidden=True)
@@ -931,7 +955,7 @@ def medir() -> None:
     """Compara o estado atual com a lista de conferencia e imprime as metas do plano:
     ponto de partida (2026-12-05), valor de agora, meta e de onde vem o numero."""
     from . import categories as category_files
-    from .measure import BASELINE, GOAL_CALLS_PERCENT, GOALS, collect, collection_report
+    from .measure import BASELINE, GOAL_CALLS_PERCENT, GOALS, collect, collection_report, scope_measures
     from .publish import load_targets
     from .stages import build_scope
 
@@ -941,10 +965,15 @@ def medir() -> None:
         targets = load_targets(repo, category_files.load(), scope.categories, scope.min_interest)
         data = collect(repo, targets)
         coleta = collection_report(repo)
+        escopo = scope_measures(repo, targets, category_files.load(), scope.categories, scope.min_interest)
     report = data["b"]
     rates = report.rates
     source_b = f"auditoria B, {report.kept} de {report.total} linhas (com peso)"
-    viatura = 100.0 * data["viatura_inside"] / data["viatura_decided"] if data["viatura_decided"] else None
+    # desde a fase 3 a medida e por item, no conjunto de teste de `scope_labels`
+    # (GABARITO.md, secao 3); a conta antiga, por preco com decisao, fica no rodape
+    viatura_test = escopo["report"].get("viatura") or {}
+    viatura = 100.0 * viatura_test["purchase_share"] if viatura_test.get("purchase_share") is not None else None
+    viatura_old = 100.0 * data["viatura_inside"] / data["viatura_decided"] if data["viatura_decided"] else None
     lost = data["without_status"] + data["held_without_reason"]
 
     table = Table(title="Metas do plano")
@@ -969,7 +998,8 @@ def medir() -> None:
         _percent(BASELINE["viatura_compra"]),
         _percent(viatura),
         _percent(GOALS["viatura_compra"]),
-        f"{_count(data['viatura_inside'])} de {_count(data['viatura_decided'])} precos de viatura casados e decididos",
+        f"teste de escopo: {_count(viatura_test.get('kept', 0))} de {_count(viatura_test.get('n', 0))} itens passam "
+        f"(conta antiga, por preco com decisao: {_percent(viatura_old)})",
     )
     table.add_row("Preco errado na entrega", _percent(BASELINE["preco_errado"]), _percent(rates["preco_errado"]), _percent(GOALS["preco_errado"]), source_b)
     table.add_row(
@@ -1005,6 +1035,57 @@ def medir() -> None:
         "As taxas da auditoria B valem para as linhas dela que continuam publicadas e iguais; "
         "linha que mudou so entra depois de conferida de novo (GABARITO.md, secao 4)."
     )
+
+    table = Table(title="Escopo (fase 3): no conjunto de teste, dos itens que passam, quantos sao compra do bem")
+    for column, justify in (("Medida", "left"), ("Partida", "right"), ("Agora", "right"), ("Meta", "right"), ("De onde vem", "left")):
+        table.add_column(column, justify=justify)
+    share = lambda value: None if value is None else 100.0 * value  # noqa: E731
+    for name, title in (("viatura", 'Itens "viatura" de compra que sao compra de veiculo'), ("arma_nao_letal", "Itens nao letais que sao do escopo")):
+        m = escopo["report"].get(name)
+        if m is None:
+            continue
+        table.add_row(
+            title,
+            _percent(BASELINE[f"escopo_{name}"]),
+            _percent(share(m["purchase_share"])),
+            _percent(GOALS[f"escopo_{name}"]),
+            f"{_count(m['kept'])} de {_count(m['n'])} itens de teste passam",
+        )
+        table.add_row(
+            f"    compras de verdade derrubadas ({name})",
+            "nao medido",
+            f"{_percent(share(m['false_drop']))} ({_count(m['true_dropped'])} de {_count(m['true'])})",
+            f"ate {_percent(GOALS['compras_derrubadas'])}",
+            "rotulo `aquisicao` do teste",
+        )
+    right = 100.0 * report.removed_right / report.essential_right if report.essential_right else None
+    table.add_row(
+        "Linhas certas da auditoria B que sairam da publicacao",
+        "0",
+        f"{_percent(right)} ({_count(report.removed_right)} de {_count(report.essential_right)})",
+        f"ate {_percent(GOALS['certas_derrubadas'])}",
+        "auditoria B, certas em escopo, casamento e preco",
+    )
+    table.add_row(
+        "Documentos lidos de compra que saiu do caminho (PDF que nao seria mais lido)",
+        "0",
+        f"{_percent(escopo['files_avoided_percent'])} ({_count(escopo['files_avoided'])} de {_count(escopo['files_read'])})",
+        f"ao menos {_percent(GOALS['pdfs_evitados'])}",
+        f"{_count(escopo['targets_in_scope'])} de {_count(data['targets'])} precos-alvo seguem",
+    )
+    table.add_row(
+        "Precos tirados por regra so na exportacao",
+        f"{_count(BASELINE['so_na_exportacao'])}",
+        f"{_count(escopo['export_only_rules'])}",
+        f"{_count(GOALS['so_na_exportacao'])}",
+        "`price_status`: unidade ou piso aplicados em `codificar` ou `publicar`",
+    )
+    console.print(table)
+    if escopo["test_rows_with_scope"] < escopo["test_rows"]:
+        console.print(
+            f"Escopo gravado em {_count(escopo['test_rows_with_scope'])} de {_count(escopo['test_rows'])} itens de teste: "
+            "os demais contam como antes da fase 3 (rode `atualizar --so classificar`)."
+        )
 
     yesterday = date.today() - timedelta(days=1)
     table = Table(title="Coleta (fase 2)")

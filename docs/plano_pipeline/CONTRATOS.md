@@ -8,8 +8,11 @@ diferentes não inventem nomes diferentes para a mesma coisa. A fase 0 pôs em v
 arquivo de categoria e as tabelas de categorias, da lista de conferência e das migrações.
 A fase 1 pôs em vigor as oito etapas, os comandos novos, o teto de gasto e as três tabelas
 do caminho do preço (estado do preço, tabela de exportação e decisão por descrição). A
-fase 2 pôs em vigor a busca só do que é novo no PNCP: os nomes dela estão na seção 10. O
-que continua como **proposta** são as colunas das fases 3, 4 e 5 e o comando `categoria`.
+fase 2 pôs em vigor a busca só do que é novo no PNCP: os nomes dela estão na seção 10. A
+fase 3 pôs em vigor o **escopo**: cada item ganha, além da classe, a natureza dele
+(compra, locação, serviço, seguro, peça, usado). O item de locação não é descartado, fica
+marcado; cada classe diz no arquivo dela qual natureza quer (seção 11). O que continua
+como **proposta** são as colunas das fases 4 e 5 e o comando `categoria`.
 Você não precisa ler o resto, a não ser que queira opinar em algum nome.
 
 ## Detalhe (para o agente)
@@ -32,7 +35,7 @@ Ordem fixa (`stages.STAGE_NAMES`). O nome é o que `atualizar --so` e `--ate` ac
 |---|---|---|---|---|
 | 1 | `capas` | API de consulta do PNCP, busca por data de atualização | `atas`, `contratos`, `compras` | `pipeline.Collector.collect_delta` (desde a fase 2; seção 10). Só o que foi incluído ou alterado nos dias que faltam. Não começa nem retoma varredura completa |
 | 2 | `itens` | API de detalhe | `itens` | `Detailer._fetch_itens` e `_persist_compras`, para toda compra com `items_status` pendente ou em erro: a compra nova e a que a etapa `capas` devolveu à fila (seção 10) |
-| 3 | `classificar` | `itens` | `itens.predicted_*` | `item_classifier.ItemClassifier.predict` |
+| 3 | `classificar` | `itens` | `itens.predicted_*` (categoria, interesse e, desde a fase 3, `predicted_scope` e `scope_source`) | `item_classifier.ItemClassifier.predict`; o escopo é de `scope_rules` e `scope_classifier` (seção 11) |
 | 4 | `precos` | API de detalhe | `itens_resultados`, `arquivos`, `detail_status` | `Detailer.run(steps="CAD", min_interest=limiar)` |
 | 5 | `pdfs` | `arquivos` | arquivos em disco, `file_extractions` | `files.FileDownloader`, `ItemExtractor.submit_batches` e `collect_batches` |
 | 6 | `casar` | `itens_resultados`, `file_extractions` | `item_matches`, `item_match_status` | `matching.ItemMatcher`; `ModelMatcher._submit` e `_collect` (sem esperar o lote) |
@@ -59,7 +62,10 @@ class Stage:
   campo `[target]` do arquivo de uma categoria ativa. As etapas 5 a 7 chamam classes cuja
   unidade de trabalho é a compra: trabalham nas compras que têm preço-alvo (como as
   "fatias" faziam). Quem filtra por item é a `publicar`, e só preço-alvo ganha linha em
-  `price_status`.
+  `price_status`. Desde a fase 3, as etapas 5 a 7 só trabalham nas compras que têm
+  preço-alvo **dentro do escopo** (`publish_rules.in_scope`; `stages.base.Targets.
+  compra_keys`); o preço-alvo fora do escopo continua na lista só para ganhar a linha
+  `retido` com o motivo (seção 11).
 - `Budget(day_limit, month_limit, spent_day, spent_month)`: `remaining` é o menor dos dois
   saldos; `affordable(custo unitário)` diz quantas unidades cabem. O custo entra no
   momento do **envio**, pelo custo médio já pago da unidade (arquivo, pedido de
@@ -204,6 +210,25 @@ depois `B2`, `B3`... ou `piloto:<categoria>`.
 
 Carga de 05/12 por `avulsos/auditoria/carrega_vereditos.py` (idempotente): B 817, A 48, C 40.
 
+**`scope_labels`** (`em vigor desde a fase 3`; ORM `models.ScopeLabel`; migração 016): o
+rótulo de escopo de um **item**, dado por quem decidiu com o documento na frente. É de
+onde saem o treino e a medida do escopo. Chave `(compra_key, numero_item)`.
+
+| Coluna | Conteúdo |
+|---|---|
+| `category` | categoria de que o item era alvo quando foi rotulado |
+| `label` | `aquisicao` (compra do bem da categoria), `locacao`, `servico`, `seguro`, `peca`, `usado`, `outro_bem` (compra de um bem que não é da categoria: trator, reboque, airsoft), `preco_baixo` (fora pelo piso de preço; tipo não identificado), `vago` (compra do bem, mas a descrição não diz qual) e `duvidoso` (decisão `dentro` que o filtro de preço tirou da entrega, ou com a nota "preço atípico": não treina nem conta na medida) |
+| `split` | `treino` ou `teste`. Teste = md5 da `description_key` terminando em `0`, `1` ou `2` (`GABARITO.md`, seção 3). O teste nunca treina |
+| `source` | `package_reviews` ou `catalogo_automatico` (quem tinha decidido); categoria nova acrescenta a origem dela |
+| `description_key`, `note` | a decisão de onde o rótulo veio e o texto do revisor |
+
+Carga por `avulsos/fase3/carrega_rotulos_escopo.py --gravar` (pode rodar de novo: apaga e
+regrava as duas origens), a partir de `price_status` ligado a `description_decisions`.
+Carregada em 2026-12-06: 20.596 itens (viatura 19.617, arma não letal 978, câmera 1).
+**Não dá para refazer a carga depois da primeira `publicar` com o escopo ligado**: o
+preço fora do escopo passa a parar na etapa `classificar` e perde a ligação com a
+decisão. Por isso os rótulos moram numa tabela própria.
+
 **`package_reviews`** (`em vigor desde a fase 0` como ORM `models.PackageReview`; a tabela
 já existia): `review_key`, `package`, `item_group`, `descricao`, `descricao_pdf`,
 `decision`, `item_code`, `confidence`, `item_kind`, `reason`, `enriched_description`,
@@ -218,28 +243,39 @@ entrou ou chegou diferente do que estava gravado, na busca por data de atualiza�
 = igual desde a última varredura completa. Só a etapa `capas` grava. Índice parcial (só
 as linhas preenchidas), criado pela migração, e um índice em `itens_resultados.updated_at`.
 
+`em vigor desde a fase 3` (migração `016_escopo.sql`; só a etapa `classificar` grava):
+
+| Tabela | Coluna | Valores |
+|---|---|---|
+| `itens` | `predicted_scope` | `aquisicao`, `locacao`, `servico`, `seguro`, `peca`, `usado`, `outro`, `indefinido` (`scope_rules.SCOPES`). Nulo = item ainda sem escopo (previsão anterior à fase 3) |
+| `itens` | `scope_source` | `regra:inicio`, `regra:texto`, `regra:unidade`, `regra:piso_preco`, `regra:natureza`, `modelo:<id do modelo de escopo>`, `sem_sinal` |
+
+`itens.predicted_model` passou a guardar o identificador da **previsão**, não só do modelo
+de categorias: `<modelo de categorias>+e<modelo de escopo>-r<assinatura das regras de
+escopo>-c<assinatura das regras de categoria>` (`ItemClassifier.prediction_id`; cabe nos 80
+caracteres). Mudou qualquer parte, o item fica sem previsão atual.
+
 `proposto`:
 
 | Tabela | Coluna | Valores | Fase |
 |---|---|---|---|
-| `itens` | `predicted_scope` | `aquisicao`, `servico`, `locacao`, `peca`, `usado`, `indefinido` | 3 |
-| `itens` | `scope_source` | `regra:<nome>`, `modelo` | 3 |
 | `file_extractions` | `checks` (json) | por documento: `sum_vs_cover`, `supplier_vs_cover`, `real_type`, `chunks` | 4 |
 | `file_extractions.items[]` | chave `flags` em cada item | lista: `conta_nao_fecha:<razao>`, `nao_e_item`, `sem_nome_produto`, `repetida`, `numero_repetido` | 4 |
 | `item_matches` | `confidence` | `forte`, `media`, `fraca` | 5 |
 | `item_matches` | `price_check` | `igual`, `total_como_unitario`, `mensal_x_n`, `virgula_deslocada`, `diverge`, `sem_preco_no_pdf` | 5 |
 | `item_matches` | `quantity_check` | `igual`, `diferente`, `sem_quantidade` | 5 |
 
-Interesse para as etapas 4 em diante = `predicted_interest >= limiar` **e**
-`predicted_scope` em (`aquisicao`, `indefinido`), salvo categoria com
-`scope.nature = "servico"`.
+Interesse para as etapas 4 em diante (`em vigor desde a fase 3`) = `predicted_interest >=
+limiar` **e** a natureza do item é a que a categoria prevista quer (`scope_rules.accepts`;
+em SQL, `db.in_scope_sql`). Item `indefinido` e item sem escopo gravado passam. Detalhe na
+seção 11.
 
 ### 5. Motivos de `retido` (lista fechada)
 
 | `reason` | Etapa | Quando |
 |---|---|---|
 | `documento_cancelado` | 1 | a ata ligada ao preço passou a constar como cancelada no PNCP, e nenhum outro documento casou. Acrescentado na fase 2 |
-| `fora_escopo:<locacao\|servico\|seguro\|peca\|usado\|maquina\|outro>` | 3 ou 7 | regra, modelo ou a porta final com o PDF |
+| `fora_escopo:<locacao\|servico\|seguro\|peca\|usado\|maquina\|outro\|aquisicao>` | 3, 4 ou 7 | etapa 3: a natureza do item (`predicted_scope`) não é a que a categoria quer; etapa 4: preço homologado abaixo do piso da categoria (`outro`); etapa 7: a porta final com o PDF (decisão `fora`). `aquisicao` só aparece em categoria de locação. Seção 11 |
 | `sem_preco_valido` | 4 | item sem resultado `Informado` com preço > 0 |
 | `nao_vencedor` | 4 | resultado de fornecedor que não venceu |
 | `sem_arquivo` | 4 | nenhum documento da compra com arquivo para ler |
@@ -265,6 +301,13 @@ Os demais esperam a fase que os produz. Como a fase 1 preenche:
   `peca`, `servico`, senão `outro` ("preço abaixo de 5 mil" cai em `outro`). Decisão da
   etapa automática: classe de serviço dá `seguro`, `locacao` ou `servico`; classe de outra
   família dá `outro`. O texto original fica em `detail`. Sempre com `stage = codificar`.
+  Desde a fase 3 este é o caminho da **porta final** (o preço que passou pelo escopo da
+  etapa 3 e o revisor ou o catálogo disse `fora`). O `fora_escopo:*` da etapa 3 tem
+  `stage = classificar` e `detail` = "natureza do item: <escopo> (<scope_source>)"; o do
+  piso pelo preço homologado tem `stage = precos`. As regras de unidade de locação e de
+  piso que a fase 1 aplicava na `publicar` (só para decisão automática) saíram de lá.
+  Decisão automática `fora` só por classe de serviço não vale para o item que a etapa 3
+  marcou `aquisicao`: o preço fica `sem_codigo` (o errado é o código).
 - `sem_arquivo` (`stage = precos`): a compra não tem documento com arquivo para ler, ou o
   preço está decidido como dentro e o documento casado não tem arquivo no PNCP.
 - `documento_ilegivel` (`stage = pdfs`): há arquivo listado, nenhum com itens extraídos, e
@@ -284,20 +327,24 @@ A fase 1 só preenche `sem_uf` e `contrato_derivado_de_ata`; os demais são das 
 
 ### 7. Arquivo de categoria (`categories/<nome>.toml`, `em vigor desde a fase 0`)
 
-Um arquivo por categoria, mais `outros.toml` (só `name`, `order` e `[criterion]`) e
+Um arquivo por categoria, mais `outros.toml` (só `name`, `order` e `[criterion]`),
 `_cover_groups.toml` (texto `includes`/`excludes` de cada grupo da capa, na ordem das
-perguntas da triagem). Carga e conferência no módulo `categories` (campo desconhecido no
-topo, nome diferente do arquivo, `order` repetido, grupo inexistente e regex inválida são
-recusados com o nome do arquivo).
+perguntas da triagem) e, desde a fase 3, `_scope.toml` (as regras gerais de escopo, que
+valem para todo item). Carga e conferência no módulo `categories` (campo desconhecido no
+topo ou em `[scope]`, `[exclusion]` e `[target]`, nome diferente do arquivo, `order`
+repetido, grupo inexistente e regex inválida são recusados com o nome do arquivo).
 
 O que o código **já lê**: `name`, `order`, `[criterion]`, `[sieve]`, `[rule]`,
-`cover_group` (fase 0) e, desde a fase 1, `[target]` (quem é item-alvo), `export_group`
-(coluna `grupo_plaseg` da decisão automática), `scope.nature`, `scope.min_estimated_price`
-e `scope.rental_units` (só para decisão da etapa automática, por preço) e
-`[catalog].classes` (a família da categoria). O que está gravado e **nenhum código lê
-ainda**: `secondary_groups`, `scope.service_field_excludes` e `scope.out_terms` (fase 3),
-`[matching]` (fase 5), `catalog.attributes`, `catalog.blocked_codes` e
-`[[comparison_types]]` (fase 6). `[catalog].classes` tem as 122 classes de
+`cover_group` (fase 0); desde a fase 1, `[target]` (quem é item-alvo), `export_group`
+(coluna `grupo_plaseg` da decisão automática) e `[catalog].classes` (a família da
+categoria); desde a fase 3, `[exclusion]`, `[scope]` inteiro (`nature`,
+`min_estimated_price`, `starts`, `contains`) e `target.interest_pattern`. O que está
+gravado e **nenhum código lê ainda**: `secondary_groups`, `[matching]` (fase 5),
+`catalog.attributes`, `catalog.blocked_codes` e `[[comparison_types]]` (fase 6). Saíram
+do formato na fase 3: `scope.rental_units` (virou `[units]` de `_scope.toml`),
+`scope.service_field_excludes` (medido: o campo material/serviço do PNCP derrubaria 2,4%
+das compras de verdade; é só entrada do modelo) e `scope.out_terms` (virou `starts` e
+`contains`). `[catalog].classes` tem as 122 classes de
 `docs/catalogo_classes_categorias.csv` (um teste exige que os dois batam); a coluna
 `catalog_classes.category` do banco continua carregada como estava.
 
@@ -321,16 +368,24 @@ name = ""                        # regex do nome inequívoco
 accessory = ""                   # começo de descrição que denuncia acessório
 generic = ""                     # começo genérico que vale se o objeto da compra traz o nome
 
+[exclusion]                      # opcional (fase 3): descrição que NÃO é da categoria mesmo quando o modelo a escolhe
+starts = '(trator|reboque|triciclo)'     # no começo da descrição; "caminhao trator" continua viatura
+contains = 'airsoft|spray de silicone'   # em qualquer lugar da descrição. O item vai para `outros`, sem interesse
+
 [target]                         # opcional (fase 1): item-alvo que o classificador não pôs na categoria
 extra_pattern = 'taser|incapacitante'            # descrição que bate entra, qualquer que seja a categoria prevista
 from_categories = { municao = 'borracha|lacrimog' }  # só itens previstos nessa categoria que batem
+interest_pattern = 'proj[eé]til.*borracha'       # fase 3: descrição que ganha interesse 1 na previsão, para chegar a ser alvo
 
-[scope]
-nature = "aquisicao"             # ou "servico" (serviço por natureza) ou "ambos" (camera_corporal: compra e locação)
-min_estimated_price = 5000       # abaixo disso não é o bem
-rental_units = ["mes", "hora", "km", "diaria"]
-service_field_excludes = true    # material_ou_servico = S derruba
-out_terms = { seguro = ["seguro", "apolice"], usado = ["leilao", "inservivel"], peca = ["pneu", "bateria"] }
+[scope]                          # fase 3: a natureza que a categoria QUER e as regras de escopo só dela
+nature = "aquisicao"             # "aquisicao" (só compra), "locacao" (só aluguel), "ambos" (os dois: camera_corporal),
+                                 # "servico" (categoria que é serviço por natureza: aceita tudo)
+min_estimated_price = 5000       # abaixo disso não é o bem: escopo `outro`. Vale pelo preço estimado (etapa 3) e pelo homologado (etapa 4)
+
+[scope.starts]                   # começo da descrição que denuncia a natureza: escopo -> regex
+peca = '(pneus?|baterias?|kit)\y'
+[scope.contains]                 # idem, em qualquer lugar da descrição
+outro = '\yplaca\W{0,3}[a-z]{3}\W?[0-9][a-z0-9][0-9]{2}\y'
 
 [matching]                       # atributos que têm de bater entre PNCP e PDF quando os dois trazem
 must_agree = []                  # em não letal: ["calibre", "agente", "ativo_inerte", "capacidade"]
@@ -366,8 +421,24 @@ código são montados dela: `item_rules.CATEGORIAS` = `categories.criteria()`,
 - `[target]` só existe em `arma_nao_letal`: é o recorte da rodada de 28 e 29/11 trazido
   como estava (o taser pelos nomes de catálogo e a munição não letal que o classificador
   põe em `municao`). A categoria prevista vale antes do texto: viatura que cita "spark"
-  continua viatura. Campo desconhecido em `[target]` e regex inválida são recusados. A
-  fase 3 troca isto por classificação.
+  continua viatura. Campo desconhecido em `[target]` e regex inválida são recusados.
+  Fase 3: `interest_pattern` e duas linhas novas em `from_categories` (`arma_fogo`,
+  `outros`) trazem o lançador de 40 mm e o projétil não letal de borracha.
+- Regex de `[exclusion]`, de `[scope]` e de `_scope.toml`: sintaxe do Postgres também
+  (`\y`), mas escritas para o texto **sem acento e em minúsculas** (`scope_rules.plain`).
+  "Começo da descrição" = os 60 primeiros caracteres depois de número, marcador e "item 3
+  -" ou "lote 01:" (`scope_rules.start_of`). As de `[target]`, `[sieve]` e `[rule]`
+  continuam valendo no texto original, sem diferenciar maiúsculas.
+- Em `starts`, `contains` e `[units]` a chave é o escopo que a regra afirma: `locacao`,
+  `servico`, `seguro`, `peca`, `usado` ou `outro` (nunca `aquisicao` nem `indefinido`).
+- `_scope.toml`: `[units]` (escopo -> palavras inteiras da unidade de medida), `[starts]`
+  e `[contains]` (escopo -> regex), para todo item de qualquer categoria. As regras da
+  categoria valem antes das gerais.
+- Categoria nova de outra natureza (ex.: "locação de veículo") é um arquivo com
+  `nature = "locacao"`: os itens já estão marcados `locacao` no banco. O que ela ainda
+  precisa é do caminho de categoria nova (fase 7), porque o classificador de categorias
+  foi rotulado com "locação vai para `outros`": só a locação que ele hoje chama de
+  `viatura` já está junta.
 - Pasta: `categories/` na raiz, ou `PNCP_CATEGORIES_DIR` (`config.Settings.categories_dir`).
 
 ### 8. Chaves de `settings`
@@ -403,6 +474,13 @@ Os comandos de antes do pipeline (`atas`, `contratos`, `detalhar`, `limiar`, `tr
 as etapas chamam. Não foram para `avulsos/`. O `status` antigo virou `status-detalhe`.
 Desde a fase 2, `atas` e `contratos` são a **varredura completa de manutenção** (por
 vigência e por publicação, a janela inteira): o `atualizar` não as chama.
+
+`em vigor desde a fase 3`, fora da ajuda como os de treino: `treinar-escopo [--limite
+0.015]` (treina o modelo de escopo com `scope_labels`, mede no teste e salva em
+`models/`). Depois dele, e depois de qualquer mudança em regra de escopo, de exclusão ou
+de interesse por texto, o próximo `atualizar` refaz a previsão do banco inteiro na etapa
+`classificar`. `PNCP_SCOPE_MAX_FALSE_DROP` (`config.scope_max_false_drop`, padrão 0,015) é
+o limite de compras derrubadas que o treino mira na validação; não é chave de `settings`.
 
 `init-db` (`em vigor desde a fase 0`, sem opção nova): cria as tabelas que faltam, aplica as
 migrações pendentes de `migrations/NNN_nome.sql` e alinha `categories` com os TOML. Tabela
@@ -455,3 +533,74 @@ diferentes, em item cujo resultado já foi buscado, zeram `results_fetched_at` (
 (chamadas de listagem da rodada) e, por conjunto, os contadores de `FilterStats`
 (`fetched`, `kept`, `new`, `changed`, `unchanged`, `discarded`, `compras_reopened`,
 `calls`, `failed_days`).
+
+### 11. Escopo (`em vigor desde a fase 3`)
+
+Regras puras em `scope_rules.py`; treino e carga do modelo em `scope_classifier.py`;
+execução dentro de `ItemClassifier.predict` (etapa `classificar`); regras em
+`categories/_scope.toml` e no `[scope]` de cada categoria (seção 7).
+
+**Ideia.** O escopo é a **natureza do item**, não uma propriedade da categoria: o item de
+locação não é descartado nem vira "fora" genérico, fica marcado `locacao`. Quem decide o
+que entra é a categoria, pelo `scope.nature` (decisão do Diego, 2026-12-06).
+
+| `scope.nature` | Aceita (`scope_rules.accepts`) |
+|---|---|
+| `aquisicao` (padrão; também vale para `outros`) | `aquisicao` |
+| `locacao` | `locacao` |
+| `ambos` | `aquisicao`, `locacao` |
+| `servico` (categoria que é serviço por natureza) | tudo |
+
+Em toda natureza passam também `indefinido` e o item sem escopo gravado: nada é
+descartado na dúvida, e a dúvida se resolve com o PDF.
+
+**Ordem da decisão por item** (`ScopeRules.decide`; a primeira que bate vale):
+
+1. `regra:inicio`: começo da descrição, regras da categoria e depois as gerais.
+2. `regra:texto`: qualquer lugar da descrição (`contains`).
+3. `regra:unidade`: palavra inteira da unidade de medida (`[units]` de `_scope.toml`).
+4. `regra:piso_preco`: preço estimado maior que zero e abaixo de
+   `scope.min_estimated_price` → `outro`.
+5. `regra:natureza`: categoria de natureza `servico` sem regra → `servico`.
+6. `modelo:<id>`: só nas categorias que o modelo cobre. P(aquisicao) a partir de
+   `accept_at` → `aquisicao`; abaixo de `drop_below` → a classe mais provável que não é
+   compra; entre os dois → `indefinido`.
+7. `sem_sinal` → `indefinido`.
+
+O escopo é gravado para **todo** item com descrição, de qualquer categoria (inclusive
+`outros`): as regras gerais não dependem de categoria.
+
+**Modelo de escopo.** `models/scope_classifier.joblib` e `.json` (fora do git). TF-IDF da
+descrição (palavras e caracteres) e do objeto da compra, mais categoria, unidade, faixa do
+preço estimado e campo material/serviço como palavras (`scope_rules.meta_tokens`);
+regressão logística. Classes: `aquisicao`, `locacao`, `servico`, `seguro`, `peca`, `usado`.
+Rótulo → classe em `scope_classifier.LABEL_CLASS`: `vago` e `outro_bem` treinam como
+`aquisicao` (o modelo responde só a natureza; quem tira o trator é a exclusão por texto);
+`preco_baixo` e `duvidoso` não treinam. A descrição de treino que aparece no teste sai do
+treino. Limiar por categoria escolhido em previsões fora da amostra (validação cruzada
+agrupada pela descrição): o maior `drop_below` (teto 0,5) em que as compras de verdade
+derrubadas por regra e por modelo não passam de `scope_max_false_drop`. Categoria com
+menos de 300 exemplos de cada lado, ou em que o modelo derruba menos de 20% do resto,
+**não é coberta** e fica só com as regras (os motivos ficam em `not_covered` do `.json`).
+Em 2026-12-06 o modelo cobre só `viatura`.
+
+**Exclusão e interesse por texto** (mexem na categoria, não no escopo; `item_rules.excluded`
+e `forces_interest`, aplicados em `item_classifier.decide_prediction`): o item que bate no
+`[exclusion]` da categoria que o modelo escolheu vai para `outros`, com interesse 0; o
+item que bate em algum `target.interest_pattern` fica com interesse 1.
+
+**Onde o escopo age nas etapas seguintes:**
+
+- Etapa 4 e os recortes por compra (`db.in_scope_sql`, usado em `DetailRepository.
+  _interest_item`, `select_items_for_results`, `reopen_compras` e
+  `StageRepository.match_pending_compras`): item fora do escopo não tem resultado buscado,
+  não entra no casamento, não puxa lista de arquivos nem PDF.
+- Preço que já existia: continua em `valid_interest_prices` (sem filtro), para a
+  `publicar` gravar `retido` com o motivo. `publish_rules.scope_gate` devolve (etapa,
+  motivo, detalhe): `classificar` + `fora_escopo:<escopo>` quando a natureza não é aceita;
+  `precos` + `fora_escopo:outro` quando o preço **homologado** está abaixo do piso. A
+  porta vale antes do casamento e de qualquer decisão, inclusive a do pacote de 29/11.
+- Etapas 5 a 7: só as compras com preço-alvo que passa na porta (`Targets.compra_keys`).
+
+**Medida** (`measure.scope_measures`, tabela "Escopo" do `medir`; `GABARITO.md`, seção 3):
+no `split = teste` de `scope_labels`, pelo que está gravado em `itens`.

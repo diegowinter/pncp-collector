@@ -19,6 +19,7 @@ uma vez só, na fase 8.
 | Conjunto | Onde está | Tamanho | Quem julgou | Serve para |
 |---|---|---|---|---|
 | Decisões do pacote | tabela `package_reviews` | 15.471 | regra (3.878) e subagentes Sonnet (11.593) | escopo (fase 3); piso para código |
+| Rótulos de escopo por item (fase 3) | tabela `scope_labels` (das decisões do pacote e da etapa automática, pela ligação de `price_status`) | 20.596 itens; teste 3.812 | os mesmos das decisões | treino e medida do escopo |
 | Auditoria B (linhas entregues) | `audit_verdicts` com `audit = 'B'` (origem: `data/export/auditoria_2026-12-05/out_B01..08.csv` + `B_keymap.pkl`) | 817 | subagentes Sonnet, às cegas | escopo, casamento, preço, código, enriquecida, linha |
 | Auditoria A (PDF x extração) | `audit_verdicts` com `audit = 'A'`; contagens e erros por item em `details` (origem: `out_A1..6.csv`, `out_A*_itens.csv`, `A_keymap.pkl`) | 48 PDFs, 554 itens | idem | extração (fase 4) |
 | Auditoria C (casamento pela capa) | `audit_verdicts` com `audit = 'C'`; veredito em `details->>'veredito'` (origem: `out_C1..4.csv`, `C_keymap.pkl`) | 40 contratos | idem | casamento pela capa (fase 5) |
@@ -61,6 +62,13 @@ páginas. A fase 8 acrescenta 40 PDFs longos (`A2`); a fase 4 sorteia a lista.
 **Auditoria C.** `instr_C.md`. Vereditos: `confirma`, `confirma_sem_preco`, `outro_item`,
 `objeto_generico`, `inconclusivo`.
 
+**`scope_labels`** (fase 3; formato em `CONTRATOS.md`, seção 3). Um rótulo por item, do
+tipo que a decisão tinha: `aquisicao`, `locacao`, `servico`, `seguro`, `peca`, `usado`,
+`outro_bem`, `preco_baixo`, `vago`, `duvidoso`. O `split` (`treino` ou `teste`) está
+gravado na tabela. `duvidoso` (223 itens: decisão `dentro` que o filtro de preço tirou da
+entrega, ou com a nota "preço atípico") fica fora do treino e das duas contas da medida:
+é locação ou seguro que o revisor chamou de veículo olhando só a descrição.
+
 ### 2. Limites conhecidos
 
 - Vereditos de modelo. Erro do revisor existe e não foi medido contra pessoa.
@@ -80,10 +88,18 @@ Separação fixa para treino: `package_reviews` com `md5(review_key)` terminando
 ou `2` (hex) é **teste** (cerca de 19%); o resto pode treinar. As 817 linhas de B nunca
 entram em treino.
 
+Desde a fase 3 a separação está gravada em `scope_labels.split`, por **item**: o item é
+de teste se alguma decisão dele é de teste (md5 da `description_key`). E a descrição de
+treino que também aparece no teste sai do treino (`scope_classifier.drop_unsafe_train`),
+para o teste não medir memória.
+
 | Meta (README do plano) | Conta |
 |---|---|
-| Itens "viatura" que são compra de veículo (44%) | Entre os preços casados de categoria `viatura` que passam o filtro de interesse **atual**: os que têm decisão diferente de `fora` ÷ todos com decisão (incluindo os 5.267 de classe de serviço). Só no conjunto de teste quando houver modelo treinado |
-| Compras de verdade derrubadas pelo escopo | Entre os preços com decisão `viatura` (ou não letal) no teste: os que o filtro atual tira ÷ todos |
+| Itens "viatura" que são compra de veículo (44%; no teste, 45,1%) | **Desde a fase 3** (`measure.scope_measures`): entre os itens de `scope_labels` com `split = teste` e `category = viatura` que **passam** hoje, os de rótulo `aquisicao` ÷ todos, fora os `duvidoso`. "Passa" = continua alvo da categoria (categoria prevista ou `[target]`, com interesse acima do limiar) e a natureza gravada em `itens.predicted_scope` é a que a categoria quer (`scope_rules.accepts`; `indefinido` e sem escopo passam). É por item, não por preço. A conta antiga (preços com decisão, na tabela principal do `medir`) continua impressa, mas deixa de ser a medida: depois do escopo o preço fora dele não chega à decisão |
+| Compras de verdade derrubadas pelo escopo (até 2%) | No mesmo conjunto: itens de rótulo `aquisicao` que **não** passam ÷ itens de rótulo `aquisicao` |
+| Itens não letais que são do escopo (75%; no teste, 74,9%) | A mesma conta com `category = arma_nao_letal` |
+| PDFs que deixam de ser lidos (ao menos 40%) | Documentos em `file_extractions` cuja compra tem preço-alvo: os de compra **sem** nenhum preço-alvo que passa na porta de escopo (`publish_rules.in_scope`) ÷ todos. Mede o que não seria mais baixado nem lido |
+| Preços tirados por regra só na exportação (4.079 → 0) | `price_status` com `status = retido`, `stage` em `codificar` ou `publicar`, motivo `fora_escopo:*` e detalhe de unidade ou de piso de preço |
 | Linhas sem nenhum apontamento (67%; sem peso, 58%) | Em B, ponderado: linhas com os seis quesitos `ok` ÷ total. Depois de uma correção, conta como "sem apontamento" a linha que continua publicada e cujo problema apontado foi consertado (regra da seção 4) |
 | Certas em escopo, casamento e preço (94%; sem peso, 81%) | Em B, ponderado: os três quesitos `ok` |
 | Casamento errado (0,6%) e sem base (1,4%) | Em B, ponderado: `casamento` = `errado`; `casamento` = `sem_base` |

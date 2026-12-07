@@ -9,11 +9,11 @@ os trocam por regra de verdade. Nada aqui pede decisão sua.
 
 ## Detalhe (para o agente)
 
-Retrato de 2026-12-05, ao fim da fase 2 (os números de linhas das tabelas são os do fim
-da fase 1: a recuperação do atraso da fase 2 ainda estava rodando). Se o código tiver
-mudado, o código vence: corrija este arquivo na seção "Para encerrar" da fase.
+Retrato de 2026-12-07, ao fim da fase 3 (os números de linhas das tabelas são de
+2026-12-06, depois da recuperação do atraso da fase 2). Se o código tiver mudado, o código
+vence: corrija este arquivo na seção "Para encerrar" da fase.
 
-### 1. Módulos (`src/pncp_collector/`, 14,4 mil linhas)
+### 1. Módulos (`src/pncp_collector/`, 16,4 mil linhas)
 
 | Módulo | O que faz | Etapa nova | Destino |
 |---|---|---|---|
@@ -24,13 +24,15 @@ mudado, o código vence: corrija este arquivo na seção "Para encerrar" da fase
 | `collect_rules.py` (fase 2) | regras puras da coleta incremental: quais dias buscar (`delta_days`, `delta_start`), o que fazer com cada capa (`capa_action`), o que um item baixado de novo reabre (`item_changes`) | 1 e 2 | fica |
 | `filters.py`, `schemas.py`, `ids.py` | filtro local, payload → linha, chaves e URLs | 1, 2, 4 | ficam |
 | `detail.py`, `detail_rules.py` | `Detailer`: passos A (arquivos), B (itens), C (resultados), D (status) | 2 e 4 | fica; B vira etapa 2, C+A+D viram etapa 4 |
-| `categories.py` | carga e conferência de `categories/*.toml`; monta os dicionários de `item_rules` e `triage_rules` | todas | fica (fase 0); as fases 3, 5 e 6 passam a ler `[scope]`, `[matching]`, `[catalog]` |
+| `categories.py` | carga e conferência de `categories/*.toml`; monta os dicionários de `item_rules` e `triage_rules`. Fase 3: confere `[scope]`, `[exclusion]` e `target.interest_pattern`, e `scope()` monta as regras de escopo (`_scope.toml` + o `[scope]` de cada categoria) | todas | fica; as fases 5 e 6 passam a ler `[matching]` e o resto de `[catalog]` |
+| `scope_rules.py` (fase 3) | regras puras do escopo: os valores (`SCOPES`), a ordem da decisão (`ScopeRules.rule` e `decide`), o que cada natureza de categoria aceita (`accepts`, e `accepted_sql` para o banco), os campos como palavras para o modelo (`meta_tokens`) | 3 | fica; categoria nova só mexe nos arquivos TOML |
+| `scope_classifier.py` (fase 3) | modelo de escopo: treino com `scope_labels` (`train_scope`), escolha do limiar por categoria (`choose_threshold`), a decisão em lote (`scopes_for`), a medida (`scope_report`, `cascade`), gravar e carregar de `models/` | 3 e `treinar-escopo` | fica; a fase 7 acrescenta rótulos da categoria nova |
 | `migrations.py` | descobre e aplica `migrations/NNN_*.sql`; `init_database` é o que o `init-db` chama | — | fica (fase 0) |
 | `triage.py`, `triage_rules.py` | triagem da capa pelo Jev (fase 3 antiga) | nenhuma | sai do caminho principal; `GRUPOS` já vem do TOML |
 | `decisions.py` | cliente do endpoint de decisões (Jev) | `categoria rotular` | fica |
-| `item_rules.py` | perguntas ao Jev, `rule_category`, normalização; `CATEGORIAS`, `SIEVE_PATTERN` e `CATEGORY_RULES` vêm do TOML | 3 e `categoria` | fica |
+| `item_rules.py` | perguntas ao Jev, `rule_category`, normalização; `CATEGORIAS`, `SIEVE_PATTERN` e `CATEGORY_RULES` vêm do TOML. Fase 3: `excluded` (exclusão por texto da categoria) e `forces_interest` (interesse por texto) | 3 e `categoria` | fica |
 | `item_labeling.py` | `ItemLabeler`: semear e rotular descrições | `categoria rotular` | fica |
-| `item_classifier.py` | TF-IDF + regressão logística; `decide_prediction` aplica a regra de categoria pequena | 3 | fica; ganha escopo (fase 3) |
+| `item_classifier.py` | TF-IDF + regressão logística; `decide_prediction` aplica a regra de categoria pequena e, desde a fase 3, a exclusão e o interesse por texto; `predict` grava também o escopo; `prediction_id` é o identificador da previsão (modelo de categorias + modelo de escopo + regras); `train_scope` | 3 | fica |
 | `file_rules.py`, `files.py` | quais arquivos ler (cascata), download, extração avulsa e em lote | 5 | fica; ganha validadores (fase 4) |
 | `gemini.py` | cliente do Gemini (PDF → JSON, lote) | 5, 6, 7 | fica |
 | `match_rules.py` | regras puras do casamento (`match_compra`) | 6 | fica; fase 5 mexe aqui |
@@ -38,43 +40,44 @@ mudado, o código vence: corrija este arquivo na seção "Para encerrar" da fase
 | `catalog.py`, `catalog_rules.py` | carga do CATMAT/CATSER, vetores, escolha de classe e item | 7 | base da etapa 7; a escolha de item é refeita (fase 6) |
 | `plaseg_export.py` | formatos do arquivo, escolha do documento (`_best`), descrição específica; o export antigo (`export`, comando `exportar-plaseg`); desde a fase 1, `export_file_row` e `write_export` (despejo de `export_rows`) | 8 e `exportar` | fica |
 | `stages/` (fase 1) | uma etapa por arquivo (`capas`, `itens`, `classificar`, `precos`, `pdfs`, `casar`, `codificar`, `publicar`), finas; `base.py` tem `Stage`, `Scope`, `Budget`, `StageResult`, `Targets`; `__init__.py` tem a ordem e o `run_pipeline`. Fase 2: `capas.py` passou a ser a coleta incremental e `itens.py` reabre o item que mudou | todas | cada fase mexe na etapa dela |
-| `publish_rules.py` (fase 1) | regras puras de `codificar` e `publicar`: item-alvo, chave do pacote, decisão automática, destino do preço (`decide`), linha de exportação, filtro de preço. É onde moram os remendos da seção 4 | 7 e 8 | as fases 3, 5 e 6 trocam as regras |
+| `publish_rules.py` (fase 1) | regras puras de `codificar` e `publicar`: item-alvo, chave do pacote, decisão automática, destino do preço (`decide`), linha de exportação, filtro de preço. É onde moram os remendos da seção 4. Fase 3: `scope_gate` e `in_scope` (a porta de escopo, que só **lê** o que a etapa 3 gravou); as regras de unidade e de piso saíram daqui | 7 e 8 | as fases 5 e 6 trocam as regras |
 | `publish.py` (fase 1) | lê do banco os preços-alvo (`load_targets`) e o contexto de `decide` (`load_context`) | 5 a 8, `medir` | fica |
 | `stage_db.py` (fase 1) | `StageRepository` = `DetailRepository` + consultas das etapas, do `status` e do `exportar`; grava `price_status` e `export_rows` pela diferença | todas | consultas novas do pipeline entram aqui |
-| `measure.py` (fase 1) | `medir`: taxas da auditoria B (com peso), os casos da seção 4 do `GABARITO.md`, pontos de partida e metas. Fase 2: `collection_report` (a tabela "Coleta" do `medir`) | `medir` | cada fase acrescenta a medida dela |
+| `measure.py` (fase 1) | `medir`: taxas da auditoria B (com peso), os casos da seção 4 do `GABARITO.md`, pontos de partida e metas. Fase 2: `collection_report` (a tabela "Coleta" do `medir`). Fase 3: `scope_measures` e `scope_outcomes` (a tabela "Escopo") | `medir` | cada fase acrescenta a medida dela |
 | `db.py` | engine, upsert em lote, `sync_categories`, `DetailRepository` (100 funções; a fase 1 só acrescentou `files_to_read_by_compra`). Fase 2: as funções da coleta incremental, soltas, ao lado das do controle da varredura (`load_delta_days`, `stored_capas`, `derivation_keys`, `mark_capas_changed`, `seed_compras`, `reopen_compras`) | todas | fica |
-| `models.py` | ORM das tabelas (fase 0: `CategoryRow`, `PackageReview`, `AuditVerdict`, `SchemaMigration`; fase 1: `PriceStatus`, `ExportRow`, `DescriptionDecision`) | todas | ganha as colunas das fases 3 a 5 |
+| `models.py` | ORM das tabelas (fase 0: `CategoryRow`, `PackageReview`, `AuditVerdict`, `SchemaMigration`; fase 1: `PriceStatus`, `ExportRow`, `DescriptionDecision`; fase 3: `ScopeLabel` e as colunas `Item.predicted_scope` e `scope_source`) | todas | ganha as colunas das fases 4 e 5 |
 | `memory.py` | `malloc_trim` para a TV box | 1 | fica |
 
 `catalog_openrouter.py` e `openrouter.py` (temporários de 28/11) saíram de `src/` na fase 1:
 estão em `avulsos/temporarios_openrouter/`, como registro.
 
-Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml` e
-`_cover_groups.toml`), `migrations/` (001 a 014) e `avulsos/` (o pontual, com LEIAME).
-A pasta `scripts/` ficou vazia na fase 1.
+Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml`,
+`_cover_groups.toml` e, desde a fase 3, `_scope.toml`), `migrations/` (001 a 016) e
+`avulsos/` (o pontual, com LEIAME). A pasta `scripts/` ficou vazia na fase 1.
 
-### 2. Tabelas (linhas em 2026-12-05)
+### 2. Tabelas (linhas em 2026-12-06, depois da recuperação do atraso)
 
 | Tabela | Linhas | Etapa que grava |
 |---|---|---|
-| `atas`, `contratos`, `compras` | 527 mil, 1,93 milhão, 724 mil | 1 |
-| `collection_days`, `collection_day_progress`, `collection_runs` | controle da varredura; `collection_runs` 282 | 1 e registro de rodada (`etapa:<nome>` desde a fase 1) |
-| `itens` | 9,87 milhões (`predicted_*` da etapa 3) | 2 e 3 |
+| `atas`, `contratos`, `compras` | 561 mil, 2,34 milhões, 843 mil | 1 |
+| `collection_days`, `collection_day_progress`, `collection_runs` | controle da coleta; `collection_runs` 313 | 1 e registro de rodada (`etapa:<nome>` desde a fase 1) |
+| `itens` | 10,9 milhões (`predicted_*` da etapa 3, com `predicted_scope` e `scope_source` desde a fase 3) | 2 e 3 |
 | `item_labels` | 110 mil rótulos do Jev | `categoria rotular` |
-| `itens_resultados` | 139 mil (`is_valid`, `is_winner`) | 4 |
-| `arquivos` | 295 mil links | 4 |
-| `file_extractions` | 27.645 (`items` json: `n, lote, desc, marca, un, qtd, vu, vt, forn`) | 5 |
-| `item_matches`, `item_match_status`, `item_match_requests` | 63.829, 34.396, 1.326 | 6 |
+| `itens_resultados` | 157 mil (`is_valid`, `is_winner`) | 4 |
+| `arquivos` | 347 mil links | 4 |
+| `file_extractions` | 29.441 (`items` json: `n, lote, desc, marca, un, qtd, vu, vt, forn`) | 5 |
+| `item_matches`, `item_match_status`, `item_match_requests` | 63.919, 34.396, 1.580 | 6 |
 | `catalog_items`, `catalog_classes` | 251 mil, 15.265 (`category` em 122 classes) | carga do catálogo |
-| `item_catalog_matches` | 26.103 | 7 (etapa automática antiga) |
+| `item_catalog_matches` | 26.141 | 7 (etapa automática antiga) |
 | `package_reviews` | 15.471 | subagentes, 29/11 |
-| `settings` | 3 (`item_interest_threshold` = 0,5; `budget_usd_day` = 0; `budget_usd_month` = 0) | — |
-| `description_decisions` | 20.500 (15.471 `package_reviews`, 5.029 `catalogo_automatico`) | 7 e `carrega_decisoes.py` (fase 1) |
-| `price_status` | 30.369 (publicado 9.087, retido 17.517, andando 3.765) | 8 (fase 1) |
-| `export_rows` | 9.087 | 8 (fase 1) |
+| `settings` | 4 (`item_interest_threshold` = 0,5; `budget_usd_day` = 5; `budget_usd_month` = 20; `capas_rescan_days` = 2) | — |
+| `description_decisions` | 20.520 (15.471 `package_reviews`, as demais `catalogo_automatico`) | 7 e `carrega_decisoes.py` (fase 1) |
+| `scope_labels` | 20.596 (treino 16.784, teste 3.812; viatura 19.617, arma não letal 978) | `avulsos/fase3/carrega_rotulos_escopo.py` (fase 3) |
+| `price_status` | uma linha por preço-alvo (34 mil em 2026-12-07); a contagem por estado sai do `status` | 8 (fase 1) |
+| `export_rows` | as linhas publicadas (o `medir` imprime quantas) | 8 (fase 1) |
 | `categories` | 15 (3 `ativa`, 12 `treinada`) | migração 014 e `init-db` (fase 0) |
 | `audit_verdicts` | 905 (B 817, A 48, C 40) | `avulsos/auditoria/carrega_vereditos.py` (fase 0) |
-| `schema_migrations` | 14 (13 `base`, 1 `aplicada`) | `init-db` |
+| `schema_migrations` | 16 (13 `base`, 3 `aplicada`) | `init-db` |
 
 A tabela `tmp_pred_before_20261205` (previsões de antes da rodada da câmera corporal) não
 existe mais: já não estava no banco no começo da fase 0. `avulsos/auditoria/build.py` a
@@ -103,12 +106,14 @@ sufixo `+preco` ou `+descricao`).
 | `data/export/itens_plaseg.xlsx` e `.csv` | o que o `exportar` grava (despejo de `export_rows`) | regravado a cada `exportar` |
 | `avulsos/auditoria/` | scripts da auditoria de 05/12 e `carrega_vereditos.py` | ficam como registro |
 | `data/export/auditoria_2026-12-05/` | os **dados** da auditoria: lotes, instruções, vereditos `out_*.csv`, `*_keymap.pkl`, `scripts/rows.pkl` | ficam; os vereditos já estão em `audit_verdicts` |
-| `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo), 014 (estado inicial das categorias) e 015 (fase 2: `capa_changed_at` em `atas` e `contratos`) | aplicadas pelo `init-db` |
+| `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo), 014 (estado inicial das categorias), 015 (fase 2: `capa_changed_at` em `atas` e `contratos`) e 016 (fase 3: `predicted_scope` e `scope_source` em `itens`, tabela `scope_labels`) | aplicadas pelo `init-db` |
+| `avulsos/fase3/` | `carrega_rotulos_escopo.py` (decisões → `scope_labels`), `despeja_rotulos.py`, `explora_regras.py` e `lista_rotulos.py` (medir regra candidata só no treino), `treina_offline.py` (ensaio do treino em arquivo, com a lista de erros do teste), `simula.py` (efeito do escopo nas linhas publicadas e na auditoria B, antes de regravar o banco), consultas `.sql` | registro; `simula.py` é o que se roda antes de mudar regra de escopo |
+| `data/export/fase3/` | `rotulos.jsonl` (os rótulos com os campos do item), `erros_teste.txt`, `simulacao.json`, os registros da aplicação (`aplica_*.log`, `medir_depois.log`) | ficam |
 | `avulsos/fase2/` | medições que decidiram a coleta incremental (`sonda_api.py`, `mede_atas.py`, `confere_igual.py`, consultas) | registro; `mede_atas.py` é o que a fase 8 repete em 30 dias |
 | `data/export/fase2/` | as páginas baixadas pela medição e o resultado (`medicao_atas.json`) | ficam |
 | `categories/` | definição de cada categoria | fonte única; ver `CONTRATOS.md`, seção 7 |
 | `docs/catalogo_classes_categorias.csv` | as 122 classes com categoria, com o nome de cada classe | registro de 29/11; a fonte é `[catalog].classes` dos TOML (um teste exige que batam) |
-| `models/` | classificador atual e cópias anteriores | fica (fora do git) |
+| `models/` | classificador de categorias (`item_classifier.*`), modelo de escopo (`scope_classifier.*`, fase 3) e cópias anteriores (`backup-<model_id>`) | fica (fora do git) |
 
 ### 4. Remendos de 29/11 que precisam virar regra
 
@@ -121,11 +126,11 @@ pacote decidiu, o resultado de cada remendo já está gravado na decisão
 | Remendo | Onde nasceu | Onde está hoje (fase 1) | Vira | Fase |
 |---|---|---|---|---|
 | Descartar sem revisão o preço cuja classe (etapa de catálogo) é de serviço: 5.267 | `prepara.py` | `automatic_decision`: decisão `fora` gravada, motivo `fora_escopo:seguro\|locacao\|servico` | escopo na etapa 3 | 3 |
-| Fora se preço abaixo de R$ 5 mil | `passo1_lotes.py` (decidido por regra antes de ir ao subagente; `source = regra`) | `decide`, lendo `scope.min_estimated_price`; só para decisão da etapa automática, por preço | escopo na etapa 3 | 3 |
-| Fora se unidade de locação (mês, hora, km) | idem | `is_rental_unit`, lendo `scope.rental_units`; idem | escopo na etapa 3 | 3 |
-| Fora por tipo que o piloto escreveu (trator, retroescavadeira...) | `decisoes.py` | já aplicado nas decisões gravadas; `scope_reason` só põe o texto na gaveta `fora_escopo:<tipo>` | critério da categoria + modelo de escopo | 3 |
+| Fora se preço abaixo de R$ 5 mil | `passo1_lotes.py` (decidido por regra antes de ir ao subagente; `source = regra`) | **feito na fase 3**: `scope.min_estimated_price` de `viatura.toml`; pelo preço estimado na etapa 3 (`regra:piso_preco`) e pelo homologado na porta da etapa 4 (`publish_rules.scope_gate`) | — | 3 |
+| Fora se unidade de locação (mês, hora, km) | idem | **feito na fase 3**: `[units]` de `_scope.toml`, etapa 3 (`regra:unidade`); o item fica marcado `locacao` | — | 3 |
+| Fora por tipo que o piloto escreveu (trator, retroescavadeira...) | `decisoes.py` | **feito na fase 3**: `[exclusion]` de `viatura.toml` e de `arma_nao_letal.toml` (o item vai para `outros`); para as decisões gravadas, `scope_reason` continua pondo o texto na gaveta `fora_escopo:<tipo>` | — | 3 |
 | Sai o preço sem arquivo de ata ou contrato | `monta_pacote.py` | `decide`: motivo `sem_arquivo` | feito | 1 |
-| Recorte da fatia: taser pelo nome e munição não letal classificada como `municao` | `fatia_viatura_nao_letal.py`, `prepara.py` | `target_category`, lendo `[target]` de `arma_nao_letal.toml`; por item | classificação | 3 |
+| Recorte da fatia: taser pelo nome e munição não letal classificada como `municao` | `fatia_viatura_nao_letal.py`, `prepara.py` | `target_category`, lendo `[target]` de `arma_nao_letal.toml`; por item. Fase 3: `interest_pattern` e `from_categories` de `arma_fogo` e `outros` (lançador de 40 mm, projétil de borracha). Continua sendo regra de texto: virar classificação pede rótulo novo | categoria nova ou retreino | 7 |
 | Link do contrato casado só pela capa = arquivo principal dele | `monta_pacote.py` (`cover_link`) | `Context.cover_link` (`stage_db.publish_inputs`) | decisão 2 do painel (não publicar) | 5 |
 | Um documento por preço, por ordem fixa | `plaseg_export._best` | o mesmo `_best`, chamado por `resolve` | critério escrito de escolha | 5 |
 | Decisão do retrabalho substitui a da descrição antiga | `monta_pacote.py` (linhas 47 em diante) | `package_keys` (chave `rework` antes da `base`) e `resolve` | uma decisão por `description_key` | 6 |
@@ -145,7 +150,25 @@ pacote decidiu, o resultado de cada remendo já está gravado na decisão
   arquivo grande se não for instruído a ler em partes.
 - Resposta do Gemini cortada no teto de tokens é paga e hoje é descartada (fase 4).
 - "Recitation" do Gemini repete nas novas tentativas.
-- `prever-itens` refaz o banco inteiro quando o identificador do modelo muda (cerca de 1 h).
+- `prever-itens` e a etapa `classificar` refazem o banco inteiro quando o identificador da
+  previsão muda. Desde a fase 3 ele muda também quando se treina o escopo ou se edita
+  qualquer regra de escopo, de exclusão ou de interesse por texto nos arquivos de
+  categoria (`ItemClassifier.prediction_id`). Antes de editar regra, rode
+  `avulsos/fase3/simula.py` (só leitura) e veja o efeito nas linhas publicadas.
+- Os rótulos de escopo (`scope_labels`) nasceram de `price_status` ligado às decisões. Não
+  dá para refazer a carga depois que a `publicar` rodou com o escopo ligado: a tabela é a
+  fonte, e está no backup do banco.
+- Rótulo `aquisicao` de `scope_labels` tem ruído: o revisor de 29/11 viu a descrição e
+  disse "veículo" para locação mensal e seguro (o filtro de preço os tirou da entrega).
+  Os que dá para reconhecer estão como `duvidoso`. Ao ler "compra derrubada" no teste,
+  confira o objeto da compra antes de concluir que a regra errou.
+- Regra de escopo pela unidade "serviço" e exclusão pelo objeto da compra foram tentadas
+  e retiradas (derrubavam ônibus com a unidade preenchida errado e bastão em compra que
+  também tinha airsoft). O modelo de escopo com classe própria para "outro bem" também
+  (derrubava "carro elétrico" e "caminhão pipa").
+- Script passado ao Bash do Claude por heredoc perde barra invertida também dentro de
+  texto Python (`\y`, `\b`, `\s`): edição de arquivo com regex se faz com a ferramenta de
+  arquivo.
 - Arquivo SQL inteiro pelo SQLAlchemy (`exec_driver_sql`) falha no primeiro `%`: o psycopg
   o lê como marcador. `migrations.py` usa o cursor do psycopg direto, sem parâmetros.
 - Qualquer comando da CLI chama o `create_all` e cria tabela nova vazia. Por isso "tabela

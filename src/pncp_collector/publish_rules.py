@@ -14,7 +14,12 @@ Sem rede e sem banco. Aqui mora o que o pacote de 2026-11-29 fazia em scripts av
   - o filtro de preco muito longe da mediana da classe (`price_band_removals`).
 
 Os motivos de `retido` sao a lista fechada de docs/plano_pipeline/CONTRATOS.md, secao 5.
-Nenhuma regra nova de escopo, casamento ou codigo: isso e das fases 3 a 6.
+
+Fase 3 do plano: o escopo (a natureza do item) e decidido na etapa `classificar`
+(`scope_rules`). Aqui ele so e LIDO: `scope_gate` para o preco cujo item nao e da natureza
+que a categoria quer, antes de qualquer gasto com PDF, e grava o motivo. As regras de
+unidade de locacao e de piso de preco, que a fase 1 aplicava na publicacao, sairam daqui.
+Regra nova de casamento ou de codigo e das fases 5 e 6.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from . import scope_rules
 from .ids import parse_ata_key, parse_compra_key, parse_contrato_key
 from .item_rules import normalize_descricao
 from .match_rules import CASADO, FRACO, GRUPO, NO_DOCUMENT, PENDENTE
@@ -204,16 +210,6 @@ def scope_reason(kind: str | None, note: str | None) -> str:
     return f"{FORA_ESCOPO}:outro"
 
 
-def is_rental_unit(unit: str | None, rental_units: Iterable[str]) -> bool:
-    """A unidade e de locacao (mes, km, diaria, hora)? Palavra inteira, sem acento, com
-    ou sem plural: o que `passo1_lotes.RENTAL` fazia, lido de `scope.rental_units`."""
-    wanted = {_plain(u) for u in rental_units}
-    for token in re.findall(r"[a-z]+", _plain(unit)):
-        if token in wanted or token.rstrip("s") in wanted:
-            return True
-    return False
-
-
 # --- decisao de uma descricao ---------------------------------------------------------
 
 
@@ -254,6 +250,7 @@ def automatic_decision(
     found: Sequence[Any] | None,
     class_category: Mapping[tuple[str, int], str],
     nearest: Any | None = None,
+    item_scope: str | None = None,
 ) -> Decision | None:
     """Decisao da etapa automatica para a descricao que o pacote nao cobre, ou None se a
     descricao ainda nao passou pelo catalogo (falta a etapa paga).
@@ -264,7 +261,10 @@ def automatic_decision(
     por classe de servico do `prepara.py`, agora com motivo gravado:
 
       - sem classe, ou classe com confianca baixa: dentro, sem codigo (vira `sem_codigo`);
-      - classe de servico em categoria de aquisicao: fora;
+      - classe de servico em categoria de aquisicao: fora, salvo quando a etapa
+        `classificar` ja disse que o item e compra (`item_scope` = aquisicao): ai o
+        errado e o codigo ("Comercializacao - Automovel" para um veiculo), e a decisao
+        fica dentro, sem codigo;
       - classe de outra familia (quando a categoria lista classes): fora;
       - senao, dentro, com o item que o modelo apontou ou o mais proximo da classe, e
         confianca `baixa` ate a fase 6.
@@ -285,6 +285,8 @@ def automatic_decision(
         return Decision(scope_final=DENTRO, note=note, **base)
     name = clean_text(class_name)
     if tipo == "servico" and category.nature == "aquisicao":
+        if item_scope == scope_rules.AQUISICAO:
+            return Decision(scope_final=DENTRO, note=f"classe de servico do catalogo em item de compra: {name}", **base)
         return Decision(scope_final=FORA, note=f"classe de servico do catalogo: {name}", catalog_tipo=tipo, class_code=class_code, **base)
     listed = {key for key, owner in class_category.items() if owner == category.name}
     if listed and class_category.get((tipo, class_code)) not in family_categories(category):
@@ -329,6 +331,10 @@ class Price:
     match_reason: str | None = None
     #: campo do PNCP no item: M ou S
     material_ou_servico: str | None = None
+    #: a natureza do item e quem a decidiu (`itens.predicted_scope`, `scope_source`);
+    #: None = item sem escopo gravado (previsao anterior a fase 3): passa
+    scope: str | None = None
+    scope_source: str | None = None
 
     @property
     def key(self) -> tuple[str, int, int]:
@@ -360,6 +366,9 @@ class Context:
     listed_files: frozenset[str] = frozenset()
     #: precos que a etapa com modelo ainda vai olhar
     open_for_model: frozenset[tuple[str, int, int]] = frozenset()
+    #: `scope_rules.ScopeRules` (a natureza que cada categoria quer e o piso de preco);
+    #: None desliga a porta de escopo
+    scope_rules: Any | None = None
 
 
 @dataclass
@@ -461,9 +470,44 @@ def _fora_reason(decision: Decision) -> str:
     return reason if reason in (f"{FORA_ESCOPO}:seguro", f"{FORA_ESCOPO}:locacao") else f"{FORA_ESCOPO}:servico"
 
 
+def scope_gate(price: Price, rules: Any | None) -> tuple[str, str, str] | None:
+    """(etapa, motivo, detalhe) quando o preco para pelo escopo, ou None se segue.
+
+    Duas portas, as duas antes de qualquer gasto com PDF ou casamento:
+      - etapa `classificar`: a natureza do item (`itens.predicted_scope`) nao e a que a
+        categoria quer (`scope.nature`): locacao, seguro, servico, peca, usado ou outro
+        numa categoria de compra;
+      - etapa `precos`: o preco homologado esta abaixo do piso da categoria
+        (`scope.min_estimated_price`): o piso ja vale na `classificar` pelo preco
+        estimado, e aqui pega o item de orcamento sigiloso ou de estimativa errada.
+    Item `indefinido` ou sem escopo gravado segue: a duvida se resolve com o PDF."""
+    if rules is None:
+        return None
+    if not scope_rules.accepts(rules.nature(price.category), price.scope):
+        return CLASSIFICAR, f"{FORA_ESCOPO}:{price.scope}", f"natureza do item: {price.scope} ({price.scope_source or 'sem fonte'})"
+    if rules.below_floor(price.category, float(price.valor) if price.valor is not None else None):
+        floor = rules.category(price.category).min_estimated_price
+        return PRECOS, f"{FORA_ESCOPO}:{scope_rules.OUTRO}", f"preco homologado abaixo do piso da categoria ({floor:g})"
+    return None
+
+
+def in_scope(price: Price, rules: Any | None) -> bool:
+    """O preco continua no caminho (PDF, casamento, codigo)?"""
+    return scope_gate(price, rules) is None
+
+
+def _service_code_on_purchase(decision: Decision, price: Price) -> bool:
+    """Decisao `fora` da etapa automatica so por classe de servico, num item que a etapa
+    `classificar` marcou como compra por regra ou modelo."""
+    return decision.decided_by == BY_AUTOMATIC and decision.catalog_tipo == "servico" and price.scope == scope_rules.AQUISICAO
+
+
 def decide(price: Price, ctx: Context) -> Outcome:
     """Destino de um preco-alvo, sem o filtro de preco (que olha o conjunto: ver
     `price_band_removals`)."""
+    gate = scope_gate(price, ctx.scope_rules)
+    if gate is not None:
+        return _retido(price, *gate)
     if price.match_status != CASADO:
         return _unmatched(price, ctx)
     found = resolve(price, ctx)
@@ -477,21 +521,16 @@ def decide(price: Price, ctx: Context) -> Outcome:
             price, CODIFICAR, PriceState.ANDANDO, detail="descricao nova: aguarda o codigo da etapa automatica", description_key=keys.base
         )
     key = decision.description_key
+    if decision.scope_final == FORA and _service_code_on_purchase(decision, price):
+        # o catalogo deu classe de servico ("Comercializacao - Automovel") a um item que
+        # a etapa `classificar` diz ser compra: o errado e o codigo, nao o escopo
+        return _retido(price, CODIFICAR, SEM_CODIGO, f"{decision.note}; o item e compra ({price.scope_source})", key)
     if decision.scope_final == FORA:
         detail = " | ".join(part for part in (decision.item_kind, decision.note) if part) or None
         return _retido(price, CODIFICAR, _fora_reason(decision), detail, key)
-    category = ctx.categories[price.category]
     item = ctx.catalog_items.get((decision.catalog_tipo or "material", decision.item_code)) if decision.item_code else None
-    if decision.decided_by == BY_AUTOMATIC:
-        # a regra do pacote (passo1_lotes) decidia por descricao; para descricao nova vale por preco
-        scope = category.scope or {}
-        if is_rental_unit(price.unidade, scope.get("rental_units") or ()):
-            return _retido(price, CODIFICAR, f"{FORA_ESCOPO}:locacao", f"unidade {clean_text(price.unidade)}", key)
-        floor = scope.get("min_estimated_price")
-        if floor is not None and float(price.valor or 0) < float(floor):
-            return _retido(price, CODIFICAR, f"{FORA_ESCOPO}:outro", f"preco abaixo de {floor}", key)
-        if item is None:
-            return _retido(price, CODIFICAR, SEM_CODIGO, decision.note, key)
+    if decision.decided_by == BY_AUTOMATIC and item is None:
+        return _retido(price, CODIFICAR, SEM_CODIGO, decision.note, key)
     link = best[7] or ctx.cover_link.get(best[4])
     if not link:  # regra de Diego (2026-11-29): sem arquivo da ata ou do contrato, nao entra
         return _retido(price, PRECOS, SEM_ARQUIVO, "documento sem arquivo publicado no PNCP", key)

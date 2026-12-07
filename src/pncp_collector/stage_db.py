@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import delete, func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 
-from .db import MAX_BIND_PARAMS, DetailRepository, upsert
+from .db import MAX_BIND_PARAMS, DetailRepository, in_scope_sql, upsert
 from .models import (
     BUDGET_USD_DAY_KEY,
     BUDGET_USD_MONTH_KEY,
@@ -220,7 +220,8 @@ class StageRepository(DetailRepository):
                      where r.is_valid and s.compra_key is null
                        and i.predicted_interest >= :limiar
                        and i.situacao_compra_item_nome = 'Homologado' and i.tem_resultado
-                    """
+                       and """
+                    + in_scope_sql("i")
                 ),
                 {"limiar": min_interest},
             )
@@ -293,7 +294,9 @@ class StageRepository(DetailRepository):
 
     def valid_interest_prices(self, min_interest: float) -> list[Any]:
         """Todo preco valido de item de interesse, com a situacao do casamento. Quem e
-        alvo de categoria ativa e decidido depois, por `publish_rules.target_category`."""
+        alvo de categoria ativa e decidido depois, por `publish_rules.target_category`.
+        NAO filtra pelo escopo: o preco de item fora do escopo continua na lista, para
+        ganhar estado `retido` com o motivo (`publish_rules.decide`)."""
         return list(
             self.session.execute(
                 text(
@@ -301,7 +304,7 @@ class StageRepository(DetailRepository):
                     select r.compra_key, r.numero_item, r.sequencial_resultado, i.predicted_category,
                            i.descricao, i.unidade_medida, i.valor_unitario_estimado, r.quantidade_homologada,
                            r.valor_unitario_homologado, r.nome_razao_social_fornecedor, r.data_resultado,
-                           s.status, s.reason, i.material_ou_servico
+                           s.status, s.reason, i.material_ou_servico, i.predicted_scope, i.scope_source
                       from itens_resultados r
                       join itens i on i.compra_key = r.compra_key and i.numero_item = r.numero_item
                       left join item_match_status s on s.compra_key = r.compra_key and s.numero_item = r.numero_item

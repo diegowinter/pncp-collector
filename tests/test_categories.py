@@ -94,7 +94,14 @@ def test_alvo_extra_so_na_arma_nao_letal():
     loaded = categories.load()
     target = loaded["arma_nao_letal"].target
     assert re.search(target["extra_pattern"].replace(r"\y", r"\b"), "Dispositivo SPARK", re.IGNORECASE)
-    assert list(target["from_categories"]) == ["municao"]
+    assert list(target["from_categories"]) == ["municao", "arma_fogo", "outros"]
+    # fase 3: o lancador de 40 mm e o projetil de borracha ganham interesse pelo texto
+    from pncp_collector import item_rules
+
+    assert target["interest_pattern"]
+    assert item_rules.forces_interest("Projétil não letal, corpo de borracha")
+    assert item_rules.forces_interest("Lançador de granadas calibre 40mm")
+    assert not item_rules.forces_interest("Projetor multimídia")
     assert all(not c.target for name, c in loaded.items() if name != "arma_nao_letal")
 
 

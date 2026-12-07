@@ -62,6 +62,7 @@ from .models import (
     ItemsStatus,
     LabelStatus,
     ResultsStatus,
+    ScopeLabel,
     Setting,
     TriageStatus,
 )
@@ -333,6 +334,18 @@ def seed_compras(session: Session, rows: Sequence[dict[str, Any]]) -> None:
     session.execute(statement)
 
 
+def in_scope_sql(alias: str = "itens") -> str:
+    """Filtro SQL "a categoria prevista quer a natureza deste item" (plano do pipeline,
+    fase 3), sobre `<alias>.predicted_scope` e `<alias>.predicted_category`. E a segunda
+    metade do interesse das etapas 4 em diante: nota de interesse acima do limiar E
+    natureza aceita pela categoria (`scope_rules.accepts`). Item sem escopo gravado e
+    item `indefinido` passam."""
+    from . import categories, scope_rules
+
+    rules = categories.scope()
+    return scope_rules.accepted_sql(alias, {name: rules.nature(name) for name in rules.by_category})
+
+
 def reopen_compras(session: Session, compra_keys: Sequence[str], min_interest: float) -> int:
     """Poe de novo na fila da etapa `itens` as compras cuja capa entrou ou mudou, quando
     vale a pena baixar os itens outra vez: a compra tem item de interesse (o preco dele
@@ -343,7 +356,7 @@ def reopen_compras(session: Session, compra_keys: Sequence[str], min_interest: f
         return 0
     has_interest = (
         select(Item.compra_key)
-        .where(Item.compra_key == Compra.compra_key, Item.predicted_interest >= min_interest)
+        .where(Item.compra_key == Compra.compra_key, Item.predicted_interest >= min_interest, text(in_scope_sql()))
         .exists()
     )
     result = session.execute(
@@ -721,10 +734,12 @@ class DetailRepository:
 
     @staticmethod
     def _interest_item(min_interest: float) -> tuple[Any, ...]:
-        """Item que o passo C filtrado consulta: previsto como de interesse e com
-        resultado para buscar (homologado com temResultado)."""
+        """Item que o passo C filtrado consulta: previsto como de interesse, com a
+        natureza que a categoria quer (fase 3 do plano: `in_scope_sql`) e com resultado
+        para buscar (homologado com temResultado)."""
         return (
             Item.predicted_interest >= min_interest,
+            text(in_scope_sql()),
             Item.situacao_compra_item_nome == "Homologado",
             Item.tem_resultado.is_(True),
         )
@@ -906,7 +921,7 @@ class DetailRepository:
             Item.tem_resultado.is_(True),
         )
         if min_interest is not None:
-            query = query.where(Item.predicted_interest >= min_interest)
+            query = query.where(Item.predicted_interest >= min_interest, text(in_scope_sql()))
         if not refresh:
             query = query.where(Item.results_fetched_at.is_(None))
         return sorted(self.session.scalars(query))
@@ -1738,8 +1753,46 @@ class DetailRepository:
         )
         return [(k, n, d, o or "") for k, n, d, o in self.session.execute(query)]
 
+    def items_for_prediction(self, compra_keys: Sequence[str]) -> list[tuple[Any, ...]]:
+        """(compra_key, numero_item, descricao, objeto, unidade, preco estimado,
+        material/servico) dos itens dessas compras: o que a categoria e o escopo leem."""
+        query = (
+            select(
+                Item.compra_key,
+                Item.numero_item,
+                Item.descricao,
+                Compra.objeto,
+                Item.unidade_medida,
+                Item.valor_unitario_estimado,
+                Item.material_ou_servico,
+            )
+            .join(Compra, Compra.compra_key == Item.compra_key)
+            .where(Item.compra_key.in_(list(compra_keys)), Item.descricao.is_not(None))
+        )
+        return [(k, n, d, o or "", u, float(e) if e is not None else None, ms) for k, n, d, o, u, e, ms in self.session.execute(query)]
+
+    def scope_label_rows(self) -> list[tuple[Any, ...]]:
+        """Os rotulos de escopo com os campos do item: (categoria, rotulo, split,
+        descricao, objeto, unidade, preco estimado, material/servico)."""
+        query = (
+            select(
+                ScopeLabel.category,
+                ScopeLabel.label,
+                ScopeLabel.split,
+                Item.descricao,
+                Compra.objeto,
+                Item.unidade_medida,
+                Item.valor_unitario_estimado,
+                Item.material_ou_servico,
+            )
+            .join(Item, (Item.compra_key == ScopeLabel.compra_key) & (Item.numero_item == ScopeLabel.numero_item))
+            .join(Compra, Compra.compra_key == ScopeLabel.compra_key)
+            .order_by(ScopeLabel.compra_key, ScopeLabel.numero_item)
+        )
+        return [(c, l, s, d or "", o or "", u, float(e) if e is not None else None, ms) for c, l, s, d, o, u, e, ms in self.session.execute(query)]
+
     def update_item_predictions(self, rows: Sequence[dict[str, Any]]) -> None:
-        """Cada linha: compra_key, numero_item e as colunas predicted_*."""
+        """Cada linha: compra_key, numero_item e as colunas predicted_* e scope_source."""
         if not rows:
             return
         # Tabela Core, nao a entidade ORM: UPDATE em lote (executemany) com WHERE por
@@ -1757,6 +1810,8 @@ class DetailRepository:
                 predicted_interest=bindparam("b_interest"),
                 predicted_model=bindparam("b_model"),
                 predicted_at=bindparam("b_at"),
+                predicted_scope=bindparam("b_scope"),
+                scope_source=bindparam("b_scope_source"),
             ),
             [
                 {
@@ -1767,6 +1822,8 @@ class DetailRepository:
                     "b_interest": r["predicted_interest"],
                     "b_model": r["predicted_model"],
                     "b_at": r["predicted_at"],
+                    "b_scope": r.get("predicted_scope"),
+                    "b_scope_source": r.get("scope_source"),
                 }
                 for r in rows
             ],

@@ -9,6 +9,11 @@ treino usa as decisões que já temos). A previsão do banco inteiro leva cerca 
 A fase fecha com a medição curta; a conferência linha a linha do que mudou fica para a
 conferência final (fase 8).
 
+**Situação (2026-12-07): pronta, falta a conferência final.** O sistema agora marca em
+cada item a natureza dele (compra, locação, serviço, seguro, peça, usado) e cada classe
+diz qual natureza quer. Nada é descartado por ser locação: fica marcado, e uma classe
+"locação de veículo" poderá ser criada depois. Os números medidos estão no `ESTADO.md`.
+
 ## Para começar (agente)
 
 - Ler, nesta ordem: `CLAUDE.md` (raiz), `ESTADO.md`, este arquivo, `CONTRATOS.md`,

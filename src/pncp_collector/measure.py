@@ -38,6 +38,11 @@ BASELINE = {
     "casamento_sem_base": 1.4,
     "sem_motivo": 5267,
     "entregues": 9091,
+    # fase 3, no conjunto de teste de `scope_labels` (2026-12-06): dos itens que passam,
+    # quantos sao compra do bem da categoria
+    "escopo_viatura": 45.1,
+    "escopo_arma_nao_letal": 74.9,
+    "so_na_exportacao": 4079,
 }
 GOALS = {
     "sem_apontamento": 85.0,
@@ -46,6 +51,12 @@ GOALS = {
     "preco_errado": 0.5,
     "codigo_contraditorio": 5.0,
     "sem_motivo": 0,
+    "escopo_viatura": 85.0,
+    "escopo_arma_nao_letal": 90.0,
+    "compras_derrubadas": 2.0,
+    "certas_derrubadas": 1.0,
+    "pdfs_evitados": 40.0,
+    "so_na_exportacao": 0,
 }
 
 
@@ -176,6 +187,90 @@ def collection_report(repo: Any) -> dict[str, Any]:
         "last_run_days": sum((details.get("days_before") or {}).values()) if run else None,
         "last_run_calls": calls,
         "last_run_calls_percent": 100.0 * calls / FULL_SCAN_CALLS if calls is not None else None,
+    }
+
+
+def scope_outcomes(rows: Sequence[Sequence[Any]], rules: Any, target_rules: Sequence[Any], min_interest: float) -> list[tuple[str, str, bool]]:
+    """(categoria, rotulo, passou) de cada item do TESTE de `scope_labels`, pelo que esta
+    gravado em `itens` agora. `rows`: (categoria do rotulo, rotulo, categoria prevista,
+    interesse, escopo, descricao). "Passou" = o item continua alvo da categoria do rotulo
+    (`publish_rules.target_category`, com interesse acima do limiar) e a natureza gravada
+    e a que a categoria quer. Item sem escopo gravado passa: e o ponto de partida."""
+    from .publish_rules import target_category
+    from .scope_rules import accepts
+
+    outcomes = []
+    for category, label, predicted, interest, scope, descricao in rows:
+        is_target = interest is not None and float(interest) >= min_interest and target_category(predicted, descricao, target_rules) == category
+        outcomes.append((category, label, bool(is_target and accepts(rules.nature(category), scope))))
+    return outcomes
+
+
+def scope_measures(repo: Any, targets: Sequence[Any], categories: Any, active: Sequence[str], min_interest: float) -> dict[str, Any]:
+    """As medidas da fase 3 (GABARITO.md, secao 3): escopo no conjunto de teste, PDFs de
+    compra que saiu do caminho e precos tirados por regra so na exportacao."""
+    from sqlalchemy import text
+
+    from . import categories as category_files
+    from .publish_rules import in_scope, target_rules
+    from .scope_classifier import scope_report
+
+    session = repo.session
+    rules = category_files.scope()
+    rows = list(
+        session.execute(
+            text(
+                """
+                select l.category, l.label, i.predicted_category, i.predicted_interest, i.predicted_scope, i.descricao
+                  from scope_labels l
+                  join itens i on i.compra_key = l.compra_key and i.numero_item = l.numero_item
+                 where l.split = 'teste'
+                """
+            )
+        )
+    )
+    report = scope_report(scope_outcomes(rows, rules, target_rules(categories, active), min_interest))
+    with_scope = session.execute(
+        text(
+            "select count(*) from scope_labels l join itens i on i.compra_key = l.compra_key "
+            "and i.numero_item = l.numero_item where l.split = 'teste' and i.predicted_scope is not null"
+        )
+    ).scalar()
+    all_compras = {price.compra_key for price in targets}
+    staying = {price.compra_key for price in targets if in_scope(price, rules)}
+    read = 0
+    avoided = 0
+    for (compra_key,) in session.execute(
+        text(
+            """
+            select coalesce(a.compra_key, c.compra_key)
+              from file_extractions e
+              left join atas a on e.documento_tipo = 'ata' and a.numero_controle_pncp_ata = e.documento_id
+              left join contratos c on e.documento_tipo = 'contrato' and c.numero_controle_pncp = e.documento_id
+            """
+        )
+    ):
+        if compra_key in all_compras:
+            read += 1
+            avoided += compra_key not in staying
+    export_only = session.execute(
+        text(
+            """
+            select count(*) from price_status
+             where status = 'retido' and stage in ('codificar', 'publicar') and reason like 'fora_escopo:%'
+               and (detail like 'unidade %' or detail like 'preco abaixo de %')
+            """
+        )
+    ).scalar()
+    return {
+        "report": report,
+        "test_rows": len(rows),
+        "test_rows_with_scope": with_scope or 0,
+        "files_read": read,
+        "files_avoided": avoided,
+        "files_avoided_percent": 100.0 * avoided / read if read else None,
+        "export_only_rules": export_only or 0,
+        "targets_in_scope": sum(1 for price in targets if in_scope(price, rules)),
     }
 
 

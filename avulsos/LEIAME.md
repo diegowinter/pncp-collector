@@ -76,6 +76,20 @@ Medições que decidiram a coleta incremental. Todas só leem (API pública do P
 | `confere_igual.py` | Confere, num dia antigo, que a capa que não mudou chega idêntica ao `raw` gravado |
 | `plano_de_dias.py` | Mostra que dias a etapa `capas` buscaria agora |
 
+### `fase3/` (plano do pipeline, fase 3)
+
+O que serviu para montar e conferir o escopo. Só o `carrega_rotulos_escopo.py --gravar`
+grava no banco (na tabela `scope_labels`); o resto só lê.
+
+| Arquivo | O que foi |
+|---|---|
+| `ponto_de_partida.sql`, `olha_rotulos.sql`, `olha_correcoes.sql`, `andamento.sql` | Consultas do começo da fase: decisões por categoria, motivos do "fora", campo material/serviço e preço contra a decisão; e o andamento da previsão. Rodam com `auditoria/q.py` |
+| `carrega_rotulos_escopo.py` | Das decisões gravadas (`price_status` + `description_decisions`) para `scope_labels`, um rótulo por item, com treino e teste separados. **Não dá para rodar de novo depois da primeira `publicar` com o escopo ligado** (o preço fora do escopo perde a ligação com a decisão) |
+| `despeja_rotulos.py` | Grava `data/export/fase3/rotulos.jsonl` (os rótulos com os campos do item), para explorar sem ir ao banco |
+| `explora_regras.py`, `lista_rotulos.py` | Medem uma regra candidata **só no treino**: em quantos itens bate e como os rótulos se repartem; listam as descrições de um rótulo |
+| `treina_offline.py` | Ensaio do treino do modelo de escopo a partir do arquivo, sem gravar modelo; com `--erros`, lista as compras derrubadas e o que passou indevidamente no teste |
+| `simula.py` | Refaz em memória a previsão dos itens que têm preço e diz o que mudaria: gabarito humano, preços-alvo por destino, linhas publicadas e da auditoria B que sairiam, documentos de compra que sai do caminho. **É o que se roda antes de mudar regra de escopo ou de exclusão** |
+
 ### `pacote_2026-11-29/` (vieram de `data/export/pacote_dados/`)
 
 A montagem manual do pacote entregue em 29/11, com subagentes Sonnet. O `carrega_decisoes.py` é da

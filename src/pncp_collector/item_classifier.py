@@ -20,6 +20,7 @@ P=0,83 R=0,98 em "e de interesse" (filtro do passo C); sem peso, P=0,91 R=0,96.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import logging
 import time
@@ -42,15 +43,18 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.preprocessing import FunctionTransformer
 
+from . import categories as category_files
+from . import scope_classifier
 from .config import Settings, settings as default_settings
 from .db import DetailRepository, build_engine, build_session_factory, create_schema
-from .item_rules import OUTROS, RULED_CATEGORIES, normalize_descricao, rule_category
+from .item_rules import OUTROS, RULED_CATEGORIES, excluded, forces_interest, normalize_descricao, rule_category
 from .memory import release_heap
 from .pipeline import make_progress
 
 logger = logging.getLogger(__name__)
 
 DATASET_TRAIN = "treino_itens"
+DATASET_TRAIN_SCOPE = "treino_escopo"
 DATASET_PREDICT = "previsao_itens"
 MODEL_FILE = "item_classifier.joblib"
 META_FILE = "item_classifier.json"
@@ -306,13 +310,46 @@ class ItemClassifier:
         meta = json.loads(self.meta_path.read_text(encoding="utf-8"))
         return joblib.load(self.model_path), meta["model_id"]
 
+    # --- escopo (plano do pipeline, fase 3) -----------------------------------------
+
+    def prediction_id(self) -> str | None:
+        """O que vai em `itens.predicted_model`: o modelo de categorias, o modelo de
+        escopo e as regras em vigor (escopo, exclusao e interesse por texto). Mudou
+        qualquer um, o item fica sem previsao atual e a etapa `classificar` o refaz.
+        Le so os arquivos de metadados. None = nao ha modelo de categorias."""
+        if not self.model_path.exists() or not self.meta_path.exists():
+            return None
+        model_id = json.loads(self.meta_path.read_text(encoding="utf-8"))["model_id"]
+        return f"{model_id}+{scope_classifier.prediction_tag(self.models_dir, self._scope_rules())}-{rules_signature()}"
+
+    @staticmethod
+    def _scope_rules() -> Any:
+        return category_files.scope()
+
+    def train_scope(self, max_false_drop: float | None = None) -> scope_classifier.ScopeTrainStats:
+        """Treina o modelo de escopo com `scope_labels`, mede no teste gravado la e
+        salva em `models/`. So banco e disco."""
+        limit = self.config.scope_max_false_drop if max_false_drop is None else max_false_drop
+        with self.repository_factory() as repo:
+            run_id = repo.start_run(DATASET_TRAIN_SCOPE)
+            rows = [scope_classifier.ScopeRow(c, label, split, d, o, u, e, ms) for c, label, split, d, o, u, e, ms in repo.scope_label_rows()]
+            with self.console.status(f"Treinando o escopo com {len(rows)} itens rotulados..."):
+                model, stats = scope_classifier.train_scope(rows, self._scope_rules(), excluded, max_false_drop=limit)
+            scope_classifier.save(self.models_dir, model, stats)
+            repo.finish_run(run_id, stats.as_dict())
+        return stats
+
     def predict(self, refresh: bool = False, limit: int | None = None) -> dict[str, Any]:
-        """Grava predicted_* em `itens`, compra a compra, em lotes. Devolve o resumo."""
-        model, model_id = self.load()
+        """Grava predicted_* em `itens`, compra a compra, em lotes: a categoria, o
+        interesse e o escopo (a natureza do item). Devolve o resumo."""
+        model, _ = self.load()
+        model_id = self.prediction_id()
+        rules = self._scope_rules()
+        scope_model = scope_classifier.load(self.models_dir)
         classes = list(model.named_steps["clf"].classes_)
         outros_idx = classes.index(OUTROS) if OUTROS in classes else None
         started = time.perf_counter()
-        summary: dict[str, Any] = {"model_id": model_id, "items": 0, "compras": 0, "categories": {}}
+        summary: dict[str, Any] = {"model_id": model_id, "items": 0, "compras": 0, "categories": {}, "scopes": {}}
 
         with self.repository_factory() as repo:
             run_id = repo.start_run(DATASET_PREDICT)
@@ -321,13 +358,13 @@ class ItemClassifier:
                 task = progress.add_task("Prevendo itens (compras)", total=len(compras), detail="")
                 for start in range(0, len(compras), PREDICT_BATCH_COMPRAS):
                     chunk = compras[start : start + PREDICT_BATCH_COMPRAS]
-                    items = repo.items_with_objeto(chunk)
+                    items = repo.items_for_prediction(chunk)
                     if items:
-                        pairs = [(normalize_descricao(d), o) for _, _, d, o in items]
+                        pairs = [(normalize_descricao(item[2]), item[3]) for item in items]
                         proba = model.predict_proba(pairs)
                         now = datetime.now(timezone.utc)
                         rows = []
-                        for (key, numero, descricao, objeto), p in zip(items, proba):
+                        for (key, numero, descricao, objeto, *_), p in zip(items, proba):
                             category, confidence, interest = decide_prediction(
                                 normalize_descricao(descricao), p, classes, outros_idx, objeto
                             )
@@ -345,6 +382,15 @@ class ItemClassifier:
                                 }
                             )
                             summary["categories"][category] = summary["categories"].get(category, 0) + 1
+                        scopes = scope_classifier.scopes_for(
+                            [(row["predicted_category"], item[2], item[3], item[4], item[5], item[6]) for row, item in zip(rows, items)],
+                            rules,
+                            scope_model,
+                        )
+                        for row, (scope, source) in zip(rows, scopes):
+                            row["predicted_scope"], row["scope_source"] = scope, source
+                            if row["predicted_category"] != OUTROS:
+                                summary["scopes"][scope] = summary["scopes"].get(scope, 0) + 1
                         repo.update_item_predictions(rows)
                         repo.commit()
                         summary["items"] += len(rows)
@@ -373,7 +419,11 @@ def decide_prediction(
     Se a regra bate: a categoria e a dela, o interesse e 1 (passa no limiar do passo C) e
     a confianca e a chance que o modelo deu a ela, que pode ser baixa e mostra que foi a
     regra. Se nao bate, o modelo nao pode escolher essa categoria: a chance que ele deu a
-    ela e repartida entre as outras antes de escolher a campea e de calcular o interesse."""
+    ela e repartida entre as outras antes de escolher a campea e de calcular o interesse.
+
+    Depois da escolha do modelo valem duas regras de texto do arquivo da categoria
+    (`item_rules`): a exclusao (`[exclusion]`) manda o item para `outros` sem interesse,
+    e o interesse por texto (`target.interest_pattern`) leva o interesse a 1."""
     ruled = rule_category(descricao, objeto)
     if ruled is not None:
         confidence = float(proba[classes.index(ruled)]) if ruled in classes else 0.0
@@ -386,8 +436,26 @@ def decide_prediction(
         if total > 0:
             p = p / total
     best = int(p.argmax())
+    if classes[best] != OUTROS and excluded(classes[best], descricao):
+        # exclusao por texto da categoria (fase 3 do plano): trator escolhido como
+        # viatura vai para `outros`, sem interesse; a confianca e a chance que o modelo
+        # tinha dado a `outros`, que pode ser baixa e mostra que foi a regra
+        return OUTROS, float(p[outros_idx]) if outros_idx is not None else 0.0, 0.0
     interest = 1.0 - float(p[outros_idx]) if outros_idx is not None else float(p[best])
+    if forces_interest(descricao):
+        interest = 1.0  # item-alvo por texto (`target.interest_pattern`)
     return classes[best], float(p[best]), interest
+
+
+def rules_signature() -> str:
+    """Assinatura das regras de texto que mudam a categoria e o interesse (regra de
+    categoria pequena, exclusao e alvo de cada arquivo): entra no identificador da
+    previsao, ao lado da assinatura das regras de escopo."""
+    parts = {
+        name: {"rule": category.rule, "exclusion": category.exclusion, "interest": category.target.get("interest_pattern")}
+        for name, category in category_files.load().items()
+    }
+    return "c" + hashlib.md5(json.dumps(parts, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:6]
 
 
 def _dec(value: float) -> Decimal:
@@ -434,6 +502,38 @@ def render_train_summary(console: Console, stats: TrainStats) -> None:
         console.print(per)
 
 
+def render_scope_summary(console: Console, stats: scope_classifier.ScopeTrainStats) -> None:
+    table = Table(title=f"Treino do modelo de escopo ({stats.model_id})")
+    table.add_column("Metrica")
+    table.add_column("Valor", justify="right")
+    table.add_row("Itens rotulados", str(stats.rows_total))
+    table.add_row("Treino / teste", f"{stats.rows_train} / {stats.rows_test}")
+    for name, n in sorted(stats.labels_train.items(), key=lambda kv: -kv[1]):
+        table.add_row(f"    {name}", str(n))
+    table.add_row("Limite de compras derrubadas na validacao", f"{stats.max_false_drop:.1%}")
+    for category, t in stats.thresholds.items():
+        table.add_row(f"{category}: sai abaixo de P(compra)", f"{t['drop_below']:.2f}")
+    for category, why in stats.not_covered.items():
+        table.add_row(f"{category}: so regras", why)
+    table.add_row("Tempo", f"{stats.seconds:.0f}s")
+    console.print(table)
+
+    per = Table(title="Teste: dos itens que passam, quantos sao compra do bem")
+    for column in ("Categoria", "Antes", "So regras", "Regras + modelo", "Compras derrubadas"):
+        per.add_column(column, justify="left" if column == "Categoria" else "right")
+    pct = lambda v: "-" if v is None else f"{100 * v:.1f}%"  # noqa: E731
+    for category, m in stats.test.items():
+        only = stats.test_rules_only.get(category, {})
+        per.add_row(
+            category,
+            pct(m["before_share"]),
+            pct(only.get("purchase_share")),
+            pct(m["purchase_share"]),
+            f"{m['true_dropped']} de {m['true']} ({pct(m['false_drop'])})",
+        )
+    console.print(per)
+
+
 def render_predict_summary(console: Console, summary: dict[str, Any]) -> None:
     table = Table(title=f"Previsao de itens ({summary['model_id']})")
     table.add_column("Metrica")
@@ -442,6 +542,8 @@ def render_predict_summary(console: Console, summary: dict[str, Any]) -> None:
     table.add_row("Itens previstos nesta execucao", str(summary["items"]))
     for category, n in sorted(summary["categories"].items(), key=lambda kv: -kv[1]):
         table.add_row(f"    {category}", str(n))
+    for scope, n in sorted((summary.get("scopes") or {}).items(), key=lambda kv: -kv[1]):
+        table.add_row(f"    escopo {scope} (fora de `outros`)", str(n))
     table.add_row("Tempo", f"{summary.get('seconds', 0):.0f}s")
     console.print(table)
 
@@ -464,5 +566,7 @@ __all__ = [
     "interest_metrics",
     "load_validation",
     "render_predict_summary",
+    "render_scope_summary",
     "render_train_summary",
+    "rules_signature",
 ]

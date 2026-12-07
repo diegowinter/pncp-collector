@@ -27,7 +27,7 @@ from ..match_rules import CASADO
 from ..models import ItemCatalogMatch
 from ..pipeline import make_progress
 from ..publish import load_context
-from ..publish_rules import CODIFICAR, Decision, automatic_decision, resolve
+from ..publish_rules import CODIFICAR, Decision, automatic_decision, in_scope, resolve
 from .base import STOPPED_BUDGET, Budget, Scope, Stage, StageResult
 
 DEFAULT_DESCRIPTION_COST = 0.002  # dolares por descricao, sem historico
@@ -45,7 +45,7 @@ class CodificarStage(Stage):
         ctx = load_context(repo, categories, prices, self.config, scope.min_interest)
         need: dict[str, tuple[Any, Any]] = {}
         for price in prices:
-            if price.match_status != CASADO:
+            if price.match_status != CASADO or not in_scope(price, ctx.scope_rules):
                 continue
             found = resolve(price, ctx)
             if found.best is not None and found.decision is None:
@@ -64,7 +64,7 @@ class CodificarStage(Stage):
         to_classify: dict[str, dict[str, Any]] = {}
         for price, keys in need.values():
             norm = normalize_descricao(price.descricao or "")
-            decision = automatic_decision(categories[price.category], keys, answers.get(norm), class_category, nearest)
+            decision = automatic_decision(categories[price.category], keys, answers.get(norm), class_category, nearest, price.scope)
             if decision is not None:
                 decisions.append(decision)
             elif norm:

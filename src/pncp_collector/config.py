@@ -110,6 +110,10 @@ class Settings(BaseSettings):
     # So semeia o banco na primeira vez: o valor em vigor fica na tabela `settings`
     # (comando `limiar`), para valer em toda maquina e poder mudar por painel.
     item_interest_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
+    # Fase 3 do plano: quanto das compras de verdade o escopo (regras + modelo) pode
+    # derrubar na validacao do treino. A meta da fase e 2% no teste; o treino mira menos
+    # para sobrar folga. So vale no `treinar-escopo`.
+    scope_max_false_drop: float = Field(default=0.015, ge=0.0, le=0.2)
 
     # Fase 6 (arquivos). Raiz local dos arquivos baixados; o banco guarda so a
     # chave relativa (`arquivos.storage_key`), a mesma que nomeia o objeto num bucket.
