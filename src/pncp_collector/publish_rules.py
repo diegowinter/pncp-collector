@@ -40,7 +40,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from . import price_rules, scope_rules
+from . import code_rules, price_rules, scope_rules
 from .ids import parse_ata_key, parse_compra_key, parse_contrato_key
 from .item_rules import normalize_descricao
 from .match_rules import (
@@ -103,6 +103,11 @@ WARN_EXPIRED = "vigencia_encerrada"
 WARN_UNIT = "unidade_incomum"
 WARN_IDENTIFIED = "bem_identificado"
 WARN_DISCOUNT = "desconto_percentual"
+WARN_GENERIC = "codigo_generico"  # fase 6: o codigo publicado e o generico da classe
+WARN_UNCHECKED = "codigo_nao_conferido"  # fase 6: codigo com contradicao e sem generico para o tipo
+
+BY_CHECKER = "conferidor"  # `codigo_atribuido_por` do generico que entrou no lugar do codigo contraditorio
+GENERIC_CONFIDENCE = "generico"
 
 #: unidade de medida que e "uma unidade do bem" (texto sem acento, minusculo, sem pontuacao)
 _PLAIN_UNIT = re.compile(r"(1 )?(un|und|unid|unidade|unidades|uni|ud|pc|pca|peca|pecas|veiculo|veiculos|cada)")
@@ -112,6 +117,7 @@ _IDENTIFIED = re.compile(r"\bplaca\b|\bchassi\b|\brenavam\b")
 # posicoes de uma ligacao em `Context.matches` (as 12 primeiras sao as da fase 1)
 M_DESC, M_URL, M_INDEX, M_METHOD, M_VU, M_QTD = 6, 7, 8, 9, 10, 11
 M_CONFIDENCE, M_PRICE_CHECK, M_QUANTITY_CHECK, M_PDF_UNIT = 12, 13, 14, 15
+M_BRAND = 16  # fase 6: a marca que a linha do PDF traz
 
 #: nome do grupo na chave do pacote de 2026-11-29 (prepara.py), quando difere da categoria
 LEGACY_GROUP = {"arma_nao_letal": "nao_letal"}
@@ -391,7 +397,8 @@ class Context:
     Ligacao (`matches`): tupla (compra_key, numero_item, sequencial_resultado,
     documento_tipo, documento_id, sequencial_documento, descricao da linha do PDF, url do
     arquivo, extracted_index, method, vu da linha, qtd da linha, e desde a fase 5:
-    confidence, price_check, quantity_check, pdf_unit_price), na ordem de gravacao.
+    confidence, price_check, quantity_check, pdf_unit_price; desde a fase 6: marca da
+    linha do PDF), na ordem de gravacao.
     Documento: (tipo, id, orgao, cnpj, uf, fim da vigencia, assinatura, derivado de ata,
     objeto). As sete primeiras posicoes das duas sao as de `plaseg_export`."""
 
@@ -423,6 +430,9 @@ class Context:
     #: fase 5: (categoria, descricao do PNCP normalizada) -> decisoes ja tomadas para essa
     #: descricao (`decisions_by_description`); serve a `inherited_decision`
     by_description: Mapping[tuple[str, str], Sequence[Decision]] = field(default_factory=dict)
+    #: fase 6: categoria -> `code_rules.Family` (o conferidor de codigo e os tipos de
+    #: comparacao); categoria ausente = linha publicada como a decisao a deixou
+    families: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -782,6 +792,8 @@ def build_row(
     vigencia = end_of_term(tipo, term_end, signed)
     warnings = _warnings(price, ctx, best, specific, uf, derived, vigencia)
     extra = list(best[8:12]) + [None] * (4 - len(best[8:12]))
+    code = _checked_code(price, ctx, decision, item, specific)
+    warnings.extend(code.warnings)
     # Total lancado como unitario no PNCP: vai o unitario e a quantidade da linha do PDF
     valor, quantidade = price.valor, price.quantidade
     if WARN_UNIT_FIXED in warnings:
@@ -792,11 +804,11 @@ def build_row(
         "numero_item": price.numero_item,
         "sequencial_resultado": price.sequencial_resultado,
         "category": price.category,
-        "codigo_catalogo": decision.item_code if item else None,
+        "codigo_catalogo": code.code,
         "material_ou_servico": "Serviço" if service else "Material",
-        "tipo": clean_text(str(item[2] or "").split(";")[0]) if item else "",
-        "nome": clean_text(item[1]) if item else "",
-        "descricao_base": clean_text(item[0]) if item else "",
+        "tipo": clean_text(str(code.item[2] or "").split(";")[0]) if code.item else "",
+        "nome": clean_text(code.item[1]) if code.item else "",
+        "descricao_base": clean_text(code.item[0]) if code.item else "",
         # pacote: a descricao sobre a qual o revisor decidiu; automatica: PDF, senao PNCP
         "descricao_especifica": specific,
         "orgao": clean_text(orgao),
@@ -817,13 +829,13 @@ def build_row(
         "fim_vigencia": vigencia,
         "link_pdf": link,
         "outros_pdfs": " | ".join(others[:OTHER_LINKS]),
-        "codigo_atribuido_por": (decision.code_source or "") if automatic else BY_PACKAGE,
+        "codigo_atribuido_por": code.source or ((decision.code_source or "") if automatic else BY_PACKAGE),
         "grupo_plaseg": decision.grupo_plaseg,
         "tipo_item": decision.item_kind or "",
-        "confianca_codigo": (decision.code_confidence or "") if item else "sem codigo",
-        "descricao_enriquecida": decision.enriched_description or "",
-        "tipo_comparacao": None,
-        "marca": None,
+        "confianca_codigo": code.confidence or ((decision.code_confidence or "") if code.item else "sem codigo"),
+        "descricao_enriquecida": _locked_enriched(price, ctx, decision, specific),
+        "tipo_comparacao": code.kind,
+        "marca": clean_text(str(_at(best, M_BRAND) or "")) or None,
         "match_method": extra[1],
         "match_confidence": _at(best, M_CONFIDENCE),
         "price_check": _at(best, M_PRICE_CHECK),
@@ -836,6 +848,94 @@ def build_row(
         "extracted_index": extra[0],
         "description_key": decision.description_key,
     }
+
+
+@dataclass(frozen=True)
+class _Code:
+    """O codigo que vai na linha, depois do conferidor de atributos (fase 6)."""
+
+    code: int | None
+    item: Sequence[Any] | None  # (descricao do item, nome da classe, contexto da classe)
+    kind: str | None = None
+    source: str | None = None  # so quando o conferidor trocou o codigo
+    confidence: str | None = None
+    warnings: tuple[str, ...] = ()
+    check: str | None = None
+
+
+def _checked_code(price: Price, ctx: Context, decision: Decision, item: Sequence[Any] | None, specific: str | None) -> _Code:
+    """Confere o codigo da decisao contra a descricao especifica (`code_rules`). O codigo
+    que a contradiz cai para o generico da classe do tipo, com o aviso `codigo_generico`;
+    sem generico para o tipo, fica o codigo, com o aviso `codigo_nao_conferido`. Toda
+    linha de categoria com tipos ganha o tipo de comparacao."""
+    code = decision.item_code if item else None
+    family = ctx.families.get(price.category)
+    if family is None:
+        return _Code(code, item)
+    choice = family.choose(specific, code, (price.descricao,))
+    if choice.how == code_rules.GENERIC:
+        generic = choice.item
+        return _Code(
+            generic.code,
+            (generic.description, generic.class_name, generic.context),
+            choice.kind,
+            BY_CHECKER if code is not None else None,
+            GENERIC_CONFIDENCE,
+            (WARN_GENERIC,),
+            "contradiz:" + ",".join(choice.dropped) if choice.dropped else None,
+        )
+    if choice.how == code_rules.NONE and code is not None:
+        return _Code(code, item, choice.kind, warnings=(WARN_UNCHECKED,), check="contradiz:" + ",".join(choice.dropped))
+    if choice.how == code_rules.UNCHECKED and family.rules.names:
+        # a categoria tem conferidor, mas o codigo nao e da familia dela: sai avisado
+        return _Code(code, item, choice.kind, warnings=(WARN_UNCHECKED,))
+    profile = family.profiles.get(code) if code is not None else None
+    if profile is not None and profile.generic:
+        return _Code(code, item, choice.kind, confidence=GENERIC_CONFIDENCE, warnings=(WARN_GENERIC,))
+    return _Code(code, item, choice.kind)
+
+
+def _locked_enriched(price: Price, ctx: Context, decision: Decision, specific: str | None) -> str:
+    """A descricao enriquecida da decisao, se passar na trava (fase 6): a que afirma
+    numero, atributo ou tipo que nem a especifica nem o texto do PNCP trazem nao sai."""
+    enriched = decision.enriched_description or ""
+    family = ctx.families.get(price.category)
+    if not enriched or family is None:
+        return enriched
+    return "" if code_rules.invented((specific, price.descricao), enriched, family.rules) else enriched
+
+
+_CONFIDENCE_ORDER = {"alta": 0, "media": 1, "baixa": 2, GENERIC_CONFIDENCE: 3}
+_CODE_FIELDS = ("codigo_catalogo", "material_ou_servico", "tipo", "nome", "descricao_base", "codigo_atribuido_por", "confianca_codigo", "tipo_comparacao")
+
+
+def one_code_per_description(outcomes: Sequence[Outcome]) -> int:
+    """Descricao especifica identica, na mesma categoria, sai com UM codigo (fase 6): o
+    de maior confianca; no empate, o que aparece em mais linhas; depois o menor. Devolve
+    quantas linhas mudaram. A conferencia de atributos ja passou em todas: o texto e o
+    mesmo, entao o codigo que vale para uma vale para as outras."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for outcome in outcomes:
+        if outcome.row is not None and outcome.row.get("codigo_catalogo") is not None:
+            text = normalize_descricao(outcome.row.get("descricao_especifica") or "")
+            if text:
+                groups.setdefault((outcome.row["category"], text), []).append(outcome.row)
+    changed = 0
+    for rows in groups.values():
+        codes = {row["codigo_catalogo"] for row in rows}
+        if len(codes) < 2:
+            continue
+        count = {code: sum(1 for row in rows if row["codigo_catalogo"] == code) for code in codes}
+        best = min(rows, key=lambda row: (_CONFIDENCE_ORDER.get(row["confianca_codigo"], 2), -count[row["codigo_catalogo"]], row["codigo_catalogo"]))
+        for row in rows:
+            if row["codigo_catalogo"] != best["codigo_catalogo"]:
+                generic_now, generic_before = WARN_GENERIC in best["warnings"], WARN_GENERIC in row["warnings"]
+                for name in _CODE_FIELDS:
+                    row[name] = best[name]
+                if generic_now != generic_before:
+                    row["warnings"] = [w for w in row["warnings"] if w != WARN_GENERIC] + ([WARN_GENERIC] if generic_now else [])
+                changed += 1
+    return changed
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -890,6 +990,8 @@ def price_band_removals(outcomes: Sequence[Outcome]) -> dict[tuple[str, int, int
 def decide_all(prices: Iterable[Price], ctx: Context) -> list[Outcome]:
     """O destino de todos os precos-alvo, ja com o filtro de preco aplicado."""
     outcomes = [decide(price, ctx) for price in prices]
+    if ctx.families:
+        one_code_per_description(outcomes)
     removed = price_band_removals(outcomes)
     for outcome in outcomes:
         why = removed.get(outcome.price.key)

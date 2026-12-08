@@ -80,8 +80,12 @@ class BReport:
     total: int = 0
     #: continuam publicadas e iguais: e sobre elas que as taxas de "agora" sao contadas
     kept: int = 0
-    #: continuam publicadas com documento, linha do PDF ou codigo diferente
+    #: continuam publicadas com documento ou linha do PDF diferente (ou preco corrigido)
     changed: int = 0
+    #: fase 6: continuam com o mesmo documento e a mesma linha, mas com OUTRO codigo. O
+    #: veredito de escopo, casamento e preco continua valendo para elas; o de codigo e o
+    #: de enriquecida, nao (vao para a conferencia nova)
+    code_changed: int = 0
     #: sairam da publicacao tendo algum apontamento / sem nenhum problema no essencial
     removed_with_issue: int = 0
     removed_right: int = 0
@@ -120,13 +124,20 @@ PRICE_CHANGED = "unitario_corrigido_pelo_pdf"
 
 
 def _same_line(verdict: Verdict, row: Mapping[str, Any]) -> bool:
-    code = row.get("codigo_catalogo")
     return (
         verdict.documento_id == row.get("documento_id")
         and verdict.extracted_index == row.get("extracted_index")
-        and (verdict.codigo or "") == (str(code) if code else "")
         and PRICE_CHANGED not in (row.get("warnings") or ())
     )
+
+
+def _same_code(verdict: Verdict, row: Mapping[str, Any]) -> bool:
+    code = row.get("codigo_catalogo")
+    return (verdict.codigo or "") == (str(code) if code else "")
+
+
+#: taxas que dependem do codigo publicado: so valem para a linha que manteve o codigo
+CODE_RATES = ("sem_apontamento", "sem_apontamento_bruto", "codigo_contraditorio")
 
 
 def b_report(verdicts: Sequence[Verdict], published: Mapping[tuple[str, int, int], Mapping[str, Any]]) -> BReport:
@@ -134,6 +145,7 @@ def b_report(verdicts: Sequence[Verdict], published: Mapping[tuple[str, int, int
     continuam publicadas e iguais. `published`: chave do preco -> linha de `export_rows`."""
     report = BReport(total=len(verdicts))
     kept: list[Verdict] = []
+    same_code: list[Verdict] = []
     for verdict in verdicts:
         right = verdict.ok(ESSENTIAL)
         report.essential_right += right
@@ -147,10 +159,17 @@ def b_report(verdicts: Sequence[Verdict], published: Mapping[tuple[str, int, int
                 report.removed_with_issue += 1
         elif _same_line(verdict, row):
             kept.append(verdict)
+            if _same_code(verdict, row):
+                same_code.append(verdict)
+            else:
+                report.code_changed += 1
         else:
             report.changed += 1
     report.kept = len(kept)
     report.rates = b_rates(kept)
+    with_code = b_rates(same_code)
+    for name in CODE_RATES:
+        report.rates[name] = with_code[name]
     return report
 
 
@@ -560,6 +579,7 @@ def collect(repo: Any, targets: Sequence[Any]) -> dict[str, Any]:
     keys = {price.key for price in targets}
     return {
         "b": b_report(verdicts, published),
+        "verdicts": verdicts,
         "b_all": b_rates(verdicts),
         "published": len(published),
         "targets": len(keys),
@@ -568,3 +588,69 @@ def collect(repo: Any, targets: Sequence[Any]) -> dict[str, Any]:
         "viatura_inside": inside,
         "viatura_decided": decided,
     }
+
+
+#: pontos de partida do codigo e da descricao (fase 6 do plano): levantamento de
+#: 2026-12-05 (secoes 4, 6 e 7) e, para o conferidor, `export_rows` de 2026-12-08 antes
+#: da fase (`data/export/fase6/medir_antes.log`)
+CODE_BASELINE = {
+    "contradiction_unflagged": 3175,
+    "same_text_two_codes": 57,
+    "without_type": 9602,
+    "generic_percent": 2.9,
+}
+CODE_GOALS = {
+    "codigo_contraditorio": 5.0,
+    "contradiction_unflagged": 0,
+    "same_text_two_codes": 0,
+    "without_type": 0,
+}
+CODE_WARNINGS = ("codigo_generico", "codigo_nao_conferido")
+
+
+def code_measures(repo: Any, families: Mapping[str, Any]) -> dict[str, Any]:
+    """As medidas da fase 6 (codigo do catalogo e descricao), lidas de `export_rows`.
+    `families`: categoria -> `code_rules.Family` (`publish.load_families`). O conferidor
+    de atributos roda de novo sobre cada linha publicada: conta a que tem codigo que
+    contradiz a descricao especifica e saiu sem aviso."""
+    from sqlalchemy import text
+
+    from .item_rules import normalize_descricao
+
+    rows = list(
+        repo.session.execute(
+            text(
+                "select category, codigo_catalogo, descricao_especifica, warnings, tipo_comparacao, confianca_codigo, "
+                "descricao_enriquecida, marca from export_rows"
+            )
+        )
+    )
+    unflagged = generic = without_type = without_enriched = with_brand = 0
+    codes: dict[tuple[str, str], set[Any]] = {}
+    by_type: dict[tuple[str, str], int] = {}
+    for category, code, specific, warnings, kind, confidence, enriched, brand in rows:
+        warnings = warnings or ()
+        family = families.get(category)
+        if family is not None and code is not None and not any(w in warnings for w in CODE_WARNINGS):
+            unflagged += bool(family.check(specific, code))
+        generic += "codigo_generico" in warnings
+        without_type += not kind
+        without_enriched += not enriched
+        with_brand += bool(brand)
+        by_type[(category, kind or "(sem tipo)")] = by_type.get((category, kind or "(sem tipo)"), 0) + 1
+        norm = normalize_descricao(specific or "")
+        if norm and code is not None:
+            codes.setdefault((category, norm), set()).add(code)
+    total = len(rows)
+    return {
+        "rows": total,
+        "contradiction_unflagged": unflagged,
+        "same_text_two_codes": sum(1 for found in codes.values() if len(found) > 1),
+        "without_type": without_type,
+        "generic": generic,
+        "generic_percent": 100.0 * generic / total if total else None,
+        "without_enriched": without_enriched,
+        "with_brand": with_brand,
+        "by_type": by_type,
+    }
+

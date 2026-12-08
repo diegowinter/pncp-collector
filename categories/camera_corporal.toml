@@ -43,3 +43,11 @@ object_nouns = 'cameras? (corpora|operaciona|individua|portat)|body ?cam|\ycop\y
 
 [scope.starts]
 peca = 'pecas?\y'
+
+[catalog]
+# Fase 6 do plano: sem familia no catalogo e sem conferidor; um tipo de comparacao so.
+comparison_fallback = "camera_corporal"
+
+[[comparison_types]]
+name = "camera_corporal"
+label = "Câmera corporal"

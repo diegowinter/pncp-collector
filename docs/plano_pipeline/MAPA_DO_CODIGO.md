@@ -9,7 +9,7 @@ os trocam por regra de verdade. Nada aqui pede decisão sua.
 
 ## Detalhe (para o agente)
 
-Retrato de 2026-12-08, ao fim da fase 5 (os números de linhas das tabelas são de
+Retrato de 2026-12-08, com a primeira sessão da fase 6 (os números de linhas das tabelas são de
 2026-12-06, depois da recuperação do atraso da fase 2). Se o código tiver mudado, o código
 vence: corrija este arquivo na seção "Para encerrar" da fase.
 
@@ -24,7 +24,7 @@ vence: corrija este arquivo na seção "Para encerrar" da fase.
 | `collect_rules.py` (fase 2) | regras puras da coleta incremental: quais dias buscar (`delta_days`, `delta_start`), o que fazer com cada capa (`capa_action`), o que um item baixado de novo reabre (`item_changes`) | 1 e 2 | fica |
 | `filters.py`, `schemas.py`, `ids.py` | filtro local, payload → linha, chaves e URLs | 1, 2, 4 | ficam |
 | `detail.py`, `detail_rules.py` | `Detailer`: passos A (arquivos), B (itens), C (resultados), D (status) | 2 e 4 | fica; B vira etapa 2, C+A+D viram etapa 4 |
-| `categories.py` | carga e conferência de `categories/*.toml`; monta os dicionários de `item_rules` e `triage_rules`. Fase 3: confere `[scope]`, `[exclusion]` e `target.interest_pattern`, e `scope()` monta as regras de escopo (`_scope.toml` + o `[scope]` de cada categoria). Fase 5: confere `[matching]`; `must_agree()` (categoria prevista → atributos que têm de bater) e `price_bands()` (faixa fora da qual o preço só sai conferido) | todas | fica; a fase 6 passa a ler o resto de `[catalog]` |
+| `categories.py` | carga e conferência de `categories/*.toml`; monta os dicionários de `item_rules` e `triage_rules`. Fase 3: confere `[scope]`, `[exclusion]` e `target.interest_pattern`, e `scope()` monta as regras de escopo (`_scope.toml` + o `[scope]` de cada categoria). Fase 5: confere `[matching]`; `must_agree()` (categoria prevista → atributos que têm de bater) e `price_bands()` (faixa fora da qual o preço só sai conferido). Fase 6: confere o resto de `[catalog]` e `[[comparison_types]]`; `code_rules_for()` (tudo o que o conferidor lê da categoria), `family_classes()`, `comparison_types()`, `blocked_codes()` | todas | fica |
 | `scope_rules.py` (fase 3) | regras puras do escopo: os valores (`SCOPES`), a ordem da decisão (`ScopeRules.rule` e `decide`), o que cada natureza de categoria aceita (`accepts`, e `accepted_sql` para o banco), os campos como palavras para o modelo (`meta_tokens`) | 3 | fica; categoria nova só mexe nos arquivos TOML |
 | `scope_classifier.py` (fase 3) | modelo de escopo: treino com `scope_labels` (`train_scope`), escolha do limiar por categoria (`choose_threshold`), a decisão em lote (`scopes_for`), a medida (`scope_report`, `cascade`), gravar e carregar de `models/` | 3 e `treinar-escopo` | fica; a fase 7 acrescenta rótulos da categoria nova |
 | `migrations.py` | descobre e aplica `migrations/NNN_*.sql`; `init_database` é o que o `init-db` chama | — | fica (fase 0) |
@@ -40,14 +40,16 @@ vence: corrija este arquivo na seção "Para encerrar" da fase.
 | `match_rules.py` | regras puras do casamento (`match_compra`). Fase 4: `Document.ignored`, as linhas que o conferidor mandou pular. Fase 5: `grade` (confere preço e quantidade de cada ligação, dá a confiança e rebaixa a que não tem base, com o motivo), `confidence`, `describes` (o contrato descreve o item?), `twins` e `_share_twins` (itens gêmeos dividem a linha), `one_line_one_item` | 6 | fica |
 | `price_rules.py` (fase 5) | regras puras da conferência de preço: `check_price` (igual, total como unitário, mensal × N, vírgula deslocada, diverge, sem preço no PDF) e `quantity_check` | 6 e 8 | fica |
 | `attribute_rules.py` (fase 5) | regras puras dos atributos que têm de bater entre o PNCP e a linha do PDF: o que cada texto afirma (`EXTRACTORS`: calibre, agente, ativo ou inerte, capacidade, lugares) e `conflicts` | 6 | fica; a fase 6 acrescenta os atributos do conferidor de código |
+| `code_rules.py` (fase 6) | regras puras do código do catálogo: o que um texto afirma (`ATTRIBUTES`), os campos do item do catálogo (`item_fields`, `item_claims`, `item_minimums`, `fixed_old_year`, `is_generic`), o conferidor (`clashes`, `check_code`), o tipo de comparação (`ComparisonType`, `comparison_type`, `types_agree`), a família já lida e a escolha (`Family.choose` → `CodeChoice`) e a trava da enriquecida (`invented`) | 8 | fica; a escolha por modelo (proposta) passa pelo mesmo conferidor |
+| `code_prompt.py` (fase 6) | escolha do código por modelo, partes sem rede: catálogo compacto da família (`catalog_text`), pedido com várias descrições (`build_prompt`), leitura da resposta (`parse_answer`). Hoje só a medição (`avulsos/fase6/mede_modelo.py`) o usa | 7 (proposto) | vira a fila paga da `codificar` se a medição aprovar |
 | `matching.py`, `match_prompt.py` | `ItemMatcher` (regras), `ModelMatcher` (modelo de texto em lote). Fase 5: `match_prompt.can_confirm` (só vai ao modelo o preço que algum documento pode confirmar), a resposta passa por `grade` e por `one_line_one_item`, e `ModelMatcher._submit` grava o preço pulado e reaproveita a parte do pedido com erro | 6 | ficam |
 | `catalog.py`, `catalog_rules.py` | carga do CATMAT/CATSER, vetores, escolha de classe e item | 7 | base da etapa 7; a escolha de item é refeita (fase 6) |
 | `plaseg_export.py` | formatos do arquivo, escolha do documento (`_best`), descrição específica; o export antigo (`export`, comando `exportar-plaseg`); desde a fase 1, `export_file_row` e `write_export` (despejo de `export_rows`) | 8 e `exportar` | fica |
 | `stages/` (fase 1) | uma etapa por arquivo (`capas`, `itens`, `classificar`, `precos`, `pdfs`, `casar`, `codificar`, `publicar`), finas; `base.py` tem `Stage`, `Scope`, `Budget`, `StageResult`, `Targets`; `__init__.py` tem a ordem e o `run_pipeline`. Fase 2: `capas.py` passou a ser a coleta incremental e `itens.py` reabre o item que mudou | todas | cada fase mexe na etapa dela |
-| `publish_rules.py` (fase 1) | regras puras de `codificar` e `publicar`: item-alvo, chave do pacote, decisão automática, destino do preço (`decide`), linha de exportação, filtro de preço. É onde moram os remendos da seção 4. Fase 3: `scope_gate` e `in_scope` (a porta de escopo, que só **lê** o que a etapa 3 gravou); as regras de unidade e de piso saíram daqui. Fase 5: `best_link` e `ranked_links` (escolha do documento por critério escrito), `resolve` com a decisão herdada de outro documento do mesmo preço, `_weak` (motivo da ligação fraca), `_monthly`, `_outside_band`, `_warnings` e o corte de não vencedor | 7 e 8 | a fase 6 troca as regras de código |
-| `publish.py` (fase 1) | lê do banco os preços-alvo (`load_targets`) e o contexto de `decide` (`load_context`) | 5 a 8, `medir` | fica |
+| `publish_rules.py` (fase 1) | regras puras de `codificar` e `publicar`: item-alvo, chave do pacote, decisão automática, destino do preço (`decide`), linha de exportação, filtro de preço. É onde moram os remendos da seção 4. Fase 3: `scope_gate` e `in_scope` (a porta de escopo, que só **lê** o que a etapa 3 gravou); as regras de unidade e de piso saíram daqui. Fase 5: `best_link` e `ranked_links` (escolha do documento por critério escrito), `resolve` com a decisão herdada de outro documento do mesmo preço, `_weak` (motivo da ligação fraca), `_monthly`, `_outside_band`, `_warnings` e o corte de não vencedor. Fase 6: `_checked_code` (o código que contradiz a descrição cai para o genérico do tipo; tipo de comparação), `_locked_enriched`, `one_code_per_description`, a marca da linha do PDF | 7 e 8 | a escolha do código por modelo ainda é proposta |
+| `publish.py` (fase 1) | lê do banco os preços-alvo (`load_targets`) e o contexto de `decide` (`load_context`); desde a fase 6, a família de cada categoria no catálogo (`load_families`) | 5 a 8, `medir` | fica |
 | `stage_db.py` (fase 1) | `StageRepository` = `DetailRepository` + consultas das etapas, do `status` e do `exportar`; grava `price_status` e `export_rows` pela diferença | todas | consultas novas do pipeline entram aqui |
-| `measure.py` (fase 1) | `medir`: taxas da auditoria B (com peso), os casos da seção 4 do `GABARITO.md`, pontos de partida e metas. Fase 2: `collection_report` (a tabela "Coleta" do `medir`). Fase 3: `scope_measures` e `scope_outcomes` (a tabela "Escopo"). Fase 4: `extraction_measures`. Fase 5: `match_measures` (a tabela "Casamento e preço") e as linhas certas que saíram com e sem peso | `medir` | cada fase acrescenta a medida dela |
+| `measure.py` (fase 1) | `medir`: taxas da auditoria B (com peso), os casos da seção 4 do `GABARITO.md`, pontos de partida e metas. Fase 2: `collection_report` (a tabela "Coleta" do `medir`). Fase 3: `scope_measures` e `scope_outcomes` (a tabela "Escopo"). Fase 4: `extraction_measures`. Fase 5: `match_measures` (a tabela "Casamento e preço") e as linhas certas que saíram com e sem peso. Fase 6: `code_measures` (a tabela "Código do catálogo e descrição") e, em `b_report`, a linha que só mudou de código (`code_changed`) | `medir` | cada fase acrescenta a medida dela |
 | `db.py` | engine, upsert em lote, `sync_categories`, `DetailRepository` (100 funções; a fase 1 só acrescentou `files_to_read_by_compra`). Fase 2: as funções da coleta incremental, soltas, ao lado das do controle da varredura (`load_delta_days`, `stored_capas`, `derivation_keys`, `mark_capas_changed`, `seed_compras`, `reopen_compras`) | todas | fica |
 | `models.py` | ORM das tabelas (fase 0: `CategoryRow`, `PackageReview`, `AuditVerdict`, `SchemaMigration`; fase 1: `PriceStatus`, `ExportRow`, `DescriptionDecision`; fase 3: `ScopeLabel` e as colunas `Item.predicted_scope` e `scope_source`; fase 4: `FileExtraction.checks`; fase 5: as cinco colunas de conferência de `ItemMatch` e `MATCH_REQUEST_SKIPPED`) | todas | fica |
 | `memory.py` | `malloc_trim` para a TV box | 1 | fica |
@@ -117,6 +119,8 @@ sufixo `+preco` ou `+descricao`).
 | `data/export/fase4/` | `medir_*.log`, `teste_pequeno.json`, `a2_lista.csv` (os 40 PDFs longos para a auditoria `A2` da fase 8) | ficam |
 | `avulsos/fase5/` | `ensaio.py` (roda a parte sem custo da `casar` e a `publicar` numa transação, mede e desfaz; `--base` com as regras antigas; `--gravar` confirma), `despeja_b.py` (linhas de B e C com os dois lados do casamento, em `data/export/fase5/`), `estuda_b.py`, `estuda_atributos.py`, `estuda_sinais.py`, `estuda_sem_fornecedor.py`, `ve.py`, `ve_c.py` e `sobra.py` (regra candidata contra o veredito da auditoria, sem banco), `tres_sinais.py` (preços não casados com fornecedor, preço e descrição batendo), consultas `.sql` | registro; `ensaio.py` é o que se roda antes de mudar regra de casamento ou de preço |
 | `data/export/fase5/` | `b_linhas.jsonl` e `c_linhas.jsonl`, os registros dos ensaios (`ensaio_base.log`, `ensaio_novo.log`, `ensaio_novo_b_que_sairam.txt`, `ensaio_novo_chaves.json`), `medir_*.log`, `tres_sinais_*.log` | ficam |
+| `avulsos/fase6/` | `despeja.py` (linhas publicadas, linhas de B e a família do catálogo, em `data/export/fase6/`), `calibra.py` (o conferidor contra o veredito `codigo` de B; `perdidas` e `acusadas` listam os casos), `calibra_enriquecida.py` (a trava contra o veredito `enriquecida`), `escolhe.py` (o que `Family.choose` faz com cada linha, sem banco), `ensaio.py` (o que a `publicar` gravaria, sem gravar; `--base` desliga a fase 6) | registro; `calibra.py` e `ensaio.py` são o que se roda antes de mudar atributo ou tipo |
+| `data/export/fase6/` | `linhas.jsonl`, `b.jsonl`, `catalogo.jsonl`, `ensaio_base.log`, `ensaio_novo.log`, `medir_antes.log`, `medir_depois.log`, `aplica_publicar.log` | ficam |
 | `avulsos/fase2/` | medições que decidiram a coleta incremental (`sonda_api.py`, `mede_atas.py`, `confere_igual.py`, consultas) | registro; `mede_atas.py` é o que a fase 8 repete em 30 dias |
 | `data/export/fase2/` | as páginas baixadas pela medição e o resultado (`medicao_atas.json`) | ficam |
 | `categories/` | definição de cada categoria | fonte única; ver `CONTRATOS.md`, seção 7 |
@@ -145,6 +149,7 @@ pacote decidiu, o resultado de cada remendo já está gravado na decisão
 | Enriquecida do passo 3 substitui a dos passos 2 e 2rw | `monta_pacote.py` (linha 179 em diante) | `carrega_decisoes.py` grava a do passo 3 na decisão (`enrichment_key`) | uma enriquecida por decisão | 6 |
 | Filtro de preço: fora se 20 vezes acima ou abaixo da mediana da classe, em classe com 5 preços ou mais | `monta_pacote.py` (`PRICE_FACTOR`, `MIN_CLASS`) | `price_band_removals`: motivo `preco_fora_da_faixa`. **Fase 5**: a conferência contra o PDF entrou ao lado dele (`price_check` em toda ligação; faixa da categoria em `[matching]`); a mediana da classe continua | faixa por tipo de comparação | 6 |
 | Descrição específica = "PDF, senão PNCP" | `plaseg_export.specific_description` | a mesma função, chamada por `package_keys` | escolha entre as duas | 6 |
+| Código do pacote com atributo que contradiz a descrição (19% das linhas) | CSVs `decisoes_*` → `package_reviews` | **feito na fase 6, em parte**: a decisão continua gravada como estava e a `publicar` troca o código pelo genérico do tipo (`publish_rules._checked_code`) | código novo escolhido por modelo | 6 |
 | Código e escopo decididos por subagente numa conversa | CSVs `decisoes_*`, `enriquecida_*` → `package_reviews` | `description_decisions` (`decided_by = package_reviews`); descrição nova entra pela etapa automática, com confiança `baixa` | etapa 7 | 6 |
 
 ### 5. Armadilhas conhecidas
@@ -258,3 +263,20 @@ pacote decidiu, o resultado de cada remendo já está gravado na decisão
 - O resultado homologado (passo C) só é buscado para itens de interesse; o documento lista
   todos os itens do fornecedor. Essa assimetria é a origem de casamento errado por
   "preço igual" (ver `OBSTACULOS_CICLO_2026-11-29.md`, seção 1.1).
+- Antes de mexer em atributo do conferidor ou em tipo de comparação, rode
+  `avulsos/fase6/despeja.py`, `calibra.py` e `ensaio.py` (só leitura). Quatro armadilhas
+  medidas em 2026-12-08: (1) escolher por regra "o item sem contradição com mais atributos
+  confirmados" dá código absurdo (ambulância → "veículo transporte animal"; híbrido →
+  elétrico): código específico novo é do modelo, nunca da regra; (2) "POTÊNCIA: MÍNIMA
+  65 CV" no catálogo não contradiz um carro de 75 cv: sem o tratamento de mínimo o
+  conferidor acusava o dobro de linhas que a auditoria julgou certas; (3) o padrão do tipo
+  precisa do radical inteiro (`caminh(ao|oes)`): `caminh` casava "caminhonete ... caçamba"
+  como caminhão basculante; (4) a classe AUTOMÓVEL do catálogo tem picape e SUV ("MODELO:
+  PICK-UP"): o tipo do item sai do texto dele, e só depois da classe.
+- O texto do item do catálogo traz número sem unidade ("POTÊNCIA: 85", "CILINDRADA: 2,5
+  CM3" querendo dizer 2.5 litros): `item_claims` lê o campo pelo nome quando o texto livre
+  não acha. "2,800 CM3" é 2.800 cc.
+- Editar `[catalog]` ou `[[comparison_types]]` de um arquivo de categoria **não** refaz a
+  previsão dos itens (o identificador da previsão só olha escopo, exclusão e interesse);
+  conferido em 2026-12-08.
+

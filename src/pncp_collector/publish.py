@@ -10,6 +10,7 @@ from datetime import date
 from typing import Any
 
 from . import categories as category_files
+from . import code_rules
 from .publish_rules import Context, Decision, Price, decisions_by_description, in_scope, target_category, target_rules
 
 _DECISION_FIELDS = tuple(Decision.__dataclass_fields__)
@@ -62,6 +63,25 @@ def decision_from_row(row: Any) -> Decision:
     return Decision(**{name: getattr(row, name) for name in _DECISION_FIELDS})
 
 
+def load_families(repo: Any, categories: Mapping[str, Any], names: Iterable[str], this_year: int) -> dict[str, code_rules.Family]:
+    """Categoria -> a familia dela no catalogo, lida para o conferidor de codigo (fase 6).
+    So as categorias pedidas que dizem o que conferir ou tem tipos de comparacao."""
+    families: dict[str, code_rules.Family] = {}
+    for name in sorted(set(names)):
+        category = categories.get(name)
+        if category is None:
+            continue
+        rules = category_files.code_rules_for(category, this_year)
+        if not rules.names and not rules.types:
+            continue
+        items = [
+            code_rules.CatalogItem(code=code, class_code=class_code, class_name=class_name or "", description=descricao or "", tipo=tipo, context=context or "")
+            for tipo, code, descricao, class_code, class_name, context in repo.catalog_family_items(category_files.family_classes(category))
+        ]
+        families[name] = code_rules.Family(items, rules)
+    return families
+
+
 def load_context(repo: Any, categories: Mapping[str, Any], prices: Sequence[Price], config: Any, min_interest: float) -> Context:
     """O contexto de `publish_rules.decide` para estes precos."""
     inputs = repo.publish_inputs()
@@ -101,4 +121,5 @@ def load_context(repo: Any, categories: Mapping[str, Any], prices: Sequence[Pric
         price_bands=category_files.price_bands(),
         today=date.today(),
         by_description=decisions_by_description(decisions.values()),
+        families=load_families(repo, categories, {p.category for p in prices}, date.today().year),
     )

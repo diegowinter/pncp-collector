@@ -83,3 +83,93 @@ classes = [
     { tipo = "material", class_code = 8081, confidence = "media" },  # GRANADAS FUMIGENAS
     { tipo = "material", class_code = 18582, confidence = "alta" },  # TONFA
 ]
+# Fase 6 do plano: o que o conferidor de codigo compara entre a descricao e o item do
+# catalogo (`code_rules.ATTRIBUTES`). Contradicao derruba o codigo para o generico.
+attributes = ["tipo", "calibre", "agente", "forma", "ativo_inerte", "capacidade"]
+comparison_fallback = "nao_letal_outro"
+
+# Tipos de comparacao (ver `viatura.toml`). PROPOSTA de 2026-12-08, a validar.
+[[comparison_types]]
+name = "cartucho_dispositivo_eletrico"
+label = "Cartucho de dardos para dispositivo elétrico"
+pattern = 'cartuchos?.{0,80}(dardo|taser|spark|eletric|incapacitante)|dardos? energizad'
+unless = '^(dispositivo|arma|pistola|lancador)'
+
+[[comparison_types]]
+name = "dispositivo_eletrico"
+label = "Dispositivo elétrico incapacitante"
+pattern = 'taser|\yspark\y|incapacitante|arma de (eletro)?choque|eletro-?choque|choque eletrico|conducao de energia|\ydei\y|\ydec\y'
+classes = [1423]
+
+[[comparison_types]]
+name = "espargidor_gel_espuma"
+label = "Espargidor de gel ou espuma"
+group = "espargidor"
+pattern = '(espargidor|spray|agente pimenta|\yoc\y).{0,120}\y(gel|espuma)\y|\y(gel|espuma)\y.{0,60}(pimenta|\yoc\y|lacrimog)'
+
+[[comparison_types]]
+name = "espargidor"
+label = "Espargidor (spray)"
+pattern = 'espargidor|spray'
+classes = [17996]
+
+[[comparison_types]]
+name = "granada_lacrimogenea"
+label = "Granada lacrimogênea ou de pimenta"
+group = "granada"
+pattern = 'granada.{0,200}(lacrimog|\ycs\y|pimenta|\yoc\y)'
+classes = [8080]
+
+[[comparison_types]]
+name = "granada_fumigena"
+label = "Granada fumígena"
+group = "granada"
+pattern = 'granada.{0,200}(fumigen|fumaca)'
+classes = [8081]
+
+[[comparison_types]]
+name = "granada_efeito_moral"
+label = "Granada de efeito moral ou luz e som"
+group = "granada"
+pattern = 'granada.{0,200}(efeito moral|luz e som|atordoante|identificadora)'
+
+[[comparison_types]]
+name = "granada"
+label = "Granada (efeito não informado)"
+pattern = 'granada'
+classes = [8079]
+
+[[comparison_types]]
+name = "municao_40mm"
+label = "Munição não letal 37, 38 ou 40 mm"
+group = "municao"
+pattern = '(projet|cartucho|municao|carga).{0,200}\y(37|38|40)\y.{0,12}mm|\y(37|38|40)\y.{0,12}mm.{0,200}(projet|cartucho|municao)'
+
+[[comparison_types]]
+name = "municao_calibre_12"
+label = "Munição não letal calibre 12"
+group = "municao"
+pattern = '(projet|cartucho|municao).{0,200}(calibre|cal\.?) ?12\y|(calibre|cal\.?) ?12\y.{0,200}(projet|cartucho|municao|borracha|elastomero)'
+
+[[comparison_types]]
+name = "municao"
+label = "Munição não letal (calibre não informado)"
+pattern = 'projet(il|eis)|cartucho|municao|munic'
+
+[[comparison_types]]
+name = "lancador"
+label = "Lançador"
+pattern = 'lancador'
+classes = [16657]
+
+[[comparison_types]]
+name = "bastao_tonfa"
+label = "Bastão ou tonfa"
+pattern = 'bastao|tonfa|cassetete'
+classes = [1425, 18582]
+
+[[comparison_types]]
+name = "nao_letal_outro"
+label = "Não letal sem tipo identificado"
+classes = []
+

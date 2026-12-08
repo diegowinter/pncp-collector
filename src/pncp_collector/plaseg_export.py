@@ -382,6 +382,10 @@ CONTROL_COLUMNS: list[tuple[str, str]] = [
     ("Confianca do Codigo", "confianca_codigo"),
     ("Categoria", "category"),
     ("Avisos", "warnings"),
+    # fase 6 do plano: o grupo em que faz sentido comparar preco, e a marca da linha do PDF
+    ("Tipo de Comparacao", "tipo_comparacao"),
+    ("Marca", "marca"),
+    ("Confianca do Casamento", "match_confidence"),
 ]
 _VALUES = {"valor_homologado", "valor_estimado"}
 _DATES = {"data_resultado", "fim_vigencia"}

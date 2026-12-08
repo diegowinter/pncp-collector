@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from . import attribute_rules, scope_rules
+from . import attribute_rules, code_rules, scope_rules
 
 __all__ = [
     "Category",
@@ -226,6 +226,31 @@ def _parse(path: Path) -> Category:
     for row in catalog.get("classes") or ():
         if not isinstance(row, dict) or not {"tipo", "class_code"} <= set(row):
             raise fail("catalog.classes: cada classe precisa de `tipo` e `class_code`")
+    unknown = set(catalog) - {"classes", "attributes", "blocked_codes", "comparison_fallback", "enrich"}
+    if unknown:
+        raise fail(f"[catalog]: campos desconhecidos: {sorted(unknown)}")
+    unknown = set(catalog.get("attributes") or ()) - code_rules.KNOWN
+    if unknown:
+        raise fail(f"[catalog].attributes: atributos desconhecidos: {sorted(unknown)}")
+    if any(isinstance(code, bool) or not isinstance(code, int) for code in catalog.get("blocked_codes") or ()):
+        raise fail("[catalog].blocked_codes: so codigos (numeros inteiros)")
+    type_rows = tuple(data.get("comparison_types") or ())
+    type_fields = {"name", "pattern", "unless", "classes", "below_cc", "above_cc", "group", "label"}
+    names = [row.get("name") for row in type_rows if isinstance(row, dict)]
+    if len(names) != len(type_rows) or not all(names) or len(set(names)) != len(names):
+        raise fail("[[comparison_types]]: cada tipo precisa de `name`, sem repetir")
+    for row in type_rows:
+        if set(row) - type_fields:
+            raise fail(f"[[comparison_types]] {row['name']}: campos desconhecidos: {sorted(set(row) - type_fields)}")
+        if not row.get("pattern") and not row.get("classes") and row["name"] != catalog.get("comparison_fallback"):
+            raise fail(f"[[comparison_types]] {row['name']}: precisa de `pattern` ou de `classes`")
+    try:
+        code_rules.compile_types(type_rows)
+    except re.error as exc:
+        raise fail(f"[[comparison_types]]: regex invalida: {exc}") from exc
+    fallback = catalog.get("comparison_fallback")
+    if fallback and type_rows and fallback not in names:
+        raise fail(f"[catalog].comparison_fallback: tipo desconhecido: {fallback}")
 
     return Category(
         name=name,
@@ -305,6 +330,55 @@ def catalog_class_rows(directory: Path | str | None = None) -> list[dict[str, An
         for c in load(directory).values()
         for row in c.catalog.get("classes") or ()
     ]
+
+
+def code_attributes(category: Category) -> tuple[str, ...]:
+    """Atributos que o conferidor de codigo compara nesta categoria (`[catalog].attributes`;
+    fase 6 do plano). Nomes de `code_rules.KNOWN`."""
+    return tuple(category.catalog.get("attributes") or ())
+
+
+def blocked_codes(category: Category) -> frozenset[int]:
+    """Codigos do catalogo que a categoria nunca aceita (`[catalog].blocked_codes`)."""
+    return frozenset(category.catalog.get("blocked_codes") or ())
+
+
+def comparison_types(category: Category) -> tuple[code_rules.ComparisonType, ...]:
+    """Os tipos de comparacao da categoria, na ordem do arquivo (`[[comparison_types]]`)."""
+    return _comparison_types(category.name, category.config_hash, category.comparison_types)
+
+
+def code_rules_for(category: Category, this_year: int) -> code_rules.Rules:
+    """Tudo o que o conferidor e a escolha de codigo leem do arquivo da categoria."""
+    return code_rules.Rules(
+        names=code_attributes(category),
+        types=comparison_types(category),
+        fallback=comparison_fallback(category),
+        blocked=blocked_codes(category),
+        newest_old_year=code_rules.old_year_limit(this_year),
+    )
+
+
+def family_classes(category: Category, directory: Path | str | None = None) -> list[tuple[str, int]]:
+    """(tipo, classe) do catalogo que contam como da familia: as da categoria e as das
+    categorias que alimentam o alvo dela (`target.from_categories`)."""
+    names = {category.name, *((category.target or {}).get("from_categories") or {})}
+    return sorted({(r["tipo"], r["class_code"]) for r in catalog_class_rows(directory) if r["category"] in names})
+
+
+def comparison_fallback(category: Category) -> str | None:
+    """O tipo de quem nao cai em nenhum (`[catalog].comparison_fallback`)."""
+    return category.catalog.get("comparison_fallback")
+
+
+_TYPES_CACHE: dict[tuple[str, str], tuple[code_rules.ComparisonType, ...]] = {}
+
+
+def _comparison_types(name: str, config_hash: str, rows: tuple[dict[str, Any], ...]) -> tuple[code_rules.ComparisonType, ...]:
+    key = (name, config_hash)
+    if key not in _TYPES_CACHE:
+        _TYPES_CACHE[key] = code_rules.compile_types(rows)
+    return _TYPES_CACHE[key]
 
 
 def must_agree(directory: Path | str | None = None) -> dict[str, tuple[str, ...]]:

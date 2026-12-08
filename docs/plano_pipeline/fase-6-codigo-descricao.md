@@ -9,6 +9,9 @@ de cada 100 linhas têm código que contradiz a descrição (moto zero km com c�
 Depende das suas respostas às perguntas 1 e 3 do painel. A fase fecha com a medição
 curta (uma conferência automática do código contra a descrição); a conferência linha a
 linha, que confirma os 5 em 100, fica para a conferência final (fase 8).
+**Situação (2026-12-08): em andamento.** A parte sem custo está feita e aplicada (o
+código que contradiz a descrição virou código genérico com aviso, e toda linha tem tipo
+de comparação). Falta a parte com modelo pago, que espera o seu sim (painel do `ESTADO.md`).
 
 ## Para começar (agente)
 
@@ -70,6 +73,45 @@ descrição enriquecida.
    códigos candidatos; e a etapa atual como piso). Critério: acerto contra o gabarito
    corrigido e custo por mil descrições.
 9. **Catálogo atualizado** e validade dos códigos já entregues conferida contra ele.
+
+## Situação das entregas (2026-12-08)
+
+| # | Entrega | Situação |
+|---|---|---|
+| 1 | Decisão por descrição, guardada | em parte: um código por descrição idêntica na linha publicada (57 → 0); a chave única continua proposta |
+| 2 | Descrição específica escolhida | em parte: a marca do PDF vai para a coluna própria; a escolha entre PDF e PNCP não foi feita |
+| 3 | Escolha do código com o catálogo da família, por API | **não feita** (espera a pergunta 1 e a medição) |
+| 4 | Conferidor de atributos por código | **feita** (`code_rules`; `CONTRATOS.md`, seção 14) |
+| 5 | Tipo de comparação | **feita**, com a lista proposta e ainda não validada (pergunta 3) |
+| 6 | Enriquecida com trava | em parte: a trava por código está em vigor; gerar a enriquecida nova depende do modelo |
+| 7 | Última porta de escopo | **não feita** (depende do modelo) |
+| 8 | Escolha do modelo por medição | **não feita**: custo estimado levado ao Diego |
+| 9 | Catálogo atualizado | **não feita**; todo código publicado existe no catálogo de hoje |
+
+## Tipos de comparação propostos (para o Diego validar; pergunta 3 do painel)
+
+É por estes grupos que os preços passam a ser comparados. Entre parênteses, quantas
+linhas da tabela caem em cada um em 2026-12-08. A lista mora nos arquivos de categoria.
+
+- **Viatura (29):** van de passageiros (1.317), picape cabine dupla (882), ambulância
+  (840), hatch (679), caminhão de carga (568), sedan (549), SUV (524), automóvel de
+  carroceria não informada (441), picape de cabine não informada (414), ônibus (408),
+  furgão de carga (352), caminhão basculante (331), picape cabine simples (237), moto até
+  160 cc (217), micro-ônibus (213), caminhão tanque ou pipa (163), moto de cilindrada não
+  informada (148), caminhão baú ou frigorífico (130), utilitário (103), caminhão
+  compactador (77), caminhão guincho ou guindaste (74), moto de 161 a 400 cc (42),
+  transporte de presos (38), moto acima de 400 cc (38), combate a incêndio (27), cavalo
+  mecânico (26), veículo sem tipo identificado (10), quadriciclo (5), perua (1).
+- **Não letal (14):** espargidor spray (133), granada lacrimogênea ou de pimenta (104),
+  bastão ou tonfa (90), granada de efeito moral ou luz e som (77), munição 37 a 40 mm
+  (63), cartucho de dardos (56), dispositivo elétrico (48), munição de calibre não
+  informado (48), espargidor gel ou espuma (47), munição calibre 12 (40), granada de
+  efeito não informado (20), lançador (6), granada fumígena (5), sem tipo (0).
+- **Câmera corporal (1):** câmera corporal (16).
+
+Dúvidas que valem a sua opinião: van e minibus (15+1, 20+1) estão juntos; picape não
+separa diesel 4x4 de flex 4x2; caminhão de carga não separa por tamanho (3/4, toco,
+truck); viatura caracterizada não é tipo próprio (só a de transporte de presos).
 
 ## Metas
 

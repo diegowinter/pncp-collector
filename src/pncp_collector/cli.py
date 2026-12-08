@@ -957,19 +957,22 @@ def medir() -> None:
     from . import categories as category_files
     from .measure import (
         BASELINE,
+        CODE_BASELINE,
+        CODE_GOALS,
         EXTRACTION_BASELINE,
         EXTRACTION_GOALS,
         GOAL_CALLS_PERCENT,
         GOALS,
         MATCH_BASELINE,
         MATCH_GOALS,
+        code_measures,
         collect,
         collection_report,
         extraction_measures,
         match_measures,
         scope_measures,
     )
-    from .publish import load_targets
+    from .publish import load_families, load_targets
     from .stages import build_scope
 
     context = _stage_context()
@@ -981,6 +984,7 @@ def medir() -> None:
         leitura = extraction_measures(repo, context.config.extraction_max_attempts)
         escopo = scope_measures(repo, targets, category_files.load(), scope.categories, scope.min_interest)
         casamento = match_measures(repo, category_files.price_bands())
+        codigo = code_measures(repo, load_families(repo, category_files.load(), scope.categories, date.today().year))
     report = data["b"]
     rates = report.rates
     source_b = f"auditoria B, {report.kept} de {report.total} linhas (com peso)"
@@ -1133,6 +1137,36 @@ def medir() -> None:
     )
     console.print(table)
     label = lambda counts: ", ".join(f"{name} {_count(count)}" for name, count in sorted(counts.items(), key=lambda kv: -kv[1])) or "nada"  # noqa: E731
+
+    code_table = Table(title="Codigo do catalogo e descricao (fase 6)")
+    for column, justify in (("Medida", "left"), ("Partida", "right"), ("Agora", "right"), ("Meta", "right"), ("De onde vem", "left")):
+        code_table.add_column(column, justify=justify)
+    code_table.add_row(
+        "Codigo com atributo contraditorio (linhas que mantiveram o codigo)",
+        _percent(BASELINE["codigo_contraditorio"]),
+        _percent(rates["codigo_contraditorio"]),
+        _percent(CODE_GOALS["codigo_contraditorio"]),
+        f"auditoria B, {report.kept - report.code_changed} de {report.total} linhas; a taxa nova so vale com a conferencia da fase 8",
+    )
+    for key, title, source in (
+        ("contradiction_unflagged", "Linhas com codigo que contradiz a descricao, sem aviso", "conferidor de atributos (`code_rules`) em toda `export_rows`"),
+        ("same_text_two_codes", "Descricoes identicas com codigos diferentes", "`export_rows`: mesma categoria e mesma descricao especifica"),
+        ("without_type", "Linhas publicadas sem tipo de comparacao", "`export_rows.tipo_comparacao`"),
+    ):
+        code_table.add_row(title, f"{_count(CODE_BASELINE[key])}", f"{_count(codigo[key])}", f"{_count(CODE_GOALS[key])}", source)
+    code_table.add_row(
+        "Linhas com codigo generico da classe",
+        _percent(CODE_BASELINE["generic_percent"]),
+        f"{_percent(codigo['generic_percent'])} ({_count(codigo['generic'])} de {_count(codigo['rows'])})",
+        "declarado",
+        "aviso `codigo_generico`; pode subir: generico certo vale mais que especifico errado",
+    )
+    code_table.add_row("Linhas da auditoria B que so mudaram de codigo (a conferir)", "0", f"{_count(report.code_changed)}", "", "valem para casamento e preco, nao para codigo")
+    console.print(code_table)
+    console.print(
+        f"Linhas sem descricao enriquecida: {_count(codigo['without_enriched'])}. Linhas com a marca do PDF: {_count(codigo['with_brand'])}. "
+        f"Tipos de comparacao: {label({f'{c}/{k}': n for (c, k), n in codigo['by_type'].items()})}."
+    )
     console.print(f"Conferencia de preco das linhas publicadas: {label(casamento['by_price_check'])}.")
     console.print(f"Confianca das linhas publicadas: {label(casamento['by_confidence'])}. Avisos: {label(casamento['by_warning'])}.")
     console.print(f"Retidos no casamento e no preco: {label(casamento['held'])}. Ligacoes que ficaram fracas, por motivo: {label(casamento['weak_reasons'])}.")

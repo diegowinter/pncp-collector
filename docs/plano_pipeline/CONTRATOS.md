@@ -17,7 +17,10 @@ que marca a linha suspeita sem apagar nada, e o documento que falhou ganha um ca
 recuperação (seção 12). A fase 5 pôs em vigor o **casamento e o preço conferidos**: cada
 ligação entre um preço e um documento ganha a conferência do preço contra a linha do PDF,
 um nível de confiança e, quando fica fraca, o motivo; e a tabela final leva avisos novos
-(seção 13). O que continua como **proposta** é o comando `categoria`.
+(seção 13). A fase 6 pôs em vigor, **em parte**, o **código conferido**: o código do
+catálogo que contradiz a descrição cai para o genérico do tipo, com aviso, e toda linha
+leva o tipo de comparação (seção 14); a escolha do código por modelo pago ainda é
+proposta. O que continua como **proposta** é o comando `categoria`.
 Você não precisa ler o resto, a não ser que queira opinar em algum nome.
 
 ## Detalhe (para o agente)
@@ -45,7 +48,7 @@ Ordem fixa (`stages.STAGE_NAMES`). O nome é o que `atualizar --so` e `--ate` ac
 | 5 | `pdfs` | `arquivos` | arquivos em disco, `file_extractions` (com `checks`, desde a fase 4) | `files.FileDownloader`, `ItemExtractor.submit_batches` e `collect_batches`, `ExtractionChecker` (seção 12) |
 | 6 | `casar` | `itens_resultados`, `file_extractions` | `item_matches` (com a conferência de preço e a confiança, desde a fase 5), `item_match_status`, `item_match_requests` | `matching.ItemMatcher`; `ModelMatcher._submit` e `_collect` (sem esperar o lote); `match_rules.grade` (seção 13) |
 | 7 | `codificar` | preços casados | `description_decisions` | decisões do pacote já carregadas + `publish_rules.automatic_decision` + `catalog.CatalogClassifier` (fila paga) |
-| 8 | `publicar` | tudo acima | `export_rows`, `price_status` | `publish_rules.decide_all` |
+| 8 | `publicar` | tudo acima | `export_rows`, `price_status` | `publish_rules.decide_all`; desde a fase 6, o conferidor de código, o tipo de comparação e a trava da enriquecida (`code_rules`; seção 14) |
 
 Contrato de uma etapa (pacote `stages/`, um arquivo por etapa; base em `stages/base.py`):
 
@@ -161,9 +164,9 @@ texto do arquivo ("1.234,56", "dd/mm/aaaa") é montado por `plaseg_export.export
 | Grupo | Colunas |
 |---|---|
 | Chave | chave do preço (pk), `category` |
-| Formato PLASEG (as 25 de `plaseg_export.COLUMNS`, em snake_case) | `codigo_catalogo`, `material_ou_servico`, `tipo`, `nome`, `descricao_base`, `descricao_especifica`, `orgao`, `cnpj_orgao`, `uf`, `numero_controle_pncp`, `sequencial_compra`, `sequencial_ata`, `ano`, `item`, `unidade`, `quantidade`, `valor_homologado`, `valor_estimado`, `fornecedor`, `data_resultado`, `origem`, `fim_vigencia`, `link_pdf`, `outros_pdfs`, `codigo_atribuido_por` (`package_reviews`, ou `modelo` / `mais proximo` quando o código é da etapa automática) |
-| Do pacote de 29/11 | `grupo_plaseg`, `tipo_item`, `confianca_codigo` (`alta`, `media`, `baixa`, `sem codigo`), `descricao_enriquecida` |
-| Novas | `match_method`, `valor_unitario_pdf`, `quantidade_pdf`, `warnings` (lista de avisos da seção 6), `documento_tipo`, `documento_id`, `sequencial_documento`, `extracted_index`, `description_key`, `run_id`, `published_at`; desde a fase 5, `match_confidence` (`forte`, `media`) e `price_check` (os da ligação escolhida; seção 13); e, ainda vazias, `tipo_comparacao`, `marca` (fase 6) |
+| Formato PLASEG (as 25 de `plaseg_export.COLUMNS`, em snake_case) | `codigo_catalogo`, `material_ou_servico`, `tipo`, `nome`, `descricao_base`, `descricao_especifica`, `orgao`, `cnpj_orgao`, `uf`, `numero_controle_pncp`, `sequencial_compra`, `sequencial_ata`, `ano`, `item`, `unidade`, `quantidade`, `valor_homologado`, `valor_estimado`, `fornecedor`, `data_resultado`, `origem`, `fim_vigencia`, `link_pdf`, `outros_pdfs`, `codigo_atribuido_por` (`package_reviews`, ou `modelo` / `mais proximo` quando o código é da etapa automática; desde a fase 6, `conferidor` quando o genérico entrou no lugar do código que contradizia a descrição) |
+| Do pacote de 29/11 | `grupo_plaseg`, `tipo_item`, `confianca_codigo` (`alta`, `media`, `baixa`, `sem codigo` e, desde a fase 6, `generico`), `descricao_enriquecida` (vazia quando não passa na trava da seção 14) |
+| Novas | `match_method`, `valor_unitario_pdf`, `quantidade_pdf`, `warnings` (lista de avisos da seção 6), `documento_tipo`, `documento_id`, `sequencial_documento`, `extracted_index`, `description_key`, `run_id`, `published_at`; desde a fase 5, `match_confidence` (`forte`, `media`) e `price_check` (os da ligação escolhida; seção 13); desde a fase 6, `tipo_comparacao` (nome de um tipo de `[[comparison_types]]` da categoria; nunca vazia em categoria com tipos) e `marca` (o campo `marca` da linha do PDF escolhida) |
 
 Desde a fase 5, `valor_homologado` e `quantidade` da linha com o aviso
 `unitario_corrigido_pelo_pdf` são o unitário e a quantidade **da linha do PDF**, não os do
@@ -172,8 +175,8 @@ PNCP (o PNCP trazia o total no lugar do unitário); nas demais continuam sendo o
 `exportar` (`plaseg_export.write_export`) despeja as 25 colunas do arquivo entregue em
 29/11, com os títulos e a ordem dele (`DELIVERY_COLUMNS`: as 24 do formato com a
 enriquecida logo depois da específica), e depois `Grupo PLASEG`, `Tipo do Item`,
-`Confianca do Codigo`, `Categoria` e `Avisos`. `tipo_comparacao` e `match_confidence`
-entram no arquivo quando as fases 5 e 6 as preencherem. Linha que deixa de valer é apagada
+`Confianca do Codigo`, `Categoria`, `Avisos` e, desde a fase 6, `Tipo de Comparacao`,
+`Marca` e `Confianca do Casamento` (`plaseg_export.CONTROL_COLUMNS`). Linha que deixa de valer é apagada
 de `export_rows` e o motivo vai para `price_status`.
 
 **`description_decisions`** (`em vigor desde a fase 1`; ORM `models.DescriptionDecision`):
@@ -363,10 +366,12 @@ esperam a fase que os produz. Como a fase 1 preenche:
 
 `unitario_corrigido_pelo_pdf`, `vigencia_encerrada`, `unidade_incomum`, `bem_identificado`
 (placa, chassi), `codigo_generico`, `quantidade_diferente_do_pdf`, `sem_uf`,
-`contrato_derivado_de_ata`, `desconto_percentual`, `sem_preco_no_pdf`.
+`contrato_derivado_de_ata`, `desconto_percentual`, `sem_preco_no_pdf`,
+`codigo_nao_conferido`.
 
-A fase 1 preenche `sem_uf` e `contrato_derivado_de_ata`. A fase 5 preenche os demais, menos
-`codigo_generico` (fase 6), em `publish_rules._warnings`, nesta ordem na lista:
+A fase 1 preenche `sem_uf` e `contrato_derivado_de_ata`. A fase 5 preenche os demais em
+`publish_rules._warnings`, nesta ordem na lista; os dois de código (fase 6) vêm depois
+deles, postos por `publish_rules._checked_code`:
 
 | Aviso | Quando |
 |---|---|
@@ -377,6 +382,8 @@ A fase 1 preenche `sem_uf` e `contrato_derivado_de_ata`. A fase 5 preenche os de
 | `unidade_incomum` | a unidade de medida do item não é "unidade" (un, und, unid, peça, veículo, cada): lote, kit, serviço, mês |
 | `bem_identificado` | a descrição do PNCP ou a específica cita placa, chassi ou renavam |
 | `desconto_percentual` | o critério de julgamento do item ou a unidade falam em desconto |
+| `codigo_generico` (fase 6) | o código publicado é o genérico da classe ("NOME: AUTOMÓVEL"): ou a decisão já era genérica, ou o conferidor derrubou o código que contradizia a descrição |
+| `codigo_nao_conferido` (fase 6; acrescentado) | categoria com conferidor e código que não dá para conferir: não é da família dela, ou contradiz a descrição e o tipo não tem genérico. Zero linhas em 2026-12-08 |
 
 ### 7. Arquivo de categoria (`categories/<nome>.toml`, `em vigor desde a fase 0`)
 
@@ -393,9 +400,11 @@ O que o código **já lê**: `name`, `order`, `[criterion]`, `[sieve]`, `[rule]`
 categoria); desde a fase 3, `[exclusion]`, `[scope]` inteiro (`nature`,
 `min_estimated_price`, `starts`, `contains`) e `target.interest_pattern`; desde a fase 5,
 `[matching]` (`must_agree`, `confirm_below`, `confirm_above`; campo desconhecido e
-atributo desconhecido são recusados). O que está gravado e **nenhum código lê ainda**:
-`secondary_groups`, `catalog.attributes`, `catalog.blocked_codes` e
-`[[comparison_types]]` (fase 6). Saíram
+atributo desconhecido são recusados); desde a fase 6, o resto de `[catalog]`
+(`attributes`, `blocked_codes`, `comparison_fallback`) e `[[comparison_types]]` (seção
+14; campo e atributo desconhecidos, tipo repetido, tipo sem `pattern` nem `classes` e
+regex inválida são recusados). O que está gravado e **nenhum código lê ainda**:
+`secondary_groups`. Saíram
 do formato na fase 3: `scope.rental_units` (virou `[units]` de `_scope.toml`),
 `scope.service_field_excludes` (medido: o campo material/serviço do PNCP derrubaria 2,4%
 das compras de verdade; é só entrada do modelo) e `scope.out_terms` (virou `starts` e
@@ -459,13 +468,20 @@ confirm_above = 2000000          # contra a linha do PDF; sem os campos, não h�
 classes = [                      # classes da família (hoje também em catalog_classes.category)
     { tipo = "material", class_code = 123, confidence = "alta" },
 ]
-attributes = ["tracao", "combustivel", "lugares", "cilindrada", "potencia", "carroceria", "ano"]
-blocked_codes = [320118]         # códigos que afirmam o que quase nunca vale
+attributes = ["tipo", "potencia", "portas", "lugares", "cambio", "combustivel", "propulsao", "tracao", "cilindrada", "cabine", "ano"]
+                                 # fase 6: o que o conferidor de código compara (nomes de `code_rules.KNOWN`)
+blocked_codes = [320118]         # códigos que afirmam o que quase nunca vale: nunca são publicados
+comparison_fallback = "veiculo_outro"   # o tipo de quem não cai em nenhum
 
-[[comparison_types]]             # tipo_comparacao; uma tabela por tipo
-name = "sedan"
-classes = []
-terms = ["sedan", "seda"]
+[[comparison_types]]             # tipo_comparacao; uma tabela por tipo, e a ORDEM vale (o primeiro que bate)
+name = "picape_cabine_dupla"
+label = "Picape cabine dupla"    # o nome para gente; o código só guarda
+group = "picape"                 # família; o tipo de nome igual ao da família é o genérico dela
+pattern = '(picape|caminhonete).{0,300}cabine dupla'   # no começo da descrição (400 caracteres, sem acento)
+unless = ''                      # se bate, o tipo não vale
+classes = [14419]                # classes do catálogo que já dizem o tipo; a primeira dá o código genérico
+below_cc = 170                   # opcionais (moto): o tipo só vale com a cilindrada lida até este valor
+above_cc = 400                   # ou acima deste
 ```
 
 Carga por `categories.load()` (devolve `Category` na ordem de `order`). Os dicionários do
@@ -892,3 +908,62 @@ números truncados. Nesse caso a linha só casa com o número do item **e** o me
 
 **Medida** (`measure.match_measures`, tabela "Casamento e preço (fase 5)" do `medir`;
 `GABARITO.md`, seção 4).
+
+### 14. Código conferido e tipo de comparação (`em vigor desde a fase 6`, em parte)
+
+Regras puras em `code_rules.py`; o que a publicação faz com elas em `publish_rules.py`
+(`_checked_code`, `_locked_enriched`, `one_code_per_description`); a família de cada
+categoria é lida por `publish.load_families` (`stage_db.catalog_family_items`). Tudo roda
+na etapa `publicar`, a cada rodada, sem custo: **a decisão gravada em
+`description_decisions` não é reescrita** (`item_code` continua sendo o que o pacote ou a
+etapa automática deram; `attribute_check`, `tipo_comparacao` e `cost_usd` da tabela
+continuam vazias). Assim a regra editada no arquivo da categoria vale na rodada seguinte.
+
+**Em vigor:**
+
+- **Conferidor de atributos** (`code_rules.clashes`, `Family.check`): lê o que a descrição
+  específica afirma e o que o item do catálogo afirma sobre os atributos de
+  `[catalog].attributes` e acusa o atributo em que os dois afirmam e não combinam. Lado
+  que não diz nada nunca contradiz.
+
+  | Atributo | Como combina |
+  |---|---|
+  | `potencia` (cv, hp) | algum par até 5% de diferença. Se o catálogo dá **mínimo** ("POTÊNCIA: MÍNIMA 65 CV"), só contradiz a descrição que fica abaixo dele (`item_minimums`) |
+  | `cilindrada` (cc, ou litros do motor × 1000) | algum par até 10%; mínimo como acima |
+  | `lugares` | algum par com diferença de até 1 (o motorista conta ou não) |
+  | `portas` | 2 e 3 são o mesmo; 4 e 5 são o mesmo |
+  | `cambio`, `combustivel`, `tracao`, `cabine`, `forma` (spray, gel, espuma) | algum valor em comum; "flex" vale gasolina e álcool |
+  | `propulsao` | `hibrido`, `eletrico` ou `combustao` |
+  | `calibre`, `agente`, `ativo_inerte`, `capacidade` | os de `attribute_rules` (fase 5) |
+  | `ano` | o catálogo fixa ano de fabricação de 3 anos atrás ou mais e a descrição não cita esse ano |
+  | `tipo` | o tipo de comparação dos dois lados é de famílias diferentes, ou os dois são específicos e diferentes na mesma família. "Hatch ou sedã" combina com os dois |
+
+- **O que acontece com o código** (`Family.choose` → `CodeChoice.how`): `mantido` (passou);
+  `generico` (contradiz, ou está em `blocked_codes`: vai o item genérico, "NOME: ...", da
+  primeira classe do **tipo da descrição**; tipo sem classe usa a do genérico da família,
+  "sedan" usa "automovel"); `sem_codigo` (não há genérico: fica o código, com o aviso
+  `codigo_nao_conferido`); `nao_conferido` (código de fora da família). Na linha:
+  `confianca_codigo = generico`, `codigo_atribuido_por = conferidor`, `nome`, `tipo` e
+  `descricao_base` do item genérico, aviso `codigo_generico`. **Não há escolha de outro
+  código específico por regra** (medido: dava "veículo transporte animal" a ambulância).
+- **Tipo de comparação** (`code_rules.comparison_type`): o primeiro tipo, na ordem do
+  arquivo, cujo `pattern` bate nos 400 primeiros caracteres da descrição específica; se
+  ela não diz, o texto do PNCP; se nenhum diz, o tipo da classe do código; senão
+  `comparison_fallback`. Listas de 2026-12-08, **propostas e ainda não validadas**
+  (pergunta 3 do painel): 29 tipos em `viatura.toml`, 14 em `arma_nao_letal.toml`, 1 em
+  `camera_corporal.toml`.
+- **Um código por descrição** (`one_code_per_description`): linhas da mesma categoria com
+  a mesma descrição específica (normalizada) saem com o código de maior confiança (depois
+  o mais frequente, depois o menor). É por linha publicada; a chave da decisão não mudou.
+- **Trava da enriquecida** (`code_rules.invented`): a enriquecida não sai (campo vazio)
+  quando afirma número que nem a específica nem o texto do PNCP trazem, atributo de
+  palavra (câmbio, combustível, propulsão, cabine, tração, agente, forma, ativo ou inerte)
+  que eles não dizem, ou tipo que eles não dizem (tipo deduzido do nome comercial).
+- **Marca**: `export_rows.marca` = campo `marca` da linha do PDF escolhida.
+
+**Proposto (depende da pergunta 1 do painel e da medição dos candidatos):** escolha do
+código por modelo com o catálogo da família na frente; `decided_by = modelo:<id>`; a
+última porta de escopo com a linha do PDF; enriquecida gerada pela etapa; chave única por
+descrição (md5 da específica + categoria); descrição específica escolhida entre PDF e
+PNCP; catálogo atualizado. O código que o modelo escolher passa pelo mesmo conferidor.
+

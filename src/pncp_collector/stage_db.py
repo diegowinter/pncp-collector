@@ -345,7 +345,9 @@ class StageRepository(DetailRepository):
                             then e.items -> m.extracted_index -> 'vu' end,
                        case when m.extracted_index is not null
                             then e.items -> m.extracted_index -> 'qtd' end,
-                       m.confidence, m.price_check, m.quantity_check, m.pdf_unit_price
+                       m.confidence, m.price_check, m.quantity_check, m.pdf_unit_price,
+                       case when m.extracted_index is not null
+                            then e.items -> m.extracted_index ->> 'marca' end
                   from item_matches m
                   left join file_extractions e on e.documento_tipo = m.documento_tipo
                        and e.documento_id = m.documento_id and e.sequencial_documento = m.sequencial_documento
@@ -409,6 +411,27 @@ class StageRepository(DetailRepository):
             ItemCatalogMatch.confidence,
         ).where(ItemCatalogMatch.status == ExtractionStatus.OK)
         return {row[0]: tuple(row[1:]) for row in self.session.execute(query)}
+
+    def catalog_family_items(self, classes: Iterable[tuple[str, int]]) -> list[tuple[Any, ...]]:
+        """Os itens das classes pedidas: (tipo, codigo, descricao, classe, nome da classe,
+        contexto da classe). E a familia que o conferidor de codigo le (fase 6)."""
+        wanted = sorted(set(classes))
+        if not wanted:
+            return []
+        query = text(
+            """
+            select i.tipo, i.codigo, i.descricao, i.class_code, c.name, c.context
+              from catalog_items i
+              join catalog_classes c on c.tipo = i.tipo and c.class_code = i.class_code
+             where i.tipo = :tipo and i.class_code = any(:classes)
+             order by i.codigo
+            """
+        )
+        out: list[tuple[Any, ...]] = []
+        for tipo in sorted({t for t, _ in wanted}):
+            codes = [code for t, code in wanted if t == tipo]
+            out.extend(tuple(row) for row in self.session.execute(query, {"tipo": tipo, "classes": codes}))
+        return out
 
     def catalog_items_by_code(self, codes: Iterable[tuple[str, int]]) -> dict[tuple[str, int], tuple[Any, ...]]:
         """(tipo, codigo) -> (descricao do item, nome da classe, contexto da classe)."""

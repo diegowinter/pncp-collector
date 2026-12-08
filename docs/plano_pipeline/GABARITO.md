@@ -142,8 +142,12 @@ final" até a fase 8.
 `medir` (em vigor desde a fase 1; regras em `measure.py`) imprime, para cada meta: ponto
 de partida, valor de agora, meta, e de qual conjunto veio. Para as medidas de B, o valor
 de agora é contado sobre as linhas de B que **continuam publicadas e iguais** (mesmo
-documento, mesma linha do PDF, mesmo código); as que mudaram (caso 2 e parte do 4) saem da
-conta e aparecem como "a conferir", e as que saíram da publicação aparecem à parte (com
+documento e mesma linha do PDF; **desde a fase 6 o código não entra nesta comparação**: a
+linha que só mudou de código continua valendo para escopo, casamento e preço, e sai só das
+taxas que dependem do código, "sem apontamento" e "código contraditório", que são
+contadas nas que mantiveram o código; `measure.CODE_RATES`, `BReport.code_changed`); as
+que mudaram de documento ou de linha (caso 2 e parte do 4) saem da conta e aparecem como
+"a conferir", e as que saíram da publicação aparecem à parte (com
 apontamento = resolvido; certas no essencial = derrubadas). Sem linha nenhuma na conta, a
 medida imprime "a conferir".
 
@@ -242,6 +246,31 @@ Ao fim da fase 1 (2026-12-05), com 807 das 817 linhas de B publicadas e iguais: 
   dentro de uma transação, mede e desfaz. Com `--base` desliga as regras da fase 5: é o
   que as regras antigas dariam no banco de hoje, e separa o efeito da fase do efeito de
   o casamento não rodar desde a fase 4.
+
+**Medidas do código e da descrição** (fase 6; tabela "Codigo do catalogo e descricao
+(fase 6)" do `medir`, `measure.code_measures`; pontos de partida do levantamento de 05/12,
+seções 4, 6 e 7, e de `export_rows` de 2026-12-08 antes da fase):
+
+- **Código com atributo contraditório**: a taxa ponderada de B, só nas linhas que
+  mantiveram o código julgado. É medição curta: diz quanto do erro antigo saiu, não a
+  taxa nova (o código genérico que entrou no lugar não tem veredito; fase 8, `B2`).
+- **Linhas com código que contradiz a descrição, sem aviso**: o conferidor de atributos
+  roda de novo sobre toda linha de `export_rows` de categoria com família; conta a que tem
+  contradição e não leva `codigo_generico` nem `codigo_nao_conferido`. Partida 3.175.
+- **Quanto o conferidor enxerga** (`avulsos/fase6/calibra.py`, sobre as linhas de B com o
+  código julgado): das 135 `atributo_contraditorio` com texto, acusa 94 (70%); das 549
+  `ok`, acusa 73 (13%), quase todas por potência diferente que o revisor deixou passar. O
+  que ele não vê pede conhecer a marca (o PDF diz "Onix 1.0" e o código é 1.6) ou carga
+  e PBT de caminhão.
+- **Descrições idênticas com códigos diferentes**: grupos de `export_rows` com a mesma
+  categoria e a mesma descrição específica normalizada e mais de um código. Partida 57.
+- **Linhas sem tipo de comparação**: `export_rows.tipo_comparacao` vazio.
+- **Linhas com código genérico**: aviso `codigo_generico` ÷ linhas. Declarado, sem meta.
+- **Trava da enriquecida** (`avulsos/fase6/calibra_enriquecida.py`): das 13 linhas de B
+  com `enriquecida = inventa` e texto, a trava segura 6; das 691 `ok`, segura 28 (parte é
+  o "tipo deduzido do nome comercial", que o plano manda não publicar).
+- **Ensaio** (`avulsos/fase6/ensaio.py`): o que a `publicar` gravaria, sem gravar; `--base`
+  desliga a fase 6.
 
 ### 5. Reproduzir os números de 05/12
 

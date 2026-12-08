@@ -5,7 +5,19 @@ a memória técnica das sessões.
 
 ## 1. Painel do Diego
 
-**Hoje:** fase 5 pronta, falta a conferência final (2026-12-08). O sistema agora compara
+**Hoje:** fase 6 em andamento (2026-12-08). A parte sem custo está feita e aplicada na
+tabela final: o sistema confere o código do catálogo contra a descrição (potência, câmbio,
+combustível, lugares, tração, tipo de veículo) e, quando o código diz uma coisa e a
+descrição outra, troca pelo código genérico do tipo, com aviso. Nas 817 linhas conferidas,
+o código errado caiu de 18,7% para 7,7% (meta 5%, a confirmar na conferência final).
+Nenhuma descrição igual tem mais de um código (eram 57) e toda linha tem o tipo de
+comparação (sedan, picape cabine dupla, moto até 160 cc...). **O preço disso:** 3.610 das
+9.607 linhas (38%) ficaram com código genérico; antes eram 3%. O plano já previa
+("genérico certo vale mais que específico errado"), mas o número é alto. O modelo pago
+pode devolver código específico a parte delas: é a pergunta 1, abaixo. A descrição
+enriquecida que afirmava coisa que o texto original não diz deixou de sair (516 linhas
+ficaram sem ela), e 5.807 linhas ganharam a marca que o PDF traz. Sem custo.
+**Fase 5** (2026-12-08): pronta, falta a conferência final. O sistema agora compara
 o preço e a quantidade do PNCP com o que está escrito no PDF antes de publicar, e cada
 linha da tabela final diz se o preço foi conferido e com que confiança. O caminhão de
 R$ 11 milhões saiu com o preço de uma unidade (35 linhas corrigidas pelo PDF, com aviso);
@@ -85,15 +97,15 @@ preços dos itens de interesse buscados. A rodada normal de um dia fez 75 chamad
 monta a tabela final. Ele refez sozinho a entrega de 29/11: 9.072 das 9.091 linhas saíram
 idênticas, e as 30 diferenças têm explicação escrita. Todo preço das três categorias
 ativas (30.369) agora tem estado e, quando parou, o motivo: antes, 5.267 saíam sem
-explicação. Com o teto que você liberou (US$ 5 por dia, US$ 20 por mês), os PDFs novos
+explicação. Com o teto que você liberou (US$ 5 por dia, US$ 20 por mês; desde 08/12, US$ 8 por dia), os PDFs novos
 foram enviados para leitura: gasto de cerca de US$ 3,90 até aqui. A resposta volta em até
 24 h e o próximo `atualizar` a recolhe sozinho.
 **Plano reorganizado (2026-12-05, a seu pedido):** as fases 2 a 7 fecham rápido, só com
 uma medição curta. A conferência com calma (rodada completa, linhas conferidas uma a uma)
 ficou toda numa fase nova, a 8. A operação diária passou a ser a fase 9. Os números de
 qualidade (85%, 97% e os outros) só ficam confirmados na fase 8.
-**Próximo passo:** fase 6 (código do catálogo e descrição), numa sessão nova. Ela depende
-da sua resposta à pergunta 1.
+**Próximo passo:** segunda sessão da fase 6: medir o modelo pago em 500 descrições e, se
+valer, ligar a escolha do código por ele. Depende da sua resposta à pergunta 1.
 O `atualizar` inteiro, com as etapas pagas, ficou para a fase final, por decisão sua: até
 lá, cerca de 2.000 preços esperam a leitura do PDF ou o código do catálogo, e há 3.056
 PDFs novos por baixar e ler (cerca de US$ 6).
@@ -109,7 +121,7 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 | 3 | Para de confundir compra com seguro, locação e peça | pronta, falta conferência final. Não letal (79%, meta 90%) e PDFs evitados (35%, meta 40%) ficaram abaixo |
 | 4 | Leitura dos PDFs conferida | pronta, falta conferência final. A releitura enviada em 08/12 volta em até 24 h; atas sem fornecedor ficam em cerca de 95 (meta menos de 50) |
 | 5 | Ligação com o documento e preço conferidos | pronta, falta conferência final. As três metas de erro melhoraram sem chegar ao alvo; 11 linhas certas saíram (1,7%, limite 1%) |
-| 6 | Código do catálogo e descrição sem trabalho manual | não começou |
+| 6 | Código do catálogo e descrição sem trabalho manual | em andamento. Feito: conferidor do código, código genérico com aviso, tipo de comparação, trava da enriquecida. Falta: escolha do código por modelo pago (pergunta 1) |
 | 7 | Categoria nova por comando | não começou |
 | 8 | Conferência final: roda tudo e confere com calma; confirma as metas | não começou |
 | 9 | Roda sozinho todo dia | não começou |
@@ -126,6 +138,10 @@ opção marcada como padrão.
 1. **Posso usar um modelo pago, na rotina, para escolher o código do catálogo?**
    a) Sim (recomendo: paga uma vez por descrição, custo medido antes). b) Não: o código
    fica o da etapa atual, com aviso de confiança baixa. *Padrão: decide-se na fase 6.*
+   *Fase 6 (2026-12-08): o primeiro passo é só medir, em 500 descrições, por cerca de
+   US$ 0,40 (paro se passar de US$ 1). **Você disse sim à medição em 2026-12-08.** Ela
+   foi enviada no mesmo dia (673 descrições, US$ 0,45 estimado) e volta em até 24 h. Depois dela eu trago o resultado e a pergunta de ligar ou não o modelo
+   na rotina.*
 2. **Preço ligado a um contrato que não descreve o item (882 linhas hoje): entrego?**
    a) Não entrego, guardo com o motivo (recomendo). b) Entrego com aviso. *Padrão: a.*
    *Aplicado o padrão na fase 5: 355 preços guardados. O contrato cujo objeto descreve o
@@ -133,6 +149,9 @@ opção marcada como padrão.
    o PDF não traz o preço. Se quiser a opção b, é só dizer.*
 3. **Quem valida a lista de tipos para comparar preço (sedan, picape, van...)?**
    a) Você. b) Prof. Pedro. Eu proponho a lista na fase 6. *Padrão: a.*
+   *A lista proposta está em `fase-6-codigo-descricao.md`, seção "Tipos de comparação
+   propostos", com quantas linhas caem em cada tipo. Já está em uso; mudar é editar o
+   arquivo da categoria e publicar de novo, sem custo.*
 4. **Contrato derivado de ata: descartar ou só marcar?**
    Pendência antiga. *Padrão: só marcar, como hoje.*
 5. **As duas primeiras metas do plano mudam de ponto de partida, não de alvo: tudo bem?**
@@ -161,6 +180,9 @@ opção marcada como padrão.
 | 2026-12-07 | Celular comum (smartphone de qualquer setor do órgão) entra na classe de comunicação |
 | 2026-12-08 | Fase 5: gravar no banco o casamento e a publicação com as regras novas (tabela final de 8.990 para 8.640 linhas) e fazer o teste pago de centavos (19 pedidos, US$ 0,01) |
 | 2026-12-08 | Rodar a etapa do código do catálogo antes da fase final (cerca de US$ 0,55), com o teto do dia em US$ 6 só nesse dia. Feito: US$ 0,33; teto de volta a US$ 5 |
+| 2026-12-08 | Teto de gasto do dia sobe de US$ 5 para US$ 8 e fica assim (o do mês continua US$ 20) |
+| 2026-12-08 | Fase 6, pergunta 1, primeiro passo: medir o modelo pago em cerca de 500 descrições, por cerca de US$ 0,40 (não enviar acima de US$ 1). Ligar o modelo na rotina continua a decidir, depois da medição |
+| 2026-12-08 | Fase 6: aplicar o conferidor de código na tabela final (3.296 linhas trocam o código pelo genérico do tipo, com aviso; nenhuma sai) |
 | 2026-12-07 | Fase 4: gasto de cerca de US$ 2 (máximo US$ 3,50) liberado para o teste pequeno e a releitura dos documentos que falharam ou foram reprovados. Os PDFs novos, ainda não baixados, continuam para a fase final |
 
 ## 2. Diário técnico (para o agente)
@@ -179,6 +201,85 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
+
+### 2026-12-08, fase 6, sessão conferidor de código e tipos
+- Entregue (commit `feat(publicar): ...`): entregas 4 e 5 inteiras; 1, 2 e 6 em parte.
+  1. `code_rules.py`: o que a descrição e o item do catálogo afirmam (potência,
+     cilindrada, lugares, portas, câmbio, combustível, propulsão, tração, cabine, forma,
+     mais os da fase 5), mínimo do catálogo tratado como mínimo, ano antigo fixado,
+     tipo de comparação com família, `Family.choose` e a trava da enriquecida.
+  2. `[catalog].attributes`, `blocked_codes`, `comparison_fallback` e
+     `[[comparison_types]]` lidos e conferidos (`categories.py`); listas em `viatura.toml`
+     (29 tipos), `arma_nao_letal.toml` (14) e `camera_corporal.toml` (1).
+  3. Na `publicar` (`publish_rules._checked_code`, `_locked_enriched`,
+     `one_code_per_description`): código que contradiz cai para o genérico do tipo, com
+     `codigo_generico`; `tipo_comparacao` e `marca` preenchidas; um código por descrição
+     idêntica; enriquecida que inventa não sai. A decisão gravada não é reescrita.
+  4. `medir`: tabela "Codigo do catalogo e descricao (fase 6)"; em B, a linha que só
+     mudou de código continua valendo para casamento e preço.
+  5. `exportar`: colunas `Tipo de Comparacao`, `Marca` e `Confianca do Casamento`.
+- Medido (`data/export/fase6/medir_antes.log` e `medir_depois.log`; `ensaio_*.log`;
+  `avulsos/fase6/calibra.py`):
+  - Código contraditório em B, nas linhas que mantiveram o código: 18,7% → 7,65% (meta
+    5%). Das 148 `atributo_contraditorio`: 93 viraram genérico, 40 ficaram com o código,
+    13 já não eram publicadas, 2 tinham outro código.
+  - Linhas com contradição sem aviso (conferidor em toda `export_rows`): 3.175 → 0.
+  - Descrições idênticas com códigos diferentes: 57 → 0. Sem tipo: 9.602 → 0.
+  - Código genérico: 2,9% (levantamento) → 37,6% (3.610 de 9.607). `confianca_codigo`:
+    alta 3.716 → 2.801, média 4.589 → 2.696, baixa 1.297 → 500, genérico 0 → 3.610.
+    Quem deu o código: pacote 5.911, conferidor 3.166, modelo 333, mais próximo 197.
+  - O conferidor contra B: acusa 94 de 135 contraditórias com texto (70%) e 73 de 549
+    `ok` (13%). Com potência a 10% e sem o tratamento de mínimo eram 79 e 110.
+  - Enriquecida: linhas sem ela 926 → 1.442 (516 seguradas pela trava). Contra B: segura
+    6 de 13 `inventa` e 28 de 691 `ok`.
+  - Linhas publicadas 9.602 → 9.607 (o nome da classe mudou em linhas com código novo, e
+    com ele a mediana do filtro de preço: 6 entraram, 1 saiu). B: iguais 666, mudaram de
+    linha 66, só de código 173, certas que saíram 11 de 660 (igual à fase 5). Casamento
+    errado 0,48%, sem base 0,9%, preço com problema 1,03%: não mudaram.
+  - Sem apontamento (nas 493 que mantiveram linha e código): 69,5% → 79,3%.
+  - Testes: 454 → 470. Custo: zero.
+- Desvios do plano:
+  - A fase **não fechou**: entregas 3, 7, 8 e 9 dependem de modelo pago (pergunta 1) ou
+    de baixar o catálogo novo. O teto do dia estava estourado (US$ 5,28 de 5).
+  - O conferidor roda na `publicar` e não grava em `description_decisions`
+    (`attribute_check`, `tipo_comparacao` da tabela continuam vazias): evita reescrever
+    15 mil decisões e faz a regra editada valer na rodada seguinte.
+  - Não há escolha de código específico por regra: tentada e retirada (ambulância →
+    "veículo transporte animal"). Por isso o genérico subiu para 38%.
+  - O genérico é o da classe do **tipo da descrição**, não o da classe do código errado.
+  - A trava da enriquecida tira o texto (campo vazio) em vez de marcar com aviso.
+  - `codigo_nao_conferido` é aviso novo, fora da lista do plano.
+- Contratos alterados: resumo; seção 1 (`publicar`); seção 3 (`export_rows`); seção 6
+  (dois avisos); seção 7 (`[catalog]`, `[[comparison_types]]`); seção 14 nova.
+- Fica para a conferência final:
+  - As 173 linhas de B que só mudaram de código e uma amostra das 3.610 genéricas:
+    `select * from export_rows where warnings ? 'codigo_generico'`.
+  - As 40 `atributo_contraditorio` de B que mantiveram o código:
+    `avulsos/fase6/calibra.py perdidas`.
+  - As 516 linhas que perderam a enriquecida e os tipos (lista em
+    `fase-6-codigo-descricao.md`; contagem por tipo no fim do `medir`).
+- Pendências para a próxima sessão:
+  - (a) **Medição dos candidatos (entrega 8): ENVIADA em 2026-12-08 às 12:17** (o Diego
+    subiu o teto do dia para US$ 8, de vez). Lote em
+    `data/export/fase6/medicao/lote.json`. Recolher com `uv run python
+    avulsos/fase6/mede_modelo.py --recolher` (imprime o custo real e a tabela da medição;
+    não rodar o `despeja.py` antes: a chave dos pedidos depende do `b.jsonl` do envio).
+    Montado: 673 descrições distintas das linhas de B, 68 pedidos, 2,8 milhões de tokens,
+    US$ 0,45 estimado; pedido e resposta em `code_prompt.py` (com teste); o envio grava
+    uma rodada `etapa:codificar` com o custo, para o teto contar. Exemplo de pedido em
+    `data/export/fase6/medicao/exemplo_pedido.txt`. Não mudar o teto sem o Diego mandar.
+    Desenho: as descrições distintas das linhas de B (cerca de 500), o catálogo compacto
+    da família na frente (`data/export/pacote_dados/catalogo_viatura_compacto.txt`, 114 KB,
+    cerca de 35 mil tokens), 10 descrições por pedido, Gemini em lote: cerca de 2 milhões
+    de tokens, US$ 0,40 pelo custo real da `codificar` de 08/12 (US$ 0,33 por 744
+    descrições). Critério: concorda com o código das linhas `ok` de B, passa no
+    conferidor, e quantos genéricos de hoje viram específico sem contradição. Piso: a
+    etapa automática atual. O Jev ficou fora da proposta (regra: só para treino).
+  - (b) Se o modelo valer: `code_prompt.py` (pedido e leitura da resposta), fila em lote
+    na `codificar` como a do `ModelMatcher`, resposta passando por `Family.choose`.
+  - (c) Entregas 2 (escolha entre PDF e PNCP), 7 e 9; chave única por descrição.
+  - (d) As da fase 5 continuam (backup de 05/12; `atualizar` inteiro na fase final).
+- Armadilhas novas: no `MAPA_DO_CODIGO.md`, seção 5 (três itens no fim).
 
 ### 2026-12-08, fase 5, releitura dos PDFs recolhida e dois consertos (mesma conversa)
 - Entregue (commit `fix(casar): ...`), a pedido do Diego ("há algo a melhorar?"):

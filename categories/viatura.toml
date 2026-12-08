@@ -116,3 +116,209 @@ classes = [
     { tipo = "material", class_code = 649, confidence = "alta" },  # VIATURA TRANSPORTE ESPECIALIZADO CISTERNA
     { tipo = "material", class_code = 650, confidence = "alta" },  # VIATURA TRANSPORTE ESPECIALIZADO FRIGORÍFICO
 ]
+# Fase 6 do plano: o que o conferidor de codigo compara entre a descricao e o item do
+# catalogo (`code_rules.ATTRIBUTES`, mais `ano` = ano de fabricacao antigo fixado no
+# catalogo e `tipo` = tipo de comparacao dos dois lados). Contradicao derruba o codigo
+# para o generico da classe do tipo.
+attributes = ["tipo", "potencia", "portas", "lugares", "cambio", "combustivel", "propulsao", "tracao", "cilindrada", "cabine", "ano"]
+# Codigos que afirmam o que quase nunca vale (levantamento de 2026-12-05, secao 6):
+# 320118 = moto cross, ano 2005, 14 cv, dado a 141 motos zero km.
+blocked_codes = [320118]
+comparison_fallback = "veiculo_outro"
+
+# Tipos de comparacao: o grupo em que faz sentido comparar preco. Vale o PRIMEIRO, na
+# ordem abaixo, cujo `pattern` bate no comeco da descricao (400 caracteres, sem acento e
+# em minusculas) sem bater o `unless`. `classes`: classes do catalogo que, sem o texto
+# dizer, ja indicam o tipo; a primeira e a classe do codigo generico do tipo. `group`:
+# a familia; o tipo de nome igual ao da familia e o generico dela. Regex em sintaxe do
+# Postgres (`\y` = fronteira de palavra). PROPOSTA de 2026-12-08, a validar (pergunta 3
+# do painel do ESTADO.md).
+[[comparison_types]]
+name = "ambulancia"
+label = "Ambulância"
+pattern = 'ambulanc|\yuti movel|unidade movel de saude|\ysamu\y'
+classes = [2396]
+
+[[comparison_types]]
+name = "transporte_preso"
+label = "Viatura de transporte de presos"
+pattern = 'transporte de presos?|\ycela\y|xadrez|compartimento.{0,20}(preso|detido)'
+classes = [805]
+
+[[comparison_types]]
+name = "combate_incendio"
+label = "Viatura de combate a incêndio"
+pattern = 'combate a incendio|auto ?bomba|\yabt\y|autotanque'
+classes = [4599]
+
+[[comparison_types]]
+name = "moto_ate_160cc"
+label = "Moto até 160 cc"
+group = "moto"
+pattern = 'motociclet|\ymotos?\y|motoneta|scooter'
+unless = 'triciclo|quadriciclo|reboque|carretinha|\ycapacete'
+below_cc = 170
+
+[[comparison_types]]
+name = "moto_161_a_400cc"
+label = "Moto de 161 a 400 cc"
+group = "moto"
+pattern = 'motociclet|\ymotos?\y|motoneta|scooter'
+unless = 'triciclo|quadriciclo|reboque|carretinha|\ycapacete'
+above_cc = 170
+below_cc = 400
+
+[[comparison_types]]
+name = "moto_acima_400cc"
+label = "Moto acima de 400 cc"
+group = "moto"
+pattern = 'motociclet|\ymotos?\y|motoneta|scooter'
+unless = 'triciclo|quadriciclo|reboque|carretinha|\ycapacete'
+above_cc = 400
+
+[[comparison_types]]
+name = "moto"
+label = "Moto (cilindrada não informada)"
+pattern = 'motociclet|\ymotos?\y|motoneta|scooter'
+unless = 'triciclo|quadriciclo|reboque|carretinha|\ycapacete'
+classes = [16796]
+
+[[comparison_types]]
+name = "quadriciclo"
+label = "Quadriciclo ou UTV"
+pattern = 'quadriciclo|\yutv\y|\yatv\y'
+classes = [9921]
+
+[[comparison_types]]
+name = "micro_onibus"
+label = "Micro-ônibus"
+pattern = 'micro ?-? ?onibus|\ymicros?\y'
+classes = [9718]
+
+[[comparison_types]]
+name = "onibus"
+label = "Ônibus"
+pattern = '\yonibus\y'
+classes = [10218]
+
+[[comparison_types]]
+name = "cavalo_mecanico"
+label = "Caminhão trator (cavalo mecânico)"
+group = "caminhao"
+pattern = 'cavalo mecanico|caminhao trator'
+classes = [15699]
+
+[[comparison_types]]
+name = "caminhao_basculante"
+label = "Caminhão basculante (caçamba)"
+group = "caminhao"
+pattern = '(caminh(ao|oes)|\ytruck|\ytoco).{0,200}(basculante|cacamba)|(basculante|cacamba).{0,200}caminh(ao|oes)'
+classes = [4364, 13343]
+
+[[comparison_types]]
+name = "caminhao_tanque"
+label = "Caminhão tanque ou pipa"
+group = "caminhao"
+pattern = '(caminh(ao|oes)|\ytruck|\ytoco).{0,200}(\ypipa|tanque|cisterna)|(\ypipa|cisterna).{0,200}caminh(ao|oes)|carro pipa'
+unless = 'tanque de combustivel (de|com|minimo|capacidade)'
+classes = [4592, 4367, 649]
+
+[[comparison_types]]
+name = "caminhao_compactador"
+label = "Caminhão compactador de lixo"
+group = "caminhao"
+pattern = '(caminh(ao|oes)|\ytruck|\ytoco).{0,200}(compactador|coletor)|(compactador|coletor).{0,200}caminh(ao|oes)'
+
+[[comparison_types]]
+name = "caminhao_bau"
+label = "Caminhão baú ou frigorífico"
+group = "caminhao"
+pattern = '(caminh(ao|oes)|\ytruck|\ytoco).{0,200}(\ybau\y|frigorific|refrigerad)'
+classes = [650]
+
+[[comparison_types]]
+name = "caminhao_guincho"
+label = "Caminhão guincho, plataforma ou guindaste"
+group = "caminhao"
+pattern = '(caminh(ao|oes)|\ytruck|\ytoco).{0,200}(guincho|plataforma|guindaste|munck|cesto aereo)|(guincho|cesto aereo|guindauto).{0,200}(caminh(ao|oes)|veiculo)'
+classes = [15294, 13354]
+
+[[comparison_types]]
+name = "caminhao"
+label = "Caminhão de carga (carroceria ou chassi)"
+pattern = 'caminhao|caminhoes|\ytruck\y|\ytoco\y|3/4'
+unless = 'caminhonete|camionete'
+classes = [647, 4358, 13344, 16426]
+
+[[comparison_types]]
+name = "van_passageiros"
+label = "Van de passageiros"
+pattern = '\yvans?\y|minivan|mini ?-?bus'
+unless = 'furgao|vans? (de|para) carga|transporte de cargas?'
+classes = [14411]
+
+[[comparison_types]]
+name = "furgao"
+label = "Furgão de carga"
+pattern = 'furgao|furgoneta|vans? (de|para) carga'
+classes = [14408]
+
+[[comparison_types]]
+name = "suv"
+label = "SUV"
+group = "automovel"
+pattern = '\ysuv\y|sport utility|utilitario esportivo'
+
+[[comparison_types]]
+name = "picape_cabine_dupla"
+label = "Picape cabine dupla"
+group = "picape"
+pattern = '(pick ?-? ?up|picape|caminhonete|camionete|camioneta).{0,300}(cabine?s? dupla|\ycd\y)|(cabine?s? dupla).{0,300}(pick ?-? ?up|picape|caminhonete|camionete)|utilitario.{0,80}cabine?s? dupla'
+
+[[comparison_types]]
+name = "picape_cabine_simples"
+label = "Picape cabine simples"
+group = "picape"
+pattern = '(pick ?-? ?up|picape|caminhonete|camionete|camioneta).{0,300}(cabine?s? simples|\ycs\y)|(cabine?s? simples).{0,300}(pick ?-? ?up|picape|caminhonete|camionete)'
+
+[[comparison_types]]
+name = "picape"
+label = "Picape (cabine não informada)"
+pattern = 'pick ?-? ?up|picape|caminhonete|camionete|camioneta'
+classes = [14419, 4370]
+
+[[comparison_types]]
+name = "sedan"
+label = "Sedan"
+group = "automovel"
+pattern = '\ysedan?\y|\yseda\y'
+
+[[comparison_types]]
+name = "hatch"
+label = "Hatch"
+group = "automovel"
+pattern = 'hatch'
+
+[[comparison_types]]
+name = "perua"
+label = "Perua (station wagon)"
+group = "automovel"
+pattern = '\yperua\y|station wagon|\ysw\y'
+classes = [14414]
+
+[[comparison_types]]
+name = "automovel"
+label = "Automóvel de passeio (carroceria não informada)"
+pattern = 'automove(l|is)|passeio|\ycarros?\y'
+classes = [3142, 14413]
+
+[[comparison_types]]
+name = "utilitario"
+label = "Utilitário"
+pattern = 'utilitario'
+classes = [14415]
+
+[[comparison_types]]
+name = "veiculo_outro"
+label = "Veículo sem tipo identificado"
+classes = [16793, 14329, 648]
