@@ -214,7 +214,7 @@ opção marcada como padrão.
 | 2026-12-07 | Celular comum (smartphone de qualquer setor do órgão) entra na classe de comunicação |
 | 2026-12-08 | Fase 5: gravar no banco o casamento e a publicação com as regras novas (tabela final de 8.990 para 8.640 linhas) e fazer o teste pago de centavos (19 pedidos, US$ 0,01) |
 | 2026-12-08 | Rodar a etapa do código do catálogo antes da fase final (cerca de US$ 0,55), com o teto do dia em US$ 6 só nesse dia. Feito: US$ 0,33; teto de volta a US$ 5 |
-| 2026-12-08 | Teto do dia de US$ 8 para US$ 12, e rodar o que fosse preciso para fechar a fase 7 |
+| 2026-12-08 | Teto do dia de US$ 8 para US$ 12, e rodar o que fosse preciso para fechar a fase 7. Perguntado depois, o Diego decidiu que **fica em US$ 12** (o do mês continua US$ 20) |
 | 2026-12-08 | Pergunta 6 respondida: rodar o teste (piloto) do drone, cerca de US$ 1,75 em dois dias, e o passo `treinar` nas duas categorias |
 | 2026-12-08 | Pergunta 3 respondida: o Diego validou a lista de tipos de comparação (viatura, não letal, câmera), com a van separada em até 16 e acima de 16 lugares e a picape em diesel e flex; caminhão de carga não se separa por tamanho e viatura caracterizada não é tipo próprio |
 | 2026-12-08 | Fechar a fase 6 com o que está feito; a escolha da descrição entre PDF e PNCP e a atualização do catálogo vão para a fase final |
