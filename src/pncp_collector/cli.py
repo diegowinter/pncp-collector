@@ -955,7 +955,17 @@ def medir() -> None:
     """Compara o estado atual com a lista de conferencia e imprime as metas do plano:
     ponto de partida (2026-12-05), valor de agora, meta e de onde vem o numero."""
     from . import categories as category_files
-    from .measure import BASELINE, GOAL_CALLS_PERCENT, GOALS, collect, collection_report, scope_measures
+    from .measure import (
+        BASELINE,
+        EXTRACTION_BASELINE,
+        EXTRACTION_GOALS,
+        GOAL_CALLS_PERCENT,
+        GOALS,
+        collect,
+        collection_report,
+        extraction_measures,
+        scope_measures,
+    )
     from .publish import load_targets
     from .stages import build_scope
 
@@ -965,6 +975,7 @@ def medir() -> None:
         targets = load_targets(repo, category_files.load(), scope.categories, scope.min_interest)
         data = collect(repo, targets)
         coleta = collection_report(repo)
+        leitura = extraction_measures(repo, context.config.extraction_max_attempts)
         escopo = scope_measures(repo, targets, category_files.load(), scope.categories, scope.min_interest)
     report = data["b"]
     rates = report.rates
@@ -1086,6 +1097,60 @@ def medir() -> None:
             f"Escopo gravado em {_count(escopo['test_rows_with_scope'])} de {_count(escopo['test_rows'])} itens de teste: "
             "os demais contam como antes da fase 3 (rode `atualizar --so classificar`)."
         )
+
+    table = Table(title="Leitura dos PDFs (fase 4)")
+    for column, justify in (("Medida", "left"), ("Partida", "right"), ("Agora", "right"), ("Meta", "right"), ("De onde vem", "left")):
+        table.add_column(column, justify=justify)
+    base, goals = EXTRACTION_BASELINE, EXTRACTION_GOALS
+    without_document = 100.0 * leitura["atas_without_document_supplier"] / leitura["atas"] if leitura["atas"] else None
+    table.add_row(
+        "Documentos descartados por resposta cortada",
+        f"{_count(base['cut_discarded'])}",
+        f"{_count(leitura['cut']['discarded'])}",
+        f"{_count(goals['cut_discarded'])}",
+        f"{_count(leitura['cut']['waiting'])} cortados esperam a releitura em blocos",
+    )
+    table.add_row(
+        "Atas sem fornecedor no documento nem nos itens",
+        f"{_count(base['atas_without_any_supplier'])}",
+        f"{_count(leitura['atas_without_any_supplier'])}",
+        f"menos de {_count(goals['atas_without_any_supplier'])}",
+        f"{_count(leitura['atas'])} atas lidas",
+    )
+    table.add_row(
+        "Atas sem fornecedor do documento",
+        _percent(base["atas_without_document_supplier_percent"]),
+        f"{_percent(without_document)} ({_count(leitura['atas_without_document_supplier'])})",
+        _percent(goals["atas_without_document_supplier_percent"]),
+        "inclui a ata de varios fornecedores, que traz o fornecedor em cada item",
+    )
+    table.add_row(
+        'Linhas "nao e item" sem marca',
+        f"{_count(base['not_item_unflagged'])}",
+        f"{_count(leitura['unflagged']['nao_e_item'])}",
+        f"{_count(goals['not_item_unflagged'])}",
+        f"{_count(leitura['flagged'].get('nao_e_item', 0))} marcadas",
+    )
+    table.add_row(
+        "Itens com conta que nao fecha, sem marca",
+        f"{_count(base['sum_mismatch_unflagged'])}",
+        f"{_count(leitura['unflagged']['conta_nao_fecha'])}",
+        f"{_count(goals['sum_mismatch_unflagged'])}",
+        f"{_count(leitura['flagged'].get('conta_nao_fecha', 0))} marcados",
+    )
+    table.add_row(
+        "Custo por arquivo (US$)",
+        f"{base['cost_per_file']:.4f}",
+        "-" if leitura["cost_per_file"] is None else f"{leitura['cost_per_file']:.4f}",
+        f"ate {goals['cost_per_file']:.4f}",
+        f"media de {_count(leitura['paid_files'])} arquivos pagos",
+    )
+    console.print(table)
+    states = ", ".join(f"{name} {_count(count)}" for name, count in sorted(leitura["by_state"].items()))
+    queue = ", ".join(f"{name} {_count(count)}" for name, count in leitura["queue"].items()) or "nada"
+    console.print(f"Arquivos: {states}. Em erro, por proximo caminho: {queue}.")
+    if leitura["unchecked"]:
+        console.print(f"{_count(leitura['unchecked'])} documentos lidos ainda sem conferencia (rode `atualizar --so pdfs`).")
 
     yesterday = date.today() - timedelta(days=1)
     table = Table(title="Coleta (fase 2)")

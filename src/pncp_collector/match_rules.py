@@ -113,6 +113,9 @@ class Document:
     pncp_value: float | None = None  # contrato: valor global da capa
     global_value: float | None = None  # valor global lido do PDF
     subject: str | None = None  # objeto, da capa (so a etapa com modelo usa)
+    #: posicoes de `items` que o conferidor da leitura marcou como "nao e item" ou linha
+    #: repetida (`extraction_rules.ignored_indexes`): nenhuma regra casa com elas
+    ignored: frozenset[int] = frozenset()
 
     @property
     def key(self) -> tuple[str, str, int]:
@@ -245,6 +248,8 @@ def _confirmation(item: dict[str, Any], offer: Offer, single_item: bool) -> str 
 def _match_listed(doc: Document, offers: Sequence[Offer], single_item: bool = False) -> list[Match]:
     out: list[Match] = []
     for index, item in enumerate(doc.items):
+        if index in doc.ignored:
+            continue
         supplier = item.get("forn") or doc.supplier or doc.pncp_supplier
         if supplier:
             pool = [o for o in offers if same_supplier(o.supplier, supplier)]
@@ -296,7 +301,9 @@ def _match_lots(doc: Document, offers: Sequence[Offer]) -> list[Match]:
     """Compra julgada por lote: o item homologado e o lote inteiro, e o documento abre
     o lote em varias linhas. Casa quando a soma das linhas e o valor do item."""
     lots: dict[int, float] = {}
-    for item in doc.items:
+    for index, item in enumerate(doc.items):
+        if index in doc.ignored:
+            continue
         number = item_number(item.get("lote"))
         if number is not None and item.get("vt"):
             lots[number] = lots.get(number, 0.0) + float(item["vt"])

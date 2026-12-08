@@ -8,7 +8,7 @@ pela diferenca: so a linha que mudou e regravada, entao rodar duas vezes nao alt
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -16,8 +16,11 @@ from typing import Any
 from sqlalchemy import delete, func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 
-from .db import MAX_BIND_PARAMS, DetailRepository, in_scope_sql, upsert
+from .db import MAX_BIND_PARAMS, DetailRepository, FileRow, in_scope_sql, upsert
+from .file_rules import KIND_UNREADABLE, MAX_INLINE_BYTES, next_route, skip_contract
 from .models import (
+    Arquivo,
+    Contrato,
     BUDGET_USD_DAY_KEY,
     BUDGET_USD_MONTH_KEY,
     CAPAS_RESCAN_DAYS_KEY,
@@ -206,7 +209,8 @@ class StageRepository(DetailRepository):
         """Compras do recorte que as regras do casamento precisam (re)ver: com preco
         valido de item de interesse ainda sem situacao, ou com algo gravado depois de
         `since` (a ultima rodada de casamento): extracao de arquivo, capa de ata ou de
-        contrato que entrou ou mudou (fase 2), resultado buscado de novo (fase 2)."""
+        contrato que entrou ou mudou (fase 2), resultado buscado de novo (fase 2), linhas
+        do documento que o casamento passou a pular ou deixou de pular (fase 4)."""
         wanted = set(compra_keys)
         found = set(
             self.session.scalars(
@@ -234,11 +238,13 @@ class StageRepository(DetailRepository):
                         """
                         select a.compra_key from file_extractions e
                           join atas a on a.numero_controle_pncp_ata = e.documento_id
-                         where e.documento_tipo = 'ata' and e.status = 'ok' and e.extracted_at > :since
+                         where e.documento_tipo = 'ata' and e.status = 'ok'
+                           and (e.extracted_at > :since or e.lines_changed_at > :since)
                          union
                         select c.compra_key from file_extractions e
                           join contratos c on c.numero_controle_pncp = e.documento_id
-                         where e.documento_tipo = 'contrato' and e.status = 'ok' and e.extracted_at > :since
+                         where e.documento_tipo = 'contrato' and e.status = 'ok'
+                           and (e.extracted_at > :since or e.lines_changed_at > :since)
                          union
                         select coalesce(compra_key, numero_controle_pncp_compra) from atas
                          where capa_changed_at > :since
@@ -422,13 +428,20 @@ class StageRepository(DetailRepository):
         compra_keys: Sequence[str],
         download_max_attempts: int | None,
         extraction_max_attempts: int | None,
+        winners: Mapping[str, Collection[str]] | None = None,
     ) -> tuple[dict[str, tuple[int, int]], set[str]]:
         """(compra -> (arquivos ainda por ler, quantos deles ja enviados em lote), compras
-        com algum arquivo listado). "Por ler": falta baixar, ou e PDF baixado sem extracao
-        fechada; arquivo que esgotou as tentativas ou nao e PDF nao conta."""
-        pairs, listed = self.files_to_read_by_compra(min_interest, compra_keys=compra_keys)
+        com algum arquivo listado). "Por ler": falta baixar, ou esta baixado e ainda tem
+        caminho ate o Gemini (`file_rules.next_route`: tentativa, blocos, texto); o que
+        esgotou os caminhos, ou nao tem conserto, nao conta. Com `winners` (compra ->
+        fornecedores com preco ativo), o contrato de quem nao venceu nada nao conta nem
+        como arquivo listado (`files_to_work`)."""
+        if winners is None:
+            pairs, listed = self.files_to_read_by_compra(min_interest, compra_keys=compra_keys)
+        else:
+            pairs, listed, _ = self.files_to_work(min_interest, compra_keys, winners)
         extraction = {
-            (row[0], row[1], row[2]): (row[3], row[4] or 0)
+            (row[0], row[1], row[2]): tuple(row[3:])
             for row in self.session.execute(
                 select(
                     FileExtraction.documento_tipo,
@@ -436,27 +449,85 @@ class StageRepository(DetailRepository):
                     FileExtraction.sequencial_documento,
                     FileExtraction.status,
                     FileExtraction.attempts,
+                    FileExtraction.error,
+                    FileExtraction.checks,
                 )
             )
         }
+        sizes = self.file_sizes([row.key for _, row in pairs if row.download_status == DownloadStatus.OK])
         out: dict[str, tuple[int, int]] = {}
         for compra, row in pairs:
             waiting = sent = False
             if row.download_status != DownloadStatus.OK:
                 exhausted = download_max_attempts is not None and row.download_attempts >= download_max_attempts
                 waiting = bool(row.url) and not (row.download_status == DownloadStatus.ERRO and exhausted)
-            elif row.file_ext == "pdf":
-                status, attempts = extraction.get(row.key, (None, 0))
+            else:
+                status, attempts, error, checks = extraction.get(row.key, (None, 0, None, None))
                 if status == ExtractionStatus.ENVIADO:
                     waiting = sent = True
-                elif status == ExtractionStatus.ERRO:
-                    waiting = extraction_max_attempts is None or attempts < extraction_max_attempts
-                else:
-                    waiting = status is None
+                elif status != ExtractionStatus.OK:  # o relido (`reread`) ja tem leitura: nao segura o preco
+                    route = next_route(
+                        row.file_ext, sizes.get(row.key), status, error, checks, attempts or 0, extraction_max_attempts
+                    )
+                    waiting = route is not None and route.kind != KIND_UNREADABLE
             if waiting:
                 total, in_batch = out.get(compra, (0, 0))
                 out[compra] = (total + 1, in_batch + sent)
         return out, listed
+
+    def file_sizes(self, keys: Collection[tuple[str, str, int]]) -> dict[tuple[str, str, int], int]:
+        wanted = set(keys)
+        if not wanted:
+            return {}
+        query = select(
+            Arquivo.documento_tipo, Arquivo.documento_id, Arquivo.sequencial_documento, Arquivo.size_bytes
+        ).where(Arquivo.size_bytes > MAX_INLINE_BYTES)
+        return {tuple(row[:3]): row[3] for row in self.session.execute(query) if tuple(row[:3]) in wanted}
+
+    def winners_by_compra(self, price_keys: Collection[tuple[str, int, int]]) -> dict[str, set[str]]:
+        """compra -> fornecedores (CNPJ ou CPF) dos precos dados. Os precos sao os
+        precos-alvo dentro do escopo: e o "item ativo" da regra de pular contrato."""
+        wanted = set(price_keys)
+        compras = sorted({key[0] for key in wanted})
+        out: dict[str, set[str]] = {}
+        query = text(
+            "select compra_key, numero_item, sequencial_resultado, ni_fornecedor from itens_resultados "
+            "where is_valid and compra_key = any(:compras)"
+        )
+        for start in range(0, len(compras), 5000):
+            for row in self.session.execute(query, {"compras": compras[start : start + 5000]}):
+                if tuple(row[:3]) in wanted:
+                    out.setdefault(row[0], set())
+                    if row[3]:
+                        out[row[0]].add(row[3])
+        return out
+
+    def files_to_work(
+        self, min_interest: float, compra_keys: Sequence[str], winners: Mapping[str, Collection[str]]
+    ) -> tuple[list[tuple[str, FileRow]], set[str], int]:
+        """Os arquivos que a etapa `pdfs` baixa e le: os de `files_to_read_by_compra`
+        menos os de contrato cujo fornecedor (capa do PNCP) nao venceu nenhum item ativo
+        da compra (`file_rules.skip_contract`). Devolve (pares (compra, arquivo), compras
+        com arquivo listado que vale ler, quantos arquivos foram pulados)."""
+        pairs, _ = self.files_to_read_by_compra(min_interest, compra_keys=compra_keys)
+        contracts = sorted({row.documento_id for _, row in pairs if row.documento_tipo == "contrato"})
+        cover: dict[str, str | None] = {}
+        for start in range(0, len(contracts), 5000):
+            cover.update(
+                self.session.execute(
+                    select(Contrato.numero_controle_pncp, Contrato.ni_fornecedor).where(
+                        Contrato.numero_controle_pncp.in_(contracts[start : start + 5000])
+                    )
+                ).all()
+            )
+        kept: list[tuple[str, FileRow]] = []
+        skipped = 0
+        for compra, row in pairs:
+            if row.documento_tipo == "contrato" and skip_contract(cover.get(row.documento_id), sorted(winners.get(compra, ()))):
+                skipped += 1
+            else:
+                kept.append((compra, row))
+        return kept, {compra for compra, _ in kept}, skipped
 
     # --- gravacao pela diferenca -------------------------------------------------------
 

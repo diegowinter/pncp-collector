@@ -164,7 +164,7 @@ def _document_view(doc: Document, offers: Sequence[Offer]) -> dict[str, Any] | N
         if same_supplier(o.supplier, supplier)
         or any(same_supplier(o.supplier, item.get("forn")) for item in doc.items)
     ]
-    lines = list(enumerate(doc.items))
+    lines = [(i, item) for i, item in enumerate(doc.items) if i not in doc.ignored]
     if supplier and not compatible:
         # Fornecedor do documento nao e de nenhum preco em aberto. A capa do contrato e
         # confiavel; o fornecedor lido do PDF de uma ata pode estar errado, entao a ata

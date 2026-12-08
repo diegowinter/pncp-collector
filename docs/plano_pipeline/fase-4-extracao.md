@@ -9,6 +9,15 @@ para reler o que foi perdido; eu aviso o valor antes de gastar. A fase fecha com
 medição curta; a conferência dos documentos longos, um a um, fica para a conferência
 final (fase 8).
 
+**Situação (2026-12-08): pronta, falta a conferência final.** Todo documento lido passa
+por uma conferência automática, sem custo: nenhuma linha "não é item" ou com conta errada
+fica sem marca (eram 284 e 2.457). Documento longo cortado não é mais jogado fora: vai em
+partes. No teste, três contratos de 27 a 35 páginas lidos em partes saíram iguais à
+leitura inteira (164 itens de 164), e dos 13 documentos com erro conhecido só 2 continuam
+com erro. A releitura de 493 documentos que falharam ou foram reprovados foi enviada em
+08/12 e volta em até 24 h. Gasto da fase: cerca de US$ 1,90. Os números estão no
+`ESTADO.md`.
+
 ## Para começar (agente)
 
 - Ler, nesta ordem: `CLAUDE.md` (raiz), `ESTADO.md`, este arquivo, `CONTRATOS.md`,
@@ -80,6 +89,28 @@ perde documento.
 | Documentos com erro de item na conferência (48 curtos + 40 longos) (**confirmada na fase 8**) | 9 de 48 | no máximo 1 em 20 |
 | Itens faltando em documento longo (**confirmada na fase 8**) | não medido | no máximo 2% |
 | Custo por arquivo | US$ 0,0018 | não sobe mais de 20% |
+
+## Como ficou (2026-12-08)
+
+O que mudou em relação ao desenho acima, com o motivo (detalhe no diário do `ESTADO.md`
+e em `CONTRATOS.md`, seção 12):
+
+- As marcas de linha ficam em `file_extractions.checks.lines`, pela posição, e não numa
+  chave `flags` dentro de cada item: a lista `items` continua sendo o que o modelo
+  devolveu, e o conferidor é refeito sem regravar a leitura.
+- Marca a mais: `sem_valor` (linha sem preço nem quantidade em documento que tem preço).
+- Resposta cortada vai direto em blocos de 5 páginas (depois 2), sem repetir com teto
+  maior. Cada bloco repete uma página do anterior: sem isso o teste perdeu 2 de 36 itens.
+- Arquivo acima de 18 MB vai inteiro pela Files API, como previsto. Dividir em páginas
+  foi tentado e não serve (cada página separada sai do tamanho do arquivo).
+- "Só volta ao Gemini o que o validador reprovar" = ata com itens sem fornecedor no
+  documento nem em todos os itens, e documento com 30% ou mais das linhas com a conta
+  errada; só o que foi lido com o pedido antigo, uma vez.
+- A meta "atas sem fornecedor extraído: 17% → 5%" mede o fornecedor **do documento**, que
+  na ata de vários fornecedores é vazio de propósito (o CNPJ vem em cada item). A medida
+  que vale para o casamento é a de cima ("nem no documento nem nos itens").
+- Os documentos de A com erro de item, pela conta do `GABARITO.md`, são 6 (não 9); com
+  qualquer erro anotado, 13. O teste releu os 13.
 
 ## Fora desta fase
 

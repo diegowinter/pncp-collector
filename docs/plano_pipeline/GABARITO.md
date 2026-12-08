@@ -176,6 +176,33 @@ Ao fim da fase 1 (2026-12-05), com 807 das 817 linhas de B publicadas e iguais: 
   nos dias de amostra, quantas a busca por atualização não devolveu. A fase 8 repete com
   30 dias de amostra.
 
+**Medidas da leitura dos PDFs** (fase 4; tabela "Leitura dos PDFs" do `medir`,
+`measure.extraction_measures`; pontos de partida do levantamento de 05/12, seção 2):
+
+- **Documentos descartados por resposta cortada**: extrações em erro com `MAX_TOKENS` e
+  sem caminho de recuperação (`file_rules.next_route` devolve nada). As que ainda têm
+  caminho aparecem ao lado, como "esperam a releitura em blocos".
+- **Atas sem fornecedor no documento nem nos itens**: atas lidas, com itens, e
+  `checks.supplier = ausente`. **Atas sem fornecedor do documento**: `supplier_ni` nulo
+  ÷ atas lidas. Esta inclui a ata de vários fornecedores, que traz o CNPJ em cada item
+  e para a qual "sem fornecedor do documento" é o certo: a medida que vale para o
+  casamento é a primeira.
+- **Linhas "não é item" sem marca** e **itens com conta que não fecha, sem marca**: as
+  marcas de todo documento lido são recalculadas pelo conferidor de agora e comparadas
+  com `checks.lines`; conta a linha que deveria ter a marca e não tem. Zero quer dizer
+  "todo documento passou pelo conferidor desta versão", não "nenhuma linha tem problema".
+- **Custo por arquivo**: média de `file_extractions.cost_usd` (o custo real, gravado
+  quando o lote volta).
+- **Teste pequeno** (`avulsos/fase4/teste_pequeno.py`, resultado em
+  `data/export/fase4/teste_pequeno.json` e `teste_pequeno_longos2.json`): três contratos
+  de mais de 10 páginas cuja leitura inteira bate com a capa, lidos de novo em blocos de 5
+  páginas (número de itens, números de item, soma contra a capa); e os documentos de A
+  com erro anotado, lidos de novo com o pedido ajustado e comparados por código com
+  `details.itens` (consertado, continua, mudou, não comparável).
+- **Lista para a auditoria `A2`** (fase 8): `data/export/fase4/a2_lista.csv`, 40 PDFs de
+  mais de 10 páginas com preço publicado (20 atas e 20 contratos; metade com até 30
+  páginas, metade acima), sorteio estável por `avulsos/fase4/sorteia_a2.py`.
+
 ### 5. Reproduzir os números de 05/12
 
 Os scripts estão em `avulsos/auditoria/` desde a fase 0 (`q.py` é o auxiliar de consulta,

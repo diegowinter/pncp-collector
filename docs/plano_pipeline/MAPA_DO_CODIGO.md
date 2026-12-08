@@ -9,7 +9,7 @@ os trocam por regra de verdade. Nada aqui pede decisão sua.
 
 ## Detalhe (para o agente)
 
-Retrato de 2026-12-07, ao fim da fase 3 (os números de linhas das tabelas são de
+Retrato de 2026-12-08, ao fim da fase 4 (os números de linhas das tabelas são de
 2026-12-06, depois da recuperação do atraso da fase 2). Se o código tiver mudado, o código
 vence: corrija este arquivo na seção "Para encerrar" da fase.
 
@@ -33,9 +33,11 @@ vence: corrija este arquivo na seção "Para encerrar" da fase.
 | `item_rules.py` | perguntas ao Jev, `rule_category`, normalização; `CATEGORIAS`, `SIEVE_PATTERN` e `CATEGORY_RULES` vêm do TOML. Fase 3: `excluded` (exclusão por texto da categoria) e `forces_interest` (interesse por texto) | 3 e `categoria` | fica |
 | `item_labeling.py` | `ItemLabeler`: semear e rotular descrições | `categoria rotular` | fica |
 | `item_classifier.py` | TF-IDF + regressão logística; `decide_prediction` aplica a regra de categoria pequena e, desde a fase 3, a exclusão e o interesse por texto; `predict` grava também o escopo; `prediction_id` é o identificador da previsão (modelo de categorias + modelo de escopo + regras); `train_scope` | 3 | fica |
-| `file_rules.py`, `files.py` | quais arquivos ler (cascata), download, extração avulsa e em lote | 5 | fica; ganha validadores (fase 4) |
-| `gemini.py` | cliente do Gemini (PDF → JSON, lote) | 5, 6, 7 | fica |
-| `match_rules.py` | regras puras do casamento (`match_compra`) | 6 | fica; fase 5 mexe aqui |
+| `file_rules.py`, `files.py` | quais arquivos ler (cascata), download, extração avulsa e em lote. Fase 4: em `file_rules`, o pedido novo (`PROMPT_VERSION` 2, com `tipo`), o caminho de cada arquivo (`next_route`, `Route`), os blocos de páginas, `merge_extractions` e `skip_contract`; em `files`, `ItemExtractor` monta os pedidos pelo caminho (`_prepare`, `_payloads`), junta os blocos na volta (`_with_results`) e `ExtractionChecker` passa o conferidor | 5 | fica |
+| `extraction_rules.py` (fase 4) | regras puras do conferidor da leitura: marcas de linha (`line_flags`), conferência do documento (`document_checks`), quando reler (`reread_reason`), o que o casamento pula (`ignored_indexes`) | 5 e 6 | fica; a fase 5 lê as marcas no `price_check` |
+| `pdf_tools.py` (fase 4) | poppler por subprocesso (`Poppler`: páginas, dividir, juntar, texto), texto de DOCX, PDF de dentro de ZIP | 5 | fica |
+| `gemini.py` | cliente do Gemini (PDF → JSON, lote). Fase 4: `read_text` (pedido só de texto, avulso) | 5, 6, 7 | fica |
+| `match_rules.py` | regras puras do casamento (`match_compra`). Fase 4: `Document.ignored`, as linhas que o conferidor mandou pular | 6 | fica; fase 5 mexe aqui |
 | `matching.py`, `match_prompt.py` | `ItemMatcher` (regras), `ModelMatcher` (modelo de texto em lote) | 6 | ficam |
 | `catalog.py`, `catalog_rules.py` | carga do CATMAT/CATSER, vetores, escolha de classe e item | 7 | base da etapa 7; a escolha de item é refeita (fase 6) |
 | `plaseg_export.py` | formatos do arquivo, escolha do documento (`_best`), descrição específica; o export antigo (`export`, comando `exportar-plaseg`); desde a fase 1, `export_file_row` e `write_export` (despejo de `export_rows`) | 8 e `exportar` | fica |
@@ -52,7 +54,7 @@ vence: corrija este arquivo na seção "Para encerrar" da fase.
 estão em `avulsos/temporarios_openrouter/`, como registro.
 
 Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml`,
-`_cover_groups.toml` e, desde a fase 3, `_scope.toml`), `migrations/` (001 a 016) e
+`_cover_groups.toml` e, desde a fase 3, `_scope.toml`), `migrations/` (001 a 017) e
 `avulsos/` (o pontual, com LEIAME). A pasta `scripts/` ficou vazia na fase 1.
 
 ### 2. Tabelas (linhas em 2026-12-06, depois da recuperação do atraso)
@@ -65,7 +67,7 @@ Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml`,
 | `item_labels` | 110 mil rótulos do Jev | `categoria rotular` |
 | `itens_resultados` | 157 mil (`is_valid`, `is_winner`) | 4 |
 | `arquivos` | 347 mil links | 4 |
-| `file_extractions` | 29.441 (`items` json: `n, lote, desc, marca, un, qtd, vu, vt, forn`) | 5 |
+| `file_extractions` | 29.441 (`items` json: `n, lote, desc, marca, un, qtd, vu, vt, forn`; desde a fase 4, `checks` com o caminho do envio e o resultado do conferidor, e `lines_changed_at`) | 5 |
 | `item_matches`, `item_match_status`, `item_match_requests` | 63.919, 34.396, 1.580 | 6 |
 | `catalog_items`, `catalog_classes` | 251 mil, 15.265 (`category` em 122 classes) | carga do catálogo |
 | `item_catalog_matches` | 26.141 | 7 (etapa automática antiga) |
@@ -77,7 +79,7 @@ Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml`,
 | `export_rows` | as linhas publicadas (o `medir` imprime quantas) | 8 (fase 1) |
 | `categories` | 15 (3 `ativa`, 12 `treinada`) | migração 014 e `init-db` (fase 0) |
 | `audit_verdicts` | 905 (B 817, A 48, C 40) | `avulsos/auditoria/carrega_vereditos.py` (fase 0) |
-| `schema_migrations` | 16 (13 `base`, 3 `aplicada`) | `init-db` |
+| `schema_migrations` | 17 (13 `base`, 4 `aplicada`) | `init-db` |
 
 A tabela `tmp_pred_before_20261205` (previsões de antes da rodada da câmera corporal) não
 existe mais: já não estava no banco no começo da fase 0. `avulsos/auditoria/build.py` a
@@ -106,9 +108,11 @@ sufixo `+preco` ou `+descricao`).
 | `data/export/itens_plaseg.xlsx` e `.csv` | o que o `exportar` grava (despejo de `export_rows`) | regravado a cada `exportar` |
 | `avulsos/auditoria/` | scripts da auditoria de 05/12 e `carrega_vereditos.py` | ficam como registro |
 | `data/export/auditoria_2026-12-05/` | os **dados** da auditoria: lotes, instruções, vereditos `out_*.csv`, `*_keymap.pkl`, `scripts/rows.pkl` | ficam; os vereditos já estão em `audit_verdicts` |
-| `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo), 014 (estado inicial das categorias), 015 (fase 2: `capa_changed_at` em `atas` e `contratos`) e 016 (fase 3: `predicted_scope` e `scope_source` em `itens`, tabela `scope_labels`) | aplicadas pelo `init-db` |
+| `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo), 014 (estado inicial das categorias), 015 (fase 2: `capa_changed_at` em `atas` e `contratos`), 016 (fase 3: `predicted_scope` e `scope_source` em `itens`, tabela `scope_labels`) e 017 (fase 4: `checks` e `lines_changed_at` em `file_extractions`) | aplicadas pelo `init-db` |
 | `avulsos/fase3/` | `carrega_rotulos_escopo.py` (decisões → `scope_labels`), `despeja_rotulos.py`, `explora_regras.py` e `lista_rotulos.py` (medir regra candidata só no treino), `treina_offline.py` (ensaio do treino em arquivo, com a lista de erros do teste), `simula.py` (efeito do escopo nas linhas publicadas e na auditoria B, antes de regravar o banco), `explora_objeto.py` e `passam_no_treino.py` (regra do objeto da compra e exclusão, medidas no treino), `amostra_conferencia.py` e `confere_respostas.py` (conferência em lote por subagentes Sonnet, de todas as categorias), `amostra_classes.py` e `confere_classes.py` (o mesmo para o que segue em frente nas classes fora de viatura; `--regras` testa regra nova antes de reaplicar no banco), `recupera_amostra.py` (refaz chave e lotes a partir dos registros dos subagentes), consultas `.sql` | registro; `simula.py` é o que se roda antes de mudar regra de escopo |
 | `data/export/fase3/` | `rotulos.jsonl` (os rótulos com os campos do item), `erros_teste.txt`, `simulacao.json`, os registros da aplicação (`aplica*_*.log`, `medir_depois*.log`), `conferencia/` (lotes, chave, instruções e respostas dos subagentes de 2026-12-07; `piloto/` é o primeiro lote, antes de amarrar a regra do objeto ao bem), `conferencia_classes/` e `conferencia_classes2/` (as duas amostras das outras classes, com `erros.txt`) | ficam |
+| `avulsos/fase4/` | `recolhe.py` (recolhe lote já pago, sem enviar), `confere.py` (passa o conferidor), `plano_envio.py` (o que a etapa `pdfs` enviaria e quanto custa, sem enviar; `--montar` abre os arquivos), `amostra_marcas.py` (linhas marcadas, por marca), `teste_pequeno.py` (entrega 7: blocos em 3 PDFs longos e releitura dos documentos de A com erro; pago, só com `--rodar`), `sorteia_a2.py` (os 40 PDFs longos da fase 8), `explora.py` e consultas `.sql` | registro; `plano_envio.py` é o que se roda antes de liberar o teto |
+| `data/export/fase4/` | `medir_*.log`, `teste_pequeno.json`, `a2_lista.csv` (os 40 PDFs longos para a auditoria `A2` da fase 8) | ficam |
 | `avulsos/fase2/` | medições que decidiram a coleta incremental (`sonda_api.py`, `mede_atas.py`, `confere_igual.py`, consultas) | registro; `mede_atas.py` é o que a fase 8 repete em 30 dias |
 | `data/export/fase2/` | as páginas baixadas pela medição e o resultado (`medicao_atas.json`) | ficam |
 | `categories/` | definição de cada categoria | fonte única; ver `CONTRATOS.md`, seção 7 |
@@ -148,8 +152,31 @@ pacote decidiu, o resultado de cada remendo já está gravado na decisão
 - A API do PNCP não devolve CATMAT nos itens.
 - Leitura de PDF com páginas falha sem o poppler (`pdftoppm`); subagente lê só o começo de
   arquivo grande se não for instruído a ler em partes.
-- Resposta do Gemini cortada no teto de tokens é paga e hoje é descartada (fase 4).
-- "Recitation" do Gemini repete nas novas tentativas.
+- Resposta do Gemini cortada no teto de tokens é paga. Desde a fase 4 ela não é mais
+  repetida com teto maior (as três tentativas de um documento chegaram a custar US$ 0,08
+  cada, sem resultado): vai direto em blocos de 5 páginas (`file_rules.next_route`).
+- "Recitation" do Gemini repete nas novas tentativas: por isso a fase 4 manda o texto do
+  PDF, uma vez. PDF só de imagem não tem texto e fica ilegível (`sem_texto`).
+- Dividir PDF em páginas (`pdfseparate`) não serve para o arquivo grande: num contrato de
+  22 MB e 116 páginas, cada página separada saiu com 22 MB (as páginas compartilham os
+  recursos) e a divisão levou minutos e 2,5 GB de disco temporário. O arquivo acima de
+  18 MB vai inteiro pela Files API (`pdf:arquivo`), e o envio em blocos recusa o PDF de
+  páginas pesadas antes de separar (`paginas_com_recurso_compartilhado`).
+- Leitura em blocos sem página repetida perde item: a linha de tabela atravessa a quebra
+  (descrição numa página, número e preço na outra). E bloco sem contexto lê como item a
+  especificação de anexo, sem preço. As duas coisas foram medidas e corrigidas em
+  2026-12-07 (`page_blocks` com uma página repetida; pedido do bloco; marca `sem_valor`).
+  Ao mexer no pedido do bloco, repita `avulsos/fase4/teste_pequeno.py --rodar --so-longos`.
+- O mesmo lote vem escrito de formas diferentes em blocos vizinhos ("LOTE 01: VEÍCULOS
+  LEVES" e "01"): compare pelo número (`file_rules.lot_key`).
+- O PNCP serve alguns PDFs em base64 (o arquivo começa por `JVBERi0`): o Gemini responde
+  "invalid argument". `file_rules.pdf_bytes` decodifica antes de enviar.
+- O custo estimado no envio de um lote pode ficar bem abaixo do real: os lotes de 05/12
+  foram estimados em US$ 2,41 e custaram US$ 5,52, por causa dos documentos longos
+  repetidos com teto maior. Desde a fase 4 o envio pesa o caminho (`stages/pdfs.ROUTE_WEIGHT`).
+- Script que abre muitos PDFs com o poppler: rode com `python -u` e a saída num arquivo.
+  Com a saída num `| Select-Object -Last`, nada aparece até o fim e não dá para ver onde
+  travou.
 - `prever-itens` e a etapa `classificar` refazem o banco inteiro quando o identificador da
   previsão muda. Desde a fase 3 ele muda também quando se treina o escopo ou se edita
   qualquer regra de escopo, de exclusão ou de interesse por texto nos arquivos de

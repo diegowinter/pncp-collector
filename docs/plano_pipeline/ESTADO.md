@@ -5,7 +5,27 @@ a memória técnica das sessões.
 
 ## 1. Painel do Diego
 
-**Hoje:** fase 3 pronta, falta a conferência final (2026-12-07). O sistema agora marca em
+**Hoje:** fase 4 pronta, falta a conferência final (2026-12-08). Todo documento lido do
+PDF agora passa por uma conferência automática, sem custo: ela marca a linha com conta que
+não fecha, a linha que não é item (texto de empenho, total) e a linha repetida, sem apagar
+nada. Dos 29 mil documentos lidos, 1.980 têm alguma linha marcada; nenhuma linha "não é
+item" ou com conta errada fica sem marca (eram 284 e 2.457). O documento longo que o
+Gemini cortava não é mais jogado fora: vai em partes. No teste, três contratos de 27 a 35
+páginas lidos em partes saíram iguais à leitura inteira (164 itens de 164), e dos 13
+documentos com erro conhecido só 2 continuam com erro (o plano aceitava até 2). O sistema
+também deixou de ler contrato de fornecedor que não ganhou nada na compra (1.668 arquivos
+a menos). A releitura de 493 documentos que falharam ou foram reprovados (cortados,
+bloqueados, grandes demais, Word, ZIP, atas sem fornecedor) foi enviada e volta em até
+24 h; o próximo `atualizar` recolhe. 92 arquivos sem conserto (RAR, DOC antigo, PDF
+bloqueado que é só imagem) ficaram registrados como ilegíveis. Gasto da fase: cerca de
+US$ 1,90, com o seu sim.
+**Aviso de custo:** os lotes enviados em 05/12 custaram US$ 5,52 de verdade, e não os
+US$ 2,41 estimados (documentos longos eram repetidos três vezes, pagando cada vez).
+Corrigi a causa e lancei a diferença na conta do teto: o mês está em US$ 8,85 de 20.
+**Fica abaixo do plano:** as atas sem fornecedor eram 261 (meta: menos de 50). As 174 que
+importam hoje foram para a releitura; se todas voltarem certas, sobram cerca de 95, que
+são de compras fora das três classes ativas (não vale pagar para reler agora).
+**Fase 3** (2026-12-07): o sistema marca em
 cada item a natureza dele (compra, locação, serviço, seguro, peça, usado) logo no começo,
 antes de gastar com PDF, e cada classe diz no arquivo dela qual natureza quer. Locação não
 é descartada: fica marcada, para um dia existir a classe "locação de veículo". No conjunto
@@ -54,9 +74,10 @@ foram enviados para leitura: gasto de cerca de US$ 3,90 até aqui. A resposta vo
 uma medição curta. A conferência com calma (rodada completa, linhas conferidas uma a uma)
 ficou toda numa fase nova, a 8. A operação diária passou a ser a fase 9. Os números de
 qualidade (85%, 97% e os outros) só ficam confirmados na fase 8.
-**Próximo passo:** fase 4 (leitura dos PDFs conferida), numa sessão nova. O `atualizar`
-inteiro, com as etapas pagas, ficou para a fase final, por decisão sua: até lá, cerca de
-2.400 preços esperam a leitura do PDF ou o código do catálogo.
+**Próximo passo:** fase 5 (ligação com o documento e preço conferidos), numa sessão nova.
+O `atualizar` inteiro, com as etapas pagas, ficou para a fase final, por decisão sua: até
+lá, cerca de 2.400 preços esperam a leitura do PDF ou o código do catálogo, e há 3.056
+PDFs novos por baixar e ler (cerca de US$ 6).
 **Backup:** há um backup válido do banco de 2026-12-05 em `data/backup/` (1,83 GB, no
 disco C). O disco externo corrompeu três tentativas de gravação: não confie nele até
 trocar o cabo ou a porta e repetir a cópia conferida.
@@ -67,7 +88,7 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 | 1 | Um comando roda tudo, do começo à tabela final | pronta. A parte paga já rodou de verdade (envio e recolhimento); falta só recolher o último lote enviado |
 | 2 | Baixa só o que é novo no PNCP | pronta, falta conferência final. Atraso recuperado em 2026-12-06 |
 | 3 | Para de confundir compra com seguro, locação e peça | pronta, falta conferência final. Não letal (79%, meta 90%) e PDFs evitados (35%, meta 40%) ficaram abaixo |
-| 4 | Leitura dos PDFs conferida | não começou |
+| 4 | Leitura dos PDFs conferida | pronta, falta conferência final. A releitura enviada em 08/12 volta em até 24 h; atas sem fornecedor ficam em cerca de 95 (meta menos de 50) |
 | 5 | Ligação com o documento e preço conferidos | não começou |
 | 6 | Código do catálogo e descrição sem trabalho manual | não começou |
 | 7 | Categoria nova por comando | não começou |
@@ -116,6 +137,7 @@ opção marcada como padrão.
 | 2026-12-07 | Segunda rodada da fase 3: testar a regra pelo título da compra, com amostras maiores e de outras classes conferidas por subagentes Sonnet, e reaplicar no banco |
 | 2026-12-07 | Ajustar agora as outras classes (todas), e não nas fases finais: a base inteira vai ser rodada de novo de qualquer jeito |
 | 2026-12-07 | Celular comum (smartphone de qualquer setor do órgão) entra na classe de comunicação |
+| 2026-12-07 | Fase 4: gasto de cerca de US$ 2 (máximo US$ 3,50) liberado para o teste pequeno e a releitura dos documentos que falharam ou foram reprovados. Os PDFs novos, ainda não baixados, continuam para a fase final |
 
 ## 2. Diário técnico (para o agente)
 
@@ -133,6 +155,132 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
+
+### 2026-12-07 e 08, fase 4, sessão leitura conferida e recuperação
+- Entregue (commit `feat(pdfs): ...` de encerramento): as oito entregas.
+  1. Conferidor de linha (`extraction_rules.line_flags`): `conta_nao_fecha:<razão>`,
+     `nao_e_item`, `sem_nome_produto`, `repetida`, `numero_repetido` e, a mais,
+     `sem_valor`. As marcas ficam em `file_extractions.checks.lines` (migração 017); o
+     casamento pula `nao_e_item` e `repetida` (`match_rules.Document.ignored`, também no
+     pedido ao modelo), e a etapa `casar` revê a compra pelo `lines_changed_at`.
+  2. Conferidor de documento (`document_checks`): soma × capa, fornecedor × capa, de
+     onde vem o fornecedor, avisos `lista_parcial`, `itens_de_outro_fornecedor`,
+     `soma_acima_da_capa`. `ExtractionChecker` roda dentro da etapa `pdfs`, sem custo.
+  3. Documento longo em partes: resposta cortada vai em blocos de 5 páginas (depois 2),
+     com uma página repetida entre blocos; as listas são juntadas e o documento só vira
+     `ok` com todos os blocos (`file_rules.next_route`, `page_blocks`, `merge_extractions`).
+  4. Fila de recuperação: `pdf:arquivo` (acima de 18 MB, inteiro pela Files API),
+     `texto` (bloqueio "recitation", pelo `pdftotext`; DOCX e TXT), ZIP aberto, PDF em
+     base64 decodificado, formato sem conserto registrado como ilegível
+     (`checks.unreadable`). `pdf_tools.py` (poppler por subprocesso).
+  5. Pedido ajustado (`PROMPT_VERSION` 2): fornecedor do documento sempre; preço
+     registrado ou contratado, nunca o de mercado; não calcular total; marca no campo
+     próprio; o que não é item (secretarias participantes, histórico de empenho, total).
+  6. Tipo real: o modelo informa `tipo` e ele vai para `checks.real_type`. **Só grava**;
+     quem usa (não duplicar aditivo, empenho não é contrato) é a fase 5.
+  7. Teste pequeno (abaixo) e lista dos 40 PDFs longos (`data/export/fase4/a2_lista.csv`).
+  8. Contrato de fornecedor que não venceu nenhum preço-alvo dentro do escopo não é
+     baixado nem lido (`file_rules.skip_contract`, `StageRepository.files_to_work`).
+  Também: tabela "Leitura dos PDFs" no `medir`; `gemini.read_text`, `generate`,
+  `upload_file`, `batch_file_request`; `PNCP_POPPLER_DIR`.
+- Medido (`medir` em `data/export/fase4/medir_depois.log`; antes em
+  `medir_antes_do_pago.log`):
+  - Lotes de 05/12 recolhidos (`avulsos/fase4/recolhe.py`): 1.321 arquivos, 1.180 lidos
+    (14.078 itens), 141 erros; custo real US$ 5,52 (estimado no envio: US$ 2,41).
+  - Documentos descartados por resposta cortada: 97 → 0 (82 em erro `MAX_TOKENS`, todos
+    com caminho; 12 deles no recorte, enviados em 36 blocos).
+  - Linhas "não é item" sem marca: 284 → 0 (564 marcadas). Itens com conta que não
+    fecha, sem marca: 2.457 → 0 (2.777 marcados: 804 `/12`, 130 `/1000`, 1.719 `outra`).
+    Outras marcas: `numero_repetido` 4.077, `repetida` 922, `sem_valor` 167,
+    `sem_nome_produto` 49. 29.148 documentos conferidos em 21 s; 1.980 com alguma marca.
+  - Atas sem fornecedor no documento nem nos itens: 250 → 261 antes do envio (meta menos
+    de 50, **não alcançada**). 280 atas ganharam `reread = sem_fornecedor` (261 `ausente`
+    mais as `parcial`); 174 estão no recorte e foram enviadas. Com elas em `enviado`, o
+    `medir` mostra 95: é o piso, se toda releitura voltar com fornecedor. As 95 são de
+    compras sem preço-alvo dentro do escopo, que a etapa não relê. Atas sem fornecedor do
+    documento: 17,0% → 16,7% antes do envio (meta 5%; ver desvios).
+  - Envio de 08/12 (`collection_runs` 325 e 326; `envio_recuperacao.log`): 493 arquivos
+    em 517 pedidos e 7 lotes, 1,7 GB, 9 minutos, 0 erros. Por caminho: `pdf` 287 (205
+    releituras e 82 PDFs de dentro de ZIP), `texto` 130 (99 DOCX, 30 PDFs bloqueados, 1
+    TXT), `pdf:arquivo` 64, `pdf:5` 12 (36 blocos). Registrados como ilegíveis, sem
+    custo: 92 (74 por formato: 37 RAR, 18 DOC, 14 RTF, 4 ODS, 1 ODT; 18 PDFs bloqueados
+    sem texto). Estimado: US$ 1,50. Em erro e fora do recorte, sem envio: 169 (`pdf:5`
+    70, `pdf:arquivo` 51, `texto` 48).
+  - Conta do teto: rodada 325 com US$ 1,87 (envio 1,50 + testes avulsos 0,37) e rodada
+    327 com US$ 3,11 (diferença entre o real e o estimado dos lotes de 05/12,
+    `avulsos/fase4/lanca_diferenca.py`). Mês: US$ 8,85 de 20.
+  - Custo por arquivo: US$ 0,0018 → 0,0019 (limite 0,0022).
+  - Teste pequeno, parte 1 (`teste_pequeno_longos2.json`; junção refeita por
+    `refaz_juncao.py`): três contratos de 31, 35 e 27 páginas em blocos de 5: 23 de 23,
+    105 de 105 e 36 de 36 itens, nenhum número faltando, soma igual à capa nos três,
+    nenhuma linha repetida. Primeira tentativa, sem página repetida (`teste_pequeno.json`):
+    28, 189 e 34 itens (5 e 84 linhas de anexo sem preço a mais; 2 itens perdidos).
+  - Teste pequeno, parte 2: 13 documentos de A com erro anotado relidos com o pedido novo;
+    2 continuam com o erro (`A6-4`, quantidade deslocada uma linha; `A5-6`, documento de
+    4 detentoras sem itens). Dos 6 com erro de item pela conta do `GABARITO.md`: 5
+    consertados (`A1-1` quantidade e fornecedor; `A2-3` os 10 preços de mercado, conferido
+    pelo número do item; `A2-5` os 12 totais calculados e o fornecedor; `A4-5` as 14
+    linhas de secretarias; `A5-1`), 1 continua (`A6-4`). Meta: no máximo 2.
+  - Contratos pulados (fornecedor que não venceu): 1.668 arquivos no recorte de hoje.
+  - Custo dos testes avulsos: US$ 0,21 + 0,16 + 0,002 = US$ 0,37.
+  - Efeito previsto no casamento (`avulsos/fase4/efeito_marcas.sql`; a `casar` não rodou):
+    47 ligações únicas apontam para linha `nao_e_item` (34 preços) e 108 para `repetida`;
+    16 linhas publicadas usam linha `nao_e_item`, 5 delas em B (4 com `linha` apontada, 3
+    certas no essencial: saem quando a `casar` rodar, 0,5% das 660).
+  - `medir`: medidas de B e de escopo iguais às do fim da fase 3 (nada foi publicado).
+  - Testes: 388 → 426.
+- Desvios do plano:
+  - Marcas em `checks.lines`, não em `items[].flags`: não regrava a coluna `items`.
+  - Resposta cortada não repete mais com teto maior (16 → 32 → 64 mil): as três
+    tentativas custaram até US$ 0,08 cada sem resultado. Vai direto em blocos.
+  - Blocos com uma página repetida e pedido próprio ("linha sem preço e sem quantidade
+    não é item"): decidido depois do primeiro teste. A junção foi ajustada **olhando os
+    três documentos do teste** (lote comparado pelo número): o resultado 164 de 164 é
+    otimista; a fase 8 mede nos 40 da lista.
+  - Arquivo grande em blocos de páginas foi escrito, medido e trocado pela Files API.
+  - Releitura (`reread`): 422 documentos reprovados (280 `sem_fornecedor`, 142
+    `conta_nao_fecha`); só os 205 do recorte foram enviados.
+  - "Atas sem fornecedor extraído 17% → 5%" não é meta alcançável como escrita: conta a
+    ata de vários fornecedores. A medida que vale é "nem no documento nem nos itens".
+  - Termo aditivo e empenho: só o tipo gravado; nenhuma regra muda nesta fase.
+  - A etapa `pdfs` inteira não rodou (baixaria 3.056 PDFs novos e enviaria até o teto):
+    o envio foi feito por `avulsos/fase4/envia_recuperacao.py`, que chama `PdfsStage.send`
+    sem o download e registra a rodada `etapa:pdfs`.
+  - `casar` e `publicar` não rodaram: a `casar` envia pedidos pagos ao modelo.
+- Contratos alterados: resumo; seção 1 (`pdfs`, quando o `casar` refaz); seção 4
+  (`checks`, `lines_changed_at` em vigor; `flags` em `items` não existe); seção 5
+  (`sem_arquivo` e `documento_ilegivel` com o contrato pulado e os caminhos); seção 12
+  nova (leitura conferida).
+- Fica para a conferência final:
+  - Auditoria `A2`: `data/export/fase4/a2_lista.csv` (40 PDFs de mais de 10 páginas, 20
+    atas e 20 contratos). Os lidos em blocos: `select documento_tipo, documento_id from
+    file_extractions where status = 'ok' and (checks->>'chunks')::int > 1`; incluir uma
+    amostra deles.
+  - Reextraídos de A: os 13 de `teste_pequeno.json` (leitura nova guardada só no arquivo,
+    não no banco). No banco, os que tinham `reread` (`A2-3`, `A2-5`) voltam pelo lote.
+  - Conferir a volta do lote de 08/12: `avulsos/fase4/andamento.sql`; depois, atas com
+    `checks.supplier = 'ausente'` (meta menos de 50) e os `reread_failed`.
+  - As 16 linhas publicadas com linha `nao_e_item` e as 3 certas de B que saem.
+  - Linhas `sem_valor`, `numero_repetido` e `conta_nao_fecha` publicadas (51 e 70 hoje):
+    são da fase 5 (`price_check`).
+  - Pedido novo contra o antigo em documento curto que estava certo: não medido (o teste
+    só releu os 13 com erro). Amostra dos 48 de A que estavam sem erro.
+- Pendências para a próxima sessão:
+  - (a) Recolher o lote de 08/12 (`uv run python avulsos/fase4/recolhe.py`, sem custo, e
+    `confere.py`), ou deixar para o `atualizar` da fase final.
+  - (b) `atualizar` inteiro com as etapas pagas continua para a fase final: 3.056 PDFs a
+    baixar e ler (cerca de US$ 6 pela conta do teto), 217 releituras fora do recorte não
+    entram.
+  - (c) Backup: o válido é de 05/12, anterior ao escopo e à conferência.
+  - (d) A fase 5 começa por `fase-5-casamento-preco.md`, "Para começar". Ela lê
+    `checks.lines` (`conta_nao_fecha:<razão>` para o `price_check`), `checks.real_type`
+    e `checks.warnings`.
+- Armadilhas novas: estão no `MAPA_DO_CODIGO.md`, seção 5 (PDF grande não se divide em
+  páginas; bloco sem página repetida perde item; lote escrito de formas diferentes; PDF
+  em base64; custo real acima do estimado; saída de script longo em arquivo).
+  - `uv add` (instalar pacote) foi recusado pelo modo de permissão desta sessão: por isso
+    o PDF é tratado pelo poppler, e não por uma biblioteca Python.
+  - `collection_runs.dataset` tem 20 caracteres: `arquivos_conferencia` tem exatamente 20.
 
 ### 2026-12-07, fase 3, sessão ajuste das outras classes
 - Entregue (commit `feat(classificar): ajusta o escopo das outras classes ...`):

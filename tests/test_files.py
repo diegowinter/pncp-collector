@@ -65,19 +65,27 @@ class MemoryRepo:
             self.files[key] = replace(self.files[key], **fields)
             self.last = getattr(self, "last", {}) | {key: u}
 
-    def select_files_to_extract(self, *, tipo=None, max_attempts=None, limit=None, refresh=False, sample=False):
+    def select_files_to_extract(self, *, tipo=None, max_attempts=None, limit=None, refresh=False, sample=False, only=None):
+        """Como o repositorio de verdade: quem decide e `FileRow.route`."""
         rows = []
         for key, r in self.files.items():
-            if r.download_status != DownloadStatus.OK or r.file_ext != "pdf":
+            if r.download_status != DownloadStatus.OK or (only is not None and key not in only):
                 continue
-            done = self.extractions.get(key)
-            if done and not refresh:
-                if done["status"] != ExtractionStatus.ERRO:
-                    continue
-                if max_attempts is not None and done["attempts"] >= max_attempts:
-                    continue
-            rows.append(replace(r, extraction_attempts=done["attempts"] if done else 0))
+            done = self.extractions.get(key) or {}
+            row = replace(
+                r,
+                extraction_attempts=done.get("attempts", 0),
+                extraction_status=None if refresh else done.get("status"),
+                extraction_error=done.get("error"),
+                checks=done.get("checks"),
+                size_bytes=r.size_bytes,
+            )
+            if row.route(max_attempts) is not None:
+                rows.append(row)
         return rows[:limit] if limit is not None else rows
+
+    def extraction_checks(self, keys):
+        return {key: self.extractions[key]["checks"] for key in keys if self.extractions.get(key, {}).get("checks")}
 
     def upsert_file_extractions(self, records):
         for rec in records:
@@ -207,12 +215,17 @@ ITENS = json.dumps({"fornecedor": "11222333000181", "itens": [{"n": "1", "desc":
 
 
 def test_extracao_grava_itens_tokens_e_custo(tmp_path):
-    repo = MemoryRepo([downloaded(tmp_path, 1), downloaded(tmp_path, 2, ext="docx"), row(3)])
+    repo = MemoryRepo([downloaded(tmp_path, 1), downloaded(tmp_path, 2, ext="rar"), row(3)])
     client = FakeGemini(ITENS)
     stats = build(ItemExtractor, repo, client, tmp_path).run()
 
     assert client.seen == [(PDF, EXTRACTION_PROMPT, EXTRACTION_SCHEMA)]  # so o PDF baixado
-    assert (stats.selected, stats.extracted, stats.items, stats.errors) == (1, 1, 1, 0)
+    # o RAR nao vai ao Gemini: fica registrado como ilegivel, uma vez, sem custo
+    assert (stats.selected, stats.extracted, stats.items, stats.errors) == (2, 2, 1, 0)
+    unreadable = repo.extractions[row(2).key]
+    assert (unreadable["status"], unreadable["empty_reason"], unreadable["item_count"]) == (ExtractionStatus.OK, "ilegivel", 0)
+    assert unreadable["checks"]["unreadable"] == "formato_rar" and "input_tokens" not in unreadable
+    assert build(ItemExtractor, repo, client, tmp_path).run().selected == 0
     assert (stats.input_tokens, stats.output_tokens, stats.thought_tokens) == (1000, 200, 50)
     assert stats.cost_usd == pytest.approx((1000 * 0.30 + 250 * 2.5) / 1e6)
     rec = repo.extractions[row(1).key]
@@ -381,7 +394,8 @@ def test_lote_envia_marca_enviado_e_coleta_pela_metade_do_preco(tmp_path):
     extractor = build(ItemExtractor, repo, client, tmp_path)
 
     sent = extractor.submit_batches()
-    assert (sent.selected, sent.sent, sent.batches) == (2, 2, ["batches/abc"])
+    assert (sent.selected, sent.sent, sent.unreadable, sent.batches) == (3, 2, 1, ["batches/abc"])  # o DOCX falso nao abre
+    assert sent.routes == {"pdf": 2} and sent.requests == 2
     assert [line["key"] for line in client.lines] == ["contrato|00394429000101-2-000001/2025|1", "contrato|00394429000102-2-000002/2025|1"]
     rec = repo.extractions[row(1).key]
     assert rec["status"] == ExtractionStatus.ENVIADO and rec["batch_name"] == "batches/abc" and rec["attempts"] == 1
@@ -469,12 +483,12 @@ def test_lote_linha_recusada_pelo_banco_nao_derruba_as_outras(tmp_path):
 def test_lote_erro_por_arquivo_sem_resposta_e_lote_que_falhou(tmp_path):
     repo = MemoryRepo([downloaded(tmp_path, 1), downloaded(tmp_path, 2), downloaded(tmp_path, 3)])
     keys = [f"contrato|0039442900010{n}-2-00000{n}/2025|1" for n in (1, 2, 3)]
-    client = FakeBatchGemini(answers={keys[0]: RuntimeError("recitation"), keys[1]: None, keys[2]: "cortado"})
+    client = FakeBatchGemini(answers={keys[0]: RuntimeError("fora do ar"), keys[1]: None, keys[2]: "cortado"})
     extractor = build(ItemExtractor, repo, client, tmp_path)
     extractor.submit_batches()
     stats = extractor.collect_batches()
     assert (stats.extracted, stats.errors) == (0, 3)
-    assert "recitation" in repo.extractions[row(1).key]["error"]
+    assert "fora do ar" in repo.extractions[row(1).key]["error"]
     assert "sem resposta no lote" in repo.extractions[row(2).key]["error"]
     assert repo.extractions[row(3).key]["input_tokens"] == 1000  # cortado, mas pago
 
@@ -507,3 +521,286 @@ def test_caractere_nul_da_resposta_nao_vai_para_o_banco(tmp_path):
     answer = json.dumps({"itens": [{"desc": "Colete\x00 balistico"}]})
     build(ItemExtractor, repo, FakeGemini(answer), tmp_path).run()
     assert repo.extractions[row(1).key]["items"][0]["desc"] == "Colete balistico"
+
+
+# --- fase 4 do plano: blocos, texto, releitura e conferencia ------------------------
+
+from pncp_collector.files import ExtractionChecker, checked, sent_checks  # noqa: E402
+from pncp_collector.file_rules import PROMPT_VERSION, Route  # noqa: E402
+from pncp_collector.pdf_tools import PopplerMissing, docx_text, zip_members  # noqa: E402
+
+CUT = "ValueError: resposta nao e JSON: Unterminated string [MAX_TOKENS]"
+
+
+class FakePoppler:
+    """12 paginas; cada bloco vira um PDF de mentira com a faixa no conteudo."""
+
+    available = True
+
+    def __init__(self, pages=12, text="ITEM 1 | Colete balistico | 10,50\f" + "x" * 300):
+        self._pages, self._text = pages, text
+
+    def pages(self, path):
+        return self._pages
+
+    def split(self, path, blocks):
+        return [f"%PDF bloco {first}-{last}".encode() for first, last in blocks]
+
+    def text(self, path):
+        return self._text
+
+
+def chunked(tmp_path, repo, client, poppler=None, **config):
+    extractor = build(ItemExtractor, repo, client, tmp_path, **config)
+    extractor._poppler = poppler or FakePoppler()
+    return extractor
+
+
+def with_error(repo, r, error, attempts=3, checks=None):
+    repo.extractions[r.key] = {"status": ExtractionStatus.ERRO, "error": error, "attempts": attempts, "checks": checks}
+
+
+def test_resposta_cortada_e_reenviada_em_blocos_e_as_listas_sao_juntadas(tmp_path):
+    r = downloaded(tmp_path, 1)
+    repo = MemoryRepo([r])
+    with_error(repo, r, CUT)  # tentativas comuns esgotadas: antes, o documento era descartado
+    client = FakeBatchGemini()
+    client.batch_request = lambda pdf, prompt, schema, cap=None: client.caps.append(cap) or {"pdf": pdf.decode(), "prompt": prompt}
+    key = "contrato|00394429000101-2-000001/2025|1"
+    client.answers = {
+        f"{key}#1/3": json.dumps({"fornecedor": "11222333000181", "tipo": "ata", "itens": [{"n": "1", "desc": "Colete"}]}),
+        f"{key}#2/3": json.dumps({"itens": [{"n": "2", "desc": "Capacete"}, {"n": "3", "desc": "Escudo"}]}),
+        f"{key}#3/3": json.dumps({"itens": []}),
+    }
+    extractor = chunked(tmp_path, repo, client)
+
+    sent = extractor.submit_batches()
+    assert (sent.sent, sent.requests, sent.routes) == (1, 3, {"pdf:5": 1})
+    assert [line["key"] for line in client.lines] == [f"{key}#1/3", f"{key}#2/3", f"{key}#3/3"]
+    assert [line["request"]["pdf"] for line in client.lines] == ["%PDF bloco 1-5", "%PDF bloco 5-10", "%PDF bloco 10-12"]
+    assert "PARTE 2 de 3" in client.lines[1]["request"]["prompt"] and client.caps == [32000] * 3
+    waiting = repo.extractions[r.key]
+    assert waiting["status"] == ExtractionStatus.ENVIADO and waiting["attempts"] == 4
+    assert waiting["checks"] == {"prompt": PROMPT_VERSION, "route": "pdf:5", "route_tries": 1, "chunks": 3}
+
+    stats = extractor.collect_batches()
+    rec = repo.extractions[r.key]
+    assert (stats.extracted, stats.items, stats.errors) == (1, 3, 0)
+    assert [i["desc"] for i in rec["items"]] == ["Colete", "Capacete", "Escudo"] and rec["supplier_ni"] == "11222333000181"
+    assert rec["checks"] == {"prompt": PROMPT_VERSION, "route": "pdf:5", "route_tries": 1, "chunks": 3, "real_type": "ata"}
+    assert rec["input_tokens"] == 3000 and len(rec["raw"]["parts"]) == 3  # os tres blocos foram pagos
+
+
+def test_bloco_cortado_de_novo_nao_grava_documento_pela_metade(tmp_path):
+    r = downloaded(tmp_path, 1)
+    repo = MemoryRepo([r])
+    with_error(repo, r, CUT)
+    client = FakeBatchGemini()
+    key = "contrato|00394429000101-2-000001/2025|1"
+    results = client.batch_results
+
+    def second_block_cut(responses_file):
+        for text_key, result, error in results(responses_file):
+            yield text_key, replace(result, text='{"itens": [{"desc": "Col', status="MAX_TOKENS") if text_key == f"{key}#2/3" else result, error
+
+    client.batch_results = second_block_cut
+    extractor = chunked(tmp_path, repo, client)
+    extractor.submit_batches()
+    assert extractor.collect_batches().errors == 1
+    rec = repo.extractions[r.key]
+    assert rec["status"] == ExtractionStatus.ERRO and rec["items"] is None
+    assert "parte 2/3" in rec["error"] and "[MAX_TOKENS]" in rec["error"] and rec["input_tokens"] == 3000
+    # proxima rodada: blocos de 2 paginas; depois disso nao ha mais caminho
+    assert extractor.submit_batches().routes == {"pdf:2": 1}
+    assert len(client.lines) == 6 and client.lines[1]["key"].endswith("#2/6")
+    extractor.collect_batches()
+    assert extractor.submit_batches().selected == 0
+
+
+def test_bloqueado_vai_como_texto_e_sem_texto_fica_ilegivel(tmp_path):
+    r = downloaded(tmp_path, 1)
+    repo = MemoryRepo([r])
+    with_error(repo, r, "ValueError: resposta nao e JSON: Expecting value [RECITATION]")
+    client = FakeBatchGemini()
+    client.batch_text_request = lambda prompt, schema, cap=None: {"texto": prompt}
+    extractor = chunked(tmp_path, repo, client)
+    sent = extractor.submit_batches()
+    assert sent.routes == {"texto": 1} and "ITEM 1 | Colete balistico" in client.lines[0]["request"]["texto"]
+    assert extractor.collect_batches().extracted == 1 and repo.extractions[r.key]["checks"]["route"] == "texto"
+
+    scan = downloaded(tmp_path, 2)  # PDF so de imagem: o texto extraido e vazio
+    repo2 = MemoryRepo([scan])
+    with_error(repo2, scan, "ValueError: resposta nao e JSON [RECITATION]")
+    sent = chunked(tmp_path, repo2, FakeBatchGemini(), FakePoppler(text=" \f ")).submit_batches()
+    rec = repo2.extractions[scan.key]
+    assert (sent.sent, sent.unreadable) == (0, 1)
+    assert (rec["status"], rec["empty_reason"], rec["checks"]["unreadable"]) == (ExtractionStatus.OK, "ilegivel", "sem_texto")
+
+
+def test_sem_poppler_o_arquivo_espera_sem_gastar_tentativa(tmp_path):
+    class Missing(FakePoppler):
+        def pages(self, path):
+            raise PopplerMissing("poppler nao encontrado")
+
+    r = downloaded(tmp_path, 1)
+    repo = MemoryRepo([r])
+    with_error(repo, r, CUT)
+    sent = chunked(tmp_path, repo, FakeBatchGemini(), Missing()).submit_batches()
+    assert (sent.sent, sent.without_poppler, sent.errors) == (0, 1, 0)
+    assert repo.extractions[r.key]["attempts"] == 3 and repo.extractions[r.key]["status"] == ExtractionStatus.ERRO
+
+
+def test_arquivo_grande_vai_inteiro_pela_files_api(tmp_path):
+    r = replace(downloaded(tmp_path, 1), size_bytes=30 * 1024 * 1024)
+    small = downloaded(tmp_path, 2)
+    repo = MemoryRepo([r, small])
+    client = FakeBatchGemini()
+    client.uploads = []
+
+    def upload_file(data, mime_type, display_name):
+        client.uploads.append((len(data), mime_type, display_name))
+        return "files/pdf1", "https://gemini.test/v1beta/files/pdf1"
+
+    client.upload_file = upload_file
+    client.batch_file_request = lambda uri, prompt, schema, cap=None: {"arquivo": uri}
+    extractor = build(ItemExtractor, repo, client, tmp_path)
+    sent = extractor.submit_batches()
+    client.remote["files/pdf1"] = client.uploads[0][2]  # o que a Files API passou a guardar
+    assert sent.routes == {"pdf:arquivo": 1, "pdf": 1} and sent.requests == 2
+    assert client.uploads[0][1] == "application/pdf" and client.uploads[0][2].startswith("pncp-pdf-")
+    assert client.lines[0]["request"] == {"arquivo": "https://gemini.test/v1beta/files/pdf1"} and "pdf" in client.lines[1]["request"]
+    assert repo.extractions[r.key]["checks"]["route"] == "pdf:arquivo"
+    # enquanto o lote nao volta, o PDF enviado fica; depois de coletado, a limpeza o apaga
+    assert extractor.clean_remote_files(client, repo) == 0 and "files/pdf1" in client.remote
+    assert extractor.collect_batches().extracted == 2
+    assert extractor.clean_remote_files(client, repo) == 1 and "files/pdf1" not in client.remote
+
+    # upload que falha: so aquele arquivo vira erro, e o caminho fica registrado
+    other = replace(downloaded(tmp_path, 3), size_bytes=30 * 1024 * 1024)
+    repo2 = MemoryRepo([other, downloaded(tmp_path, 4)])
+    client2 = FakeBatchGemini()
+
+    def broken(data, mime_type, display_name):
+        raise GeminiError(503, "fora do ar")
+
+    client2.upload_file = broken
+    sent = build(ItemExtractor, repo2, client2, tmp_path).submit_batches()
+    assert (sent.sent, sent.errors) == (1, 1)
+    failed = repo2.extractions[other.key]
+    assert failed["status"] == ExtractionStatus.ERRO and failed["checks"]["route"] == "pdf:arquivo"
+
+
+def test_pdf_com_paginas_que_carregam_o_arquivo_inteiro_nao_e_dividido(tmp_path):
+    r = downloaded(tmp_path, 1)
+    (tmp_path / r.storage_key).write_bytes(b"%PDF" + b"x" * (5 * 1024 * 1024))
+    repo = MemoryRepo([r])
+    with_error(repo, r, CUT)
+
+    class Shared(FakePoppler):
+        def split(self, path, blocks):  # cada pagina separada sai do tamanho do arquivo
+            return [b"%PDF" + b"x" * (5 * 1024 * 1024) for _ in blocks]
+
+    sent = chunked(tmp_path, repo, FakeBatchGemini(), Shared(pages=40)).submit_batches()
+    assert (sent.sent, sent.unreadable) == (0, 1)
+    assert repo.extractions[r.key]["checks"]["unreadable"] == "paginas_com_recurso_compartilhado"
+
+def test_releitura_que_falha_nao_apaga_a_leitura_antiga(tmp_path):
+    r = downloaded(tmp_path, 1)
+    repo = MemoryRepo([r])
+    old_checks = {"version": 1, "lines": {}, "supplier": "ausente", "reread": "sem_fornecedor"}
+    repo.extractions[r.key] = {"status": ExtractionStatus.OK, "attempts": 1, "items": [{"desc": "Colete"}], "item_count": 1, "checks": old_checks}
+    key = "contrato|00394429000101-2-000001/2025|1"
+    client = FakeBatchGemini(answers={key: RuntimeError("fora do ar")})
+    extractor = build(ItemExtractor, repo, client, tmp_path)
+
+    assert extractor.submit_batches().sent == 1
+    assert repo.extractions[r.key]["checks"]["rereading"] == "sem_fornecedor" and "reread" not in repo.extractions[r.key]["checks"]
+    assert extractor.collect_batches().errors == 1
+    rec = repo.extractions[r.key]
+    assert rec["status"] == ExtractionStatus.OK and rec["items"] == [{"desc": "Colete"}]  # a leitura antiga ficou
+    assert "fora do ar" in rec["checks"]["reread_failed"] and "rereading" not in rec["checks"]
+    assert extractor.submit_batches().selected == 0  # nao tenta de novo
+
+    # quando a releitura da certo, a leitura nova substitui e fica com a versao do pedido novo
+    repo.extractions[r.key] = {"status": ExtractionStatus.OK, "attempts": 1, "items": [{"desc": "Colete"}], "item_count": 1, "checks": old_checks}
+    client.answers = {}
+    extractor.submit_batches()
+    extractor.collect_batches()
+    rec = repo.extractions[r.key]
+    assert rec["supplier_ni"] == "11222333000181" and rec["checks"]["prompt"] == PROMPT_VERSION
+    assert "version" not in rec["checks"] and extractor.submit_batches().selected == 0
+
+
+def test_conferidor_preserva_o_envio_e_pede_releitura_uma_vez():
+    items = [{"n": "1", "desc": "Colete", "vu": 10.0, "qtd": 2.0, "vt": 20.0}, {"n": "2", "desc": "Item 2"}]
+    checks, changed = checked("ata", items, None, None)
+    assert changed and checks["lines"] == {"1": ["sem_valor", "nao_e_item"]} and checks["reread"] == "sem_fornecedor"
+    again, changed_again = checked("ata", items, None, checks)
+    assert not changed_again and again == checks  # rodar de novo nao muda nada
+    new = {"prompt": PROMPT_VERSION, "route": "pdf", "route_tries": 1, "chunks": 1, "real_type": "ata"}
+    kept, _ = checked("ata", items, None, new)
+    assert "reread" not in kept and kept["real_type"] == "ata" and kept["route"] == "pdf"  # ja lido com o pedido novo
+    failed, _ = checked("ata", items, None, {"reread_failed": "erro"})
+    assert "reread" not in failed
+
+
+def test_conferencia_grava_e_marca_o_que_o_casamento_precisa_rever(tmp_path):
+    class CheckRepo(MemoryRepo):
+        def __init__(self):
+            super().__init__([])
+            self.rows = {
+                ("ata", "a-1", 1): ([{"desc": "Item 9"}, {"desc": "Colete", "forn": "11222333000181"}], None, None),
+                ("contrato", "c-1", 1): ([{"desc": "Viatura", "vu": 100.0, "qtd": 1.0, "vt": 100.0}], "11222333000181", None),
+            }
+            self.saved = {}
+
+        def extractions_to_check(self, version, limit):
+            return [
+                (*key, items, supplier, checks, "11222333000181" if key[0] == "contrato" else None, 100.0 if key[0] == "contrato" else None)
+                for key, (items, supplier, checks) in self.rows.items()
+                if (checks or {}).get("version") != version
+            ][:limit]
+
+        def save_checks(self, updates):
+            for key, checks, changed in updates:
+                items, supplier, _ = self.rows[key]
+                self.rows[key] = (items, supplier, checks)
+                self.saved[key] = changed
+
+    repo = CheckRepo()
+    stats = build(ExtractionChecker, repo, None, tmp_path).run()
+    assert (stats.checked, stats.with_flags, stats.lines_changed) == (2, 1, 1)
+    assert stats.flags == {"nao_e_item": 1} and stats.reread == {"sem_fornecedor": 1}
+    assert repo.saved == {("ata", "a-1", 1): True, ("contrato", "c-1", 1): False}
+    assert repo.rows[("contrato", "c-1", 1)][2]["sum_vs_cover"] == "igual"
+    assert build(ExtractionChecker, repo, None, tmp_path).run().checked == 0
+
+
+def test_envio_registra_o_caminho_e_conta_as_tentativas_dele():
+    r = row(1, download_status=DownloadStatus.OK, file_ext="pdf")
+    assert sent_checks(r, Route("pdf"), 1) == {"prompt": PROMPT_VERSION, "route": "pdf", "route_tries": 1, "chunks": 1}
+    again = replace(r, extraction_status=ExtractionStatus.ERRO, checks={"route": "pdf:5", "route_tries": 1})
+    assert sent_checks(again, Route("pdf", 5), 4)["route_tries"] == 2
+    assert sent_checks(again, Route("pdf", 2), 9)["route_tries"] == 1
+
+
+def test_docx_vira_texto_com_as_linhas_da_tabela_e_zip_entrega_o_pdf():
+    import io
+    import zipfile
+
+    w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    cell = lambda text: f"<w:tc><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>"  # noqa: E731
+    xml = (
+        f'<w:document xmlns:w="{w}"><w:body><w:p><w:r><w:t>CONTRATO 12</w:t></w:r></w:p>'
+        f"<w:tbl><w:tr>{cell('1')}{cell('Colete')}{cell('10,50')}</w:tr></w:tbl></w:body></w:document>"
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("word/document.xml", xml)
+    assert docx_text(buffer.getvalue()) == "CONTRATO 12\n1 | Colete | 10,50"
+
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as archive:
+        archive.writestr("contrato.PDF", PDF)
+        archive.writestr("leia.txt", "nada")
+    assert zip_members(packed.getvalue()) == ([PDF], [])

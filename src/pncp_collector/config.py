@@ -122,6 +122,9 @@ class Settings(BaseSettings):
     export_dir: str = "data/export"
     # Arquivo em erro deixa de ser tentado apos N vezes; None = sempre.
     download_max_attempts: int | None = Field(default=3, ge=1)
+    # Pasta dos executaveis do poppler (pdfseparate, pdftotext...), para dividir o PDF
+    # longo e tirar o texto do bloqueado (fase 4 do plano). Vazio = procura no PATH.
+    poppler_dir: str | None = None
     # Extracao de itens pelo Gemini. A chave NUNCA vai no codigo nem no repositorio.
     gemini_api_key: str | None = None
     gemini_base_url: str = "https://generativelanguage.googleapis.com"

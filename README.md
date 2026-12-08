@@ -597,9 +597,28 @@ Documento sem lista de itens volta com `items` vazio. Arquivo que não é PDF n�
 enviado. A resposta é pedida compacta (JSON em uma linha, sem os campos vazios): a
 saída é mais da metade do custo.
 
-O teto de saída é 16 mil tokens na primeira tentativa e dobra nas seguintes (32 mil,
-64 mil): o teto baixo limita o prejuízo quando o modelo dispara a repetir texto, e o
-documento com centenas de itens, cortado na primeira, passa na nova tentativa.
+O teto de saída é 16 mil tokens na primeira tentativa: o teto baixo limita o prejuízo
+quando o modelo dispara a repetir texto. O documento com centenas de itens, cortado na
+primeira, **não** é repetido com teto maior: volta em blocos de páginas.
+
+### Leitura conferida e recuperação (fase 4 do plano)
+
+Cada documento lido passa por um conferidor por código (`extraction_rules.py`), sem custo:
+marca a linha com conta que não fecha, a que não é item, a repetida, e compara a soma e o
+fornecedor com a capa do contrato. Nada é apagado: as marcas ficam em
+`file_extractions.checks`, e o casamento pula a linha "não é item" e a repetida.
+
+O arquivo que falha segue um caminho de recuperação (`file_rules.next_route`): resposta
+cortada vai em blocos de 5 páginas, cada bloco repetindo uma página do anterior; bloqueio
+"recitation" vai como texto do PDF; arquivo acima de 18 MB vai inteiro pela Files API do
+Gemini; ZIP e DOCX são abertos; RAR, DOC e afins ficam registrados como ilegíveis. O
+contrato cujo fornecedor não venceu nenhum item ativo da compra não é baixado nem lido.
+Detalhe em `docs/plano_pipeline/CONTRATOS.md`, seção 12.
+
+Os blocos e o texto dependem do **poppler** (`pdfseparate`, `pdfunite`, `pdftotext`,
+`pdfinfo`): no Windows, `winget install oschwartz10612.Poppler`; no Linux,
+`apt install poppler-utils`. O sistema procura em `PNCP_POPPLER_DIR`, no PATH e na pasta
+do winget. Sem ele, só esses arquivos ficam esperando; o resto segue.
 
 ### Chamada avulsa ou lote
 

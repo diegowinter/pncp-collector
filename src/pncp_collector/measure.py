@@ -274,6 +274,114 @@ def scope_measures(repo: Any, targets: Sequence[Any], categories: Any, active: S
     }
 
 
+#: pontos de partida da leitura dos PDFs (fase 4 do plano), medidos em 2026-12-05
+#: (docs/PONTOS_DE_FALHA_2026-12-05.md, secao 2) e as metas da fase
+EXTRACTION_BASELINE = {
+    "cut_discarded": 97,
+    "atas_without_any_supplier": 250,
+    "atas_without_document_supplier_percent": 17.0,
+    "not_item_unflagged": 284,
+    "sum_mismatch_unflagged": 2457,
+    "cost_per_file": 0.0018,
+}
+EXTRACTION_GOALS = {
+    "cut_discarded": 0,
+    "atas_without_any_supplier": 50,
+    "atas_without_document_supplier_percent": 5.0,
+    "not_item_unflagged": 0,
+    "sum_mismatch_unflagged": 0,
+    "cost_per_file": 0.0018 * 1.2,
+}
+
+
+def extraction_measures(repo: Any, max_attempts: int | None) -> dict[str, Any]:
+    """As medidas da fase 4 (leitura dos PDFs), lidas de `file_extractions`.
+
+    "Sem marca" = linha que o conferidor de agora marcaria e que nao esta marcada no
+    banco: recalcula as marcas de todo documento lido e compara com `checks.lines`."""
+    from sqlalchemy import text
+
+    from .extraction_rules import NOT_ITEM, SUM_MISMATCH, VERSION, flags_by_index
+    from .file_rules import next_route
+
+    session = repo.session
+    cut = {"waiting": 0, "discarded": 0}
+    queue: dict[str, int] = {}
+    for ext, size, status, error, checks, attempts in session.execute(
+        text(
+            """
+            select a.file_ext, a.size_bytes, e.status, e.error, e.checks, e.attempts
+              from file_extractions e
+              join arquivos a using (documento_tipo, documento_id, sequencial_documento)
+             where e.status = 'erro'
+            """
+        )
+    ):
+        route = next_route(ext, size, status, error, checks, attempts or 0, max_attempts)
+        if "MAX_TOKENS" in (error or ""):
+            cut["discarded" if route is None else "waiting"] += 1
+        name = "sem caminho" if route is None else route.name
+        queue[name] = queue.get(name, 0) + 1
+    unflagged = {NOT_ITEM: 0, SUM_MISMATCH: 0}
+    flagged: dict[str, int] = {}
+    documents = unchecked = 0
+    for items, checks in session.execute(
+        text("select items, checks from file_extractions where status = 'ok' and item_count > 0")
+    ):
+        documents += 1
+        stored = (checks or {}).get("lines") or {}
+        unchecked += (checks or {}).get("version") != VERSION
+        for flags in stored.values():
+            for flag in flags:
+                name = flag.split(":")[0]
+                flagged[name] = flagged.get(name, 0) + 1
+        for index, flags in flags_by_index(items or []).items():
+            have = {flag.split(":")[0] for flag in stored.get(index, [])}
+            for name in unflagged:
+                if any(flag.split(":")[0] == name for flag in flags) and name not in have:
+                    unflagged[name] += 1
+    atas, without_document, without_any = session.execute(
+        text(
+            """
+            select count(*),
+                   count(*) filter (where supplier_ni is null),
+                   count(*) filter (where item_count > 0 and checks->>'supplier' = 'ausente')
+              from file_extractions where documento_tipo = 'ata' and status = 'ok'
+            """
+        )
+    ).one()
+    cost, paid = session.execute(
+        text("select avg(cost_usd), count(*) from file_extractions where cost_usd is not null")
+    ).one()
+    by_state = dict(
+        session.execute(
+            text(
+                """
+                select case when status <> 'ok' then status
+                            when checks ? 'unreadable' then 'ilegivel'
+                            when checks ? 'reread' then 'ok, volta ao Gemini'
+                            else 'ok' end, count(*)
+                  from file_extractions group by 1
+                """
+            )
+        ).all()
+    )
+    return {
+        "cut": cut,
+        "queue": dict(sorted(queue.items())),
+        "documents": documents,
+        "unchecked": unchecked,
+        "flagged": dict(sorted(flagged.items())),
+        "unflagged": unflagged,
+        "atas": atas or 0,
+        "atas_without_document_supplier": without_document or 0,
+        "atas_without_any_supplier": without_any or 0,
+        "cost_per_file": float(cost) if cost is not None else None,
+        "paid_files": paid or 0,
+        "by_state": by_state,
+    }
+
+
 def collect(repo: Any, targets: Sequence[Any]) -> dict[str, Any]:
     """Le do banco o que o `medir` imprime. `targets`: os precos-alvo de agora."""
     session = repo.session

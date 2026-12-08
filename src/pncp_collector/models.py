@@ -538,6 +538,14 @@ class FileExtraction(Base, StampMixin):
     raw: Mapped[dict | None] = mapped_column(JSONB)
     #: lote do Gemini em que o arquivo foi enviado pela ultima vez (modo de lote)
     batch_name: Mapped[str | None] = mapped_column(String(120), index=True)
+    #: fase 4 do plano. Como o arquivo foi enviado (`prompt`, `route`, `route_tries`,
+    #: `chunks`, `real_type`, `unreadable`) e o que o conferidor achou
+    #: (`extraction_rules.document_checks`: `version`, `lines`, `flags`, `sum_vs_cover`,
+    #: `supplier`, `supplier_vs_cover`, `warnings`, `reread`). CONTRATOS.md, secao 4.
+    checks: Mapped[dict | None] = mapped_column(JSONB)
+    #: quando mudou o conjunto de linhas que o casamento pula (`checks.lines`): a etapa
+    #: `casar` reve a compra, como faz com extracao nova
+    lines_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ItemMatch(Base, StampMixin):

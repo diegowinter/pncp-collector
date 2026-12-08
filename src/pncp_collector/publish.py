@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from . import categories as category_files
-from .publish_rules import Context, Decision, Price, target_category, target_rules
+from .publish_rules import Context, Decision, Price, in_scope, target_category, target_rules
 
 _DECISION_FIELDS = tuple(Decision.__dataclass_fields__)
 
@@ -71,8 +71,12 @@ def load_context(repo: Any, categories: Mapping[str, Any], prices: Sequence[Pric
     decisions = {row.description_key: decision_from_row(row) for row in repo.description_decisions()}
     codes = {(d.catalog_tipo or "material", d.item_code) for d in decisions.values() if d.item_code}
     compra_keys = sorted({p.compra_key for p in prices})
+    rules = category_files.scope()
+    # O contrato de fornecedor que nao venceu nenhum item ativo nao e lido (fase 4 do
+    # plano): nao pode contar como arquivo por ler nem como arquivo listado.
+    winners = repo.winners_by_compra({p.key for p in prices if in_scope(p, rules)})
     waiting, listed = repo.file_wait_state(
-        min_interest, compra_keys, config.download_max_attempts, config.extraction_max_attempts
+        min_interest, compra_keys, config.download_max_attempts, config.extraction_max_attempts, winners
     )
     open_offers = repo.open_match_offers(compra_keys, config.extraction_max_attempts)
     return Context(
@@ -86,5 +90,5 @@ def load_context(repo: Any, categories: Mapping[str, Any], prices: Sequence[Pric
         waiting_files=waiting,
         listed_files=frozenset(listed),
         open_for_model=frozenset(key for offers in open_offers.values() for key in offers),
-        scope_rules=category_files.scope(),
+        scope_rules=rules,
     )

@@ -11,8 +11,11 @@ do caminho do preço (estado do preço, tabela de exportação e decisão por de
 fase 2 pôs em vigor a busca só do que é novo no PNCP: os nomes dela estão na seção 10. A
 fase 3 pôs em vigor o **escopo**: cada item ganha, além da classe, a natureza dele
 (compra, locação, serviço, seguro, peça, usado). O item de locação não é descartado, fica
-marcado; cada classe diz no arquivo dela qual natureza quer (seção 11). O que continua
-como **proposta** são as colunas das fases 4 e 5 e o comando `categoria`.
+marcado; cada classe diz no arquivo dela qual natureza quer (seção 11). A fase 4 pôs em
+vigor a **leitura conferida**: cada documento lido passa por uma conferência automática,
+que marca a linha suspeita sem apagar nada, e o documento que falhou ganha um caminho de
+recuperação (seção 12). O que continua como **proposta** são as colunas da fase 5 e o
+comando `categoria`.
 Você não precisa ler o resto, a não ser que queira opinar em algum nome.
 
 ## Detalhe (para o agente)
@@ -37,7 +40,7 @@ Ordem fixa (`stages.STAGE_NAMES`). O nome é o que `atualizar --so` e `--ate` ac
 | 2 | `itens` | API de detalhe | `itens` | `Detailer._fetch_itens` e `_persist_compras`, para toda compra com `items_status` pendente ou em erro: a compra nova e a que a etapa `capas` devolveu à fila (seção 10) |
 | 3 | `classificar` | `itens` | `itens.predicted_*` (categoria, interesse e, desde a fase 3, `predicted_scope` e `scope_source`) | `item_classifier.ItemClassifier.predict`; o escopo é de `scope_rules` e `scope_classifier` (seção 11) |
 | 4 | `precos` | API de detalhe | `itens_resultados`, `arquivos`, `detail_status` | `Detailer.run(steps="CAD", min_interest=limiar)` |
-| 5 | `pdfs` | `arquivos` | arquivos em disco, `file_extractions` | `files.FileDownloader`, `ItemExtractor.submit_batches` e `collect_batches` |
+| 5 | `pdfs` | `arquivos` | arquivos em disco, `file_extractions` (com `checks`, desde a fase 4) | `files.FileDownloader`, `ItemExtractor.submit_batches` e `collect_batches`, `ExtractionChecker` (seção 12) |
 | 6 | `casar` | `itens_resultados`, `file_extractions` | `item_matches`, `item_match_status` | `matching.ItemMatcher`; `ModelMatcher._submit` e `_collect` (sem esperar o lote) |
 | 7 | `codificar` | preços casados | `description_decisions` | decisões do pacote já carregadas + `publish_rules.automatic_decision` + `catalog.CatalogClassifier` (fila paga) |
 | 8 | `publicar` | tudo acima | `export_rows`, `price_status` | `publish_rules.decide_all` |
@@ -84,7 +87,9 @@ class Stage:
 - `casar` refaz as regras só nas compras do recorte com preço válido ainda sem situação,
   ou com algo gravado depois do início da última rodada de casamento que terminou:
   extração de arquivo e, desde a fase 2, capa de ata ou de contrato que entrou ou mudou
-  (`capa_changed_at`) e resultado buscado de novo (`itens_resultados.updated_at`).
+  (`capa_changed_at`) e resultado buscado de novo (`itens_resultados.updated_at`) e,
+  desde a fase 4, documento cujas linhas puladas pelo casamento mudaram
+  (`file_extractions.lines_changed_at`; seção 12).
 
 Quem roda: `stages.run_pipeline(context, only, until)`; o banco das etapas é
 `stage_db.StageRepository` (o `DetailRepository` mais as consultas novas).
@@ -255,12 +260,23 @@ de categorias: `<modelo de categorias>+e<modelo de escopo>-r<assinatura das regr
 escopo>-c<assinatura das regras de categoria>` (`ItemClassifier.prediction_id`; cabe nos 80
 caracteres). Mudou qualquer parte, o item fica sem previsão atual.
 
+`em vigor desde a fase 4` (migração `017_conferencia_extracao.sql`; ORM em
+`models.FileExtraction`; detalhe na seção 12):
+
+| Tabela | Coluna | Conteúdo |
+|---|---|---|
+| `file_extractions` | `checks` (json) | o que o envio grava (`prompt`, `route`, `route_tries`, `chunks`, `real_type`, `unreadable`, `rereading`, `reread_failed`) e o que o conferidor grava (`version`, `lines`, `flags`, `sum_vs_cover`, `sum_ratio`, `supplier`, `supplier_vs_cover`, `warnings`, `reread`) |
+| `file_extractions` | `lines_changed_at` | quando mudou o conjunto de linhas que o casamento pula. A etapa `casar` revê a compra, como faz com extração nova |
+
+As marcas de cada linha ficam em `checks.lines` (posição da linha em `items`, como texto →
+lista de marcas), e **não** numa chave `flags` dentro de cada item, como estava proposto:
+a lista `items` continua sendo exatamente o que o modelo devolveu, e o conferidor pode ser
+refeito sem regravar a leitura.
+
 `proposto`:
 
 | Tabela | Coluna | Valores | Fase |
 |---|---|---|---|
-| `file_extractions` | `checks` (json) | por documento: `sum_vs_cover`, `supplier_vs_cover`, `real_type`, `chunks` | 4 |
-| `file_extractions.items[]` | chave `flags` em cada item | lista: `conta_nao_fecha:<razao>`, `nao_e_item`, `sem_nome_produto`, `repetida`, `numero_repetido` | 4 |
 | `item_matches` | `confidence` | `forte`, `media`, `fraca` | 5 |
 | `item_matches` | `price_check` | `igual`, `total_como_unitario`, `mensal_x_n`, `virgula_deslocada`, `diverge`, `sem_preco_no_pdf` | 5 |
 | `item_matches` | `quantity_check` | `igual`, `diferente`, `sem_quantidade` | 5 |
@@ -309,9 +325,13 @@ Os demais esperam a fase que os produz. Como a fase 1 preenche:
   Decisão automática `fora` só por classe de serviço não vale para o item que a etapa 3
   marcou `aquisicao`: o preço fica `sem_codigo` (o errado é o código).
 - `sem_arquivo` (`stage = precos`): a compra não tem documento com arquivo para ler, ou o
-  preço está decidido como dentro e o documento casado não tem arquivo no PNCP.
+  preço está decidido como dentro e o documento casado não tem arquivo no PNCP. Desde a
+  fase 4, o contrato de fornecedor que não venceu nenhum item ativo da compra não conta
+  como arquivo para ler (seção 12): a compra que só tem contratos assim cai aqui.
 - `documento_ilegivel` (`stage = pdfs`): há arquivo listado, nenhum com itens extraídos, e
-  nada mais por ler (não é PDF, ou esgotou as tentativas).
+  nada mais por ler. Desde a fase 4, "nada mais por ler" = nenhum arquivo da compra tem
+  caminho até o Gemini (`file_rules.next_route`): esgotou as tentativas e os caminhos de
+  recuperação, ou é formato sem conserto.
 - `nao_casou`: regras sem par (`fornecedor_ausente`, `sem_preco_igual`), o "não consta" do
   modelo, ou `casado` sem ligação única. `casamento_fraco`: situação `fraco` ou `grupo`.
 - Preço ainda `andando`: em `pdfs` (arquivo da compra por baixar ou por ler), em `casar`
@@ -630,3 +650,107 @@ item que bate em algum `target.interest_pattern` fica com interesse 1.
 
 **Medida** (`measure.scope_measures`, tabela "Escopo" do `medir`; `GABARITO.md`, seção 3):
 no `split = teste` de `scope_labels`, pelo que está gravado em `itens`.
+
+### 12. Leitura conferida (`em vigor desde a fase 4`)
+
+Regras puras em `extraction_rules.py` (conferidor) e em `file_rules.py` (pedido, caminhos,
+blocos, contrato que não vale ler); execução em `files.py` (`ItemExtractor`,
+`ExtractionChecker`) e `pdf_tools.py` (poppler, DOCX, ZIP); etapa em `stages/pdfs.py`.
+
+**Conferidor de linha** (`extraction_rules.line_flags`). Marcas, em `checks.lines`:
+
+| Marca | Quando |
+|---|---|
+| `conta_nao_fecha:<razão>` | unitário × quantidade difere do total em mais de 1% (os três presentes). Razão = (unitário × quantidade) ÷ total: `x12`, `/12` (valor mensal contra total anual), `x10`, `/10`, `x100`, `/100`, `x1000`, `/1000` (vírgula deslocada) ou `outra` |
+| `nao_e_item` | texto de empenho ("valor que se empenha para...", "empenho da despesa com...", "restos a pagar"), "Item 06" ou "Lote 2" sozinhos, linha de total, número de processo |
+| `sem_nome_produto` | a descrição não tem nenhuma palavra de 3 letras além de "item", "lote", "ref" (só código, só número) |
+| `sem_valor` | a linha não tem unitário, total nem quantidade, num documento em que outra linha tem preço: costuma ser especificação de anexo ou lista de coberturas lida como item |
+| `repetida` | linha idêntica a uma anterior do mesmo documento (número, lote, fornecedor, descrição, unitário, quantidade). A primeira fica sem marca |
+| `numero_repetido` | o número do item aparece com conteúdos diferentes no mesmo lote e fornecedor. Todas as linhas do número são marcadas. O lote é comparado pelo número dele ("LOTE 01: VEÍCULOS LEVES" e "01" são o mesmo) |
+
+Nada é apagado. O casamento **pula** as linhas `nao_e_item` e `repetida`
+(`extraction_rules.MATCH_IGNORES`; `match_rules.Document.ignored`, também no pedido ao
+modelo de casamento). As outras marcas são para a fase 5 (`price_check`).
+
+**Conferidor de documento** (`extraction_rules.document_checks`), no mesmo `checks`:
+
+| Chave | Valores |
+|---|---|
+| `version` | versão do conferidor (`extraction_rules.VERSION`). Extração `ok` com outra versão é conferida de novo na próxima rodada da etapa `pdfs` |
+| `flags` | quantas linhas por marca (sem a razão) |
+| `sum_vs_cover`, `sum_ratio` | só contrato: soma dos itens (sem as linhas puladas) ÷ valor global da capa. `igual` (até 1%), `abaixo`, `acima`, `sem_valor` |
+| `supplier` | de onde o casamento tira o fornecedor: `documento`, `itens` (todos os itens trazem), `parcial`, `ausente` |
+| `supplier_vs_cover` | só contrato: fornecedor do PDF contra o da capa. `igual` (ou mesma raiz de CNPJ), `diferente`, `sem_fornecedor`, `sem_capa` |
+| `warnings` | `lista_parcial` (soma abaixo da capa), `itens_de_outro_fornecedor` (soma acima e há item com outro CNPJ), `soma_acima_da_capa` |
+| `reread` | o documento volta ao Gemini: `sem_fornecedor` (ata com itens e fornecedor `ausente` ou `parcial`) ou `conta_nao_fecha` (30% ou mais das linhas conferíveis, com 5 ou mais). Só o documento lido com pedido anterior (`prompt` menor que `file_rules.PROMPT_VERSION`), uma vez |
+
+A capa usada é a do momento da conferência: capa que mudar depois não refaz a conta.
+
+**O que o envio grava em `checks`** (`files.sent_checks` e `ItemExtractor._with_results`):
+`prompt` (versão do pedido; ausente = 1, o de 2026-11-19; 2 = o da fase 4), `route` e
+`route_tries` (caminho da última tentativa e quantas vezes seguidas), `chunks` (em quantos
+blocos foi), `real_type` (o que o modelo disse que o documento é: `ata`, `contrato`,
+`nota_empenho`, `termo_aditivo`, `autorizacao_fornecimento`, `outro`; só o pedido novo
+pergunta), `unreadable` (motivo do arquivo sem conserto), `rereading` (releitura em
+andamento) e `reread_failed` (a releitura falhou; a leitura antiga ficou).
+
+**Caminhos** (`file_rules.next_route`; nome em `checks.route`):
+
+| Situação | Caminho |
+|---|---|
+| nunca tentado, PDF | `pdf` (inteiro, dentro do pedido); acima de 18 MB, `pdf:arquivo` (inteiro, enviado antes pela Files API do Gemini e citado no pedido); acima de 50 MB, ilegível (`grande_demais`) |
+| nunca tentado, ZIP | o PDF de dentro (vários são juntados); sem PDF, o DOCX de dentro |
+| nunca tentado, DOCX ou TXT | `texto` (tabela do DOCX: uma linha por linha, células separadas por ` \| `) |
+| outro formato (RAR, DOC, RTF, XLSX, ODT...) | registrado como ilegível, uma vez, sem custo |
+| resposta cortada (`MAX_TOKENS`) | `pdf:5` (blocos de 5 páginas), depois `pdf:2`; depois, sem caminho |
+| bloqueio "recitation" | `texto` (texto do PDF pelo `pdftotext`), uma vez |
+| "invalid argument" | `pdf:arquivo` (o que veio em base64 é decodificado antes), depois `texto` |
+| outro erro | o mesmo caminho: o comum até `PNCP_EXTRACTION_MAX_ATTEMPTS`, o de recuperação até 2 vezes |
+| lido e reprovado (`reread`) | inteiro, com o pedido novo |
+
+Blocos (`file_rules.page_blocks`): do segundo em diante, o bloco começa **uma página
+antes** (a última do bloco anterior), porque a linha de tabela atravessa a quebra (a
+descrição numa página, o número e o preço na seguinte). Bloco que passa de 18 MB é partido
+ao meio; teto de saída de 32 mil tokens. A chave de um bloco no lote é
+`<tipo>|<documento>|<sequencial>#<parte>/<partes>`. O documento só vira `ok` quando
+**todos** os blocos voltam e servem: as listas são juntadas na ordem
+(`file_rules.merge_extractions`), a linha da página repetida entra uma vez só (mesmo
+número e lote, sem preço que discorde, e preço igual ou começo de descrição igual; fica a
+descrição mais completa), e a que escapar ganha a marca `repetida`. O pedido de um bloco
+manda não listar linha sem preço e sem quantidade (especificação de anexo). Releitura que
+falha não apaga a leitura antiga.
+
+PDF em que cada página separada sai do tamanho do arquivo (as páginas compartilham os
+mesmos recursos) não é dividido: fica ilegível com o motivo
+`paginas_com_recurso_compartilhado`. Por isso o arquivo grande vai inteiro pela Files API,
+e não em blocos. O PDF enviado para lá chama-se `pncp-pdf-...`; é apagado na primeira
+rodada sem lote pendente (o Google o apaga sozinho em 48 horas).
+
+**Arquivo sem conserto**: `status = ok`, `item_count = 0`, `empty_reason = ilegivel` e
+`checks.unreadable` com o motivo (`formato_<ext>`, `sem_texto`, `grande_demais`,
+`pagina_grande_demais`, `paginas_com_recurso_compartilhado`, `zip sem pdf nem docx`, erro
+do poppler).
+
+**Poppler** (`pdfinfo`, `pdfseparate`, `pdfunite`, `pdftotext`): dependência do sistema
+dos caminhos de recuperação em blocos e em texto. Procurado em `PNCP_POPPLER_DIR`, no PATH e, no Windows, na
+pasta do winget. Sem ele, o arquivo que precisa de bloco ou de texto **espera** (nada é
+gravado, nenhuma tentativa é gasta) e o caminho comum segue.
+
+**Contrato que não vale ler** (`file_rules.skip_contract`; `StageRepository.files_to_work`
+e `winners_by_compra`): a capa do contrato diz o fornecedor e ele não é fornecedor de
+nenhum preço-alvo dentro do escopo da compra. Não é baixado nem enviado, e não conta
+como arquivo por ler nem como arquivo listado (`file_wait_state`). Sem fornecedor na capa,
+lê-se. O contrato continua entrando no casamento só com a capa, como todo contrato sem
+arquivo lido.
+
+**Custo no teto** (`stages/pdfs.route_weight`): o envio conta o custo médio por arquivo já
+pago vezes o peso do caminho: 1 (inteiro ou texto), 3 (`pdf:arquivo`), 15 (blocos depois
+de resposta cortada). Registrar o ilegível não custa. O custo real aparece quando o lote
+volta (`details.collected.actual_cost_usd`) e pode passar da estimativa: nos lotes de
+05/12 foi US$ 5,52 contra US$ 2,41 estimados, antes de haver peso por caminho.
+
+**Ordem da etapa `pdfs`**: recolhe o lote que voltou; baixa; confere (`ExtractionChecker`,
+sem custo); envia o que cabe no teto; devolve a vez.
+
+**Medida** (`measure.extraction_measures`, tabela "Leitura dos PDFs" do `medir`): "sem
+marca" recalcula as marcas de todo documento lido e compara com `checks.lines`.

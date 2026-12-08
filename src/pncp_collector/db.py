@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from itertools import groupby
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -32,7 +32,8 @@ from .ids import parse_compra_key, url_publica_compra
 from .item_rules import normalize_descricao
 
 from .detail_rules import parse_interest_threshold
-from .file_rules import select_files_to_read
+from .extraction_rules import ignored_indexes
+from .file_rules import Route, next_route, select_files_to_read
 from .match_rules import CASADO, FRACO, GRUPO, NO_DOCUMENT, NO_FILE, PENDENTE, STAGE_RULES, Document, Offer
 from .models import (
     Arquivo,
@@ -408,10 +409,28 @@ class FileRow:
     storage_key: str | None = None
     file_ext: str | None = None
     extraction_attempts: int = 0
+    # Fase 4 do plano: o que `file_rules.next_route` precisa para escolher o caminho.
+    # So `select_files_to_extract` preenche; nas outras consultas ficam no padrao.
+    extraction_status: str | None = None
+    extraction_error: str | None = None
+    checks: dict[str, Any] | None = None
+    size_bytes: int | None = None
 
     @property
     def key(self) -> tuple[str, str, int]:
         return (self.documento_tipo, self.documento_id, self.sequencial_documento)
+
+    def route(self, max_attempts: int | None) -> Route | None:
+        """O proximo caminho deste arquivo ate o Gemini (None = nada a fazer)."""
+        return next_route(
+            self.file_ext,
+            self.size_bytes,
+            self.extraction_status,
+            self.extraction_error,
+            self.checks,
+            self.extraction_attempts,
+            max_attempts,
+        )
 
 
 def sample_order(row: FileRow) -> str:
@@ -1061,26 +1080,39 @@ class DetailRepository:
         limit: int | None = None,
         refresh: bool = False,
         sample: bool = False,
+        only: Collection[tuple[str, str, int]] | None = None,
     ) -> list[FileRow]:
-        """PDFs baixados sem extracao (ou com extracao em erro, ate `max_attempts`)."""
+        """Arquivos baixados que ainda tem caminho ate o Gemini (`file_rules.next_route`):
+        nunca lidos, em erro com tentativa ou recuperacao por fazer (blocos, texto), e os
+        lidos com o pedido antigo que o conferidor mandou de volta. O formato sem conserto
+        tambem vem, uma vez, para ser registrado como ilegivel. `only` restringe a essas
+        chaves de arquivo (o recorte da etapa `pdfs`)."""
         same_file = (
             (FileExtraction.documento_tipo == Arquivo.documento_tipo)
             & (FileExtraction.documento_id == Arquivo.documento_id)
             & (FileExtraction.sequencial_documento == Arquivo.sequencial_documento)
         )
-        attempts = func.coalesce(FileExtraction.attempts, 0)
         query = (
-            select(*self._FILE_COLUMNS, attempts)
+            select(
+                *self._FILE_COLUMNS,
+                func.coalesce(FileExtraction.attempts, 0),
+                FileExtraction.status,
+                FileExtraction.error,
+                FileExtraction.checks,
+                Arquivo.size_bytes,
+            )
             .outerjoin(FileExtraction, same_file)
-            .where(Arquivo.download_status == DownloadStatus.OK, Arquivo.file_ext == "pdf")
+            .where(Arquivo.download_status == DownloadStatus.OK)
         )
         if tipo is not None:
             query = query.where(Arquivo.documento_tipo == tipo)
         if not refresh:
-            retry = FileExtraction.status == ExtractionStatus.ERRO
-            if max_attempts is not None:
-                retry = retry & (attempts < max_attempts)
-            query = query.where(FileExtraction.status.is_(None) | retry)
+            # O banco so tira o que com certeza nao volta; quem decide e `next_route`.
+            query = query.where(
+                FileExtraction.status.is_(None)
+                | (FileExtraction.status == ExtractionStatus.ERRO)
+                | ((FileExtraction.status == ExtractionStatus.OK) & FileExtraction.checks["reread"].astext.is_not(None))
+            )
         if sample:
             query = query.order_by(
                 func.md5(
@@ -1089,9 +1121,90 @@ class DetailRepository:
             )
         else:
             query = query.order_by(Arquivo.documento_tipo, Arquivo.documento_id, Arquivo.sequencial_documento)
-        if limit is not None:
-            query = query.limit(limit)
-        return [FileRow(*row) for row in self.session.execute(query)]
+        wanted = None if only is None else set(only)
+        rows: list[FileRow] = []
+        for values in self.session.execute(query):
+            row = FileRow(*values)
+            if wanted is not None and row.key not in wanted:
+                continue
+            if refresh:
+                if row.file_ext != "pdf":
+                    continue
+                row = replace(row, extraction_status=None, extraction_error=None, checks=None)
+            elif row.route(max_attempts) is None:
+                continue
+            rows.append(row)
+            if limit is not None and len(rows) >= limit:
+                break
+        return rows
+
+    def extraction_checks(self, keys: Collection[tuple[str, str, int]]) -> dict[tuple[str, str, int], dict[str, Any]]:
+        """`checks` gravado de cada arquivo dado (so os que tem)."""
+        wanted = set(keys)
+        if not wanted:
+            return {}
+        query = select(
+            FileExtraction.documento_tipo,
+            FileExtraction.documento_id,
+            FileExtraction.sequencial_documento,
+            FileExtraction.checks,
+        ).where(FileExtraction.documento_id.in_({key[1] for key in wanted}), FileExtraction.checks.is_not(None))
+        return {tuple(row[:3]): row[3] for row in self.session.execute(query) if tuple(row[:3]) in wanted}
+
+    def extractions_to_check(self, version: int, limit: int) -> list[Any]:
+        """Extracoes `ok` ainda nao conferidas por esta versao do conferidor, com a capa
+        do contrato: (tipo, id, sequencial, itens, fornecedor do PDF, checks, fornecedor
+        da capa, valor global da capa)."""
+        query = (
+            select(
+                FileExtraction.documento_tipo,
+                FileExtraction.documento_id,
+                FileExtraction.sequencial_documento,
+                FileExtraction.items,
+                FileExtraction.supplier_ni,
+                FileExtraction.checks,
+                Contrato.ni_fornecedor,
+                Contrato.valor_global,
+            )
+            .outerjoin(
+                Contrato,
+                (FileExtraction.documento_tipo == "contrato")
+                & (Contrato.numero_controle_pncp == FileExtraction.documento_id),
+            )
+            .where(
+                FileExtraction.status == ExtractionStatus.OK,
+                FileExtraction.checks["version"].astext.is_distinct_from(str(version)),
+            )
+            .order_by(FileExtraction.documento_tipo, FileExtraction.documento_id, FileExtraction.sequencial_documento)
+            .limit(limit)
+        )
+        return list(self.session.execute(query))
+
+    def count_extractions_to_check(self, version: int) -> int:
+        return self.session.scalar(
+            select(func.count())
+            .select_from(FileExtraction)
+            .where(
+                FileExtraction.status == ExtractionStatus.OK,
+                FileExtraction.checks["version"].astext.is_distinct_from(str(version)),
+            )
+        ) or 0
+
+    def save_checks(self, rows: Sequence[tuple[tuple[str, str, int], dict[str, Any], bool]]) -> None:
+        """Grava `checks` de cada arquivo: (chave, checks, mudou o que o casamento pula)."""
+        for key, checks, lines_changed in rows:
+            values: dict[str, Any] = {"checks": checks}
+            if lines_changed:
+                values["lines_changed_at"] = func.now()
+            self.session.execute(
+                update(FileExtraction)
+                .where(
+                    FileExtraction.documento_tipo == key[0],
+                    FileExtraction.documento_id == key[1],
+                    FileExtraction.sequencial_documento == key[2],
+                )
+                .values(**values)
+            )
 
     def upsert_file_extractions(self, rows: Sequence[dict[str, Any]]) -> int:
         # Chamada que falhou antes de ser paga nao traz tokens nem custo: as linhas do
@@ -1175,6 +1288,7 @@ class DetailRepository:
                     FileExtraction.items,
                     FileExtraction.global_value,
                     *cover,
+                    FileExtraction.checks["lines"],
                 )
                 .join(model, pk == FileExtraction.documento_id)
                 .where(FileExtraction.documento_tipo == doc_tipo, model.compra_key.in_(keys))
@@ -1183,7 +1297,16 @@ class DetailRepository:
             for row in self.session.execute(query):
                 documents.setdefault(row[0], []).append(
                     Document(
-                        doc_tipo, row[1], row[2], row[3], row[4] or (), row[6], number(row[7]), number(row[5]), row[8]
+                        doc_tipo,
+                        row[1],
+                        row[2],
+                        row[3],
+                        row[4] or (),
+                        row[6],
+                        number(row[7]),
+                        number(row[5]),
+                        row[8],
+                        ignored=ignored_indexes(row[9]),
                     )
                 )
                 if is_contract:

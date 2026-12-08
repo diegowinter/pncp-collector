@@ -163,19 +163,23 @@ class GeminiClient:
         self._client.close()
 
     def build_body(
-        self, pdf: bytes, prompt: str, schema: dict[str, Any], max_output_tokens: int | None = None
+        self, pdf: bytes | None, prompt: str, schema: dict[str, Any], max_output_tokens: int | None = None
     ) -> dict[str, Any]:
-        document: dict[str, Any] = {
-            "type": "document",
-            "data": base64.b64encode(pdf).decode("ascii"),
-            "mime_type": "application/pdf",
-        }
-        if self.resolution:
-            document["resolution"] = self.resolution
+        """`pdf` None = pedido so de texto (o documento vai dentro de `prompt`)."""
+        parts: list[dict[str, Any]] = []
+        if pdf is not None:
+            document: dict[str, Any] = {
+                "type": "document",
+                "data": base64.b64encode(pdf).decode("ascii"),
+                "mime_type": "application/pdf",
+            }
+            if self.resolution:
+                document["resolution"] = self.resolution
+            parts.append(document)
         body: dict[str, Any] = {
             "model": self.model,
             "store": False,
-            "input": [document, {"type": "text", "text": prompt}],
+            "input": [*parts, {"type": "text", "text": prompt}],
             "response_format": {"type": "text", "mime_type": "application/json", "schema": schema},
         }
         generation: dict[str, Any] = {}
@@ -193,7 +197,13 @@ class GeminiClient:
     ) -> GeminiResult:
         if len(pdf) > MAX_INLINE_BYTES:
             raise GeminiError(None, f"arquivo de {len(pdf)} bytes passa do limite do envio inline")
-        body = self.build_body(pdf, prompt, schema, max_output_tokens)
+        return self._interact(self.build_body(pdf, prompt, schema, max_output_tokens))
+
+    def read_text(self, prompt: str, schema: dict[str, Any], max_output_tokens: int | None = None) -> GeminiResult:
+        """O mesmo de `read_pdf` sem anexo: o documento vai como texto dentro do pedido."""
+        return self._interact(self.build_body(None, prompt, schema, max_output_tokens))
+
+    def _interact(self, body: dict[str, Any]) -> GeminiResult:
         attempt = 0
         while True:
             attempt += 1
@@ -297,23 +307,48 @@ class GeminiClient:
                 raise GeminiError(response.status_code, response.text[:500])
             return response
 
+    def batch_file_request(
+        self, file_uri: str, prompt: str, schema: dict[str, Any], max_output_tokens: int | None = None
+    ) -> dict[str, Any]:
+        """Pedido de um PDF que ja esta na Files API (`upload_file`), no formato
+        `generateContent`: e o caminho do arquivo que nao cabe no envio inline."""
+        request = self.batch_text_request(prompt, schema, max_output_tokens)
+        reference: dict[str, Any] = {"file_data": {"mime_type": "application/pdf", "file_uri": file_uri}}
+        if self.resolution:
+            reference["mediaResolution"] = {"level": f"MEDIA_RESOLUTION_{self.resolution.upper()}"}
+        request["contents"][0]["parts"].insert(0, reference)
+        return request
+
+    def generate(self, request: dict[str, Any]) -> GeminiResult:
+        """Um pedido no formato do lote (`batch_request` e afins), respondido na hora e a
+        preco cheio. Serve para conferir um formato de pedido antes de montar um lote."""
+        data = self._send("POST", f"/v1beta/models/{self.model}:generateContent", json=request).json()
+        return generate_result(data, self.model)
+
+    def upload_file(self, data: bytes, mime_type: str, display_name: str) -> tuple[str, str]:
+        """Sobe um arquivo pela Files API. Devolve (`files/...`, URI para `file_data`).
+        O Google guarda o arquivo por 48 horas; o limite de um PDF e 50 MB."""
+        return self._upload(data, display_name, mime_type)
+
     def upload_jsonl(self, path: Path, display_name: str) -> str:
         """Sobe o JSONL de pedidos pela Files API (upload retomavel). Devolve `files/...`.
 
         Se o envio cai no meio, a sessao de upload do Google morre junto ("Upload has
         already been terminated"): a nova tentativa abre outra sessao, do comeco."""
-        data = path.read_bytes()
+        return self._upload(path.read_bytes(), display_name, "application/jsonl")[0]
+
+    def _upload(self, data: bytes, display_name: str, mime_type: str) -> tuple[str, str]:
         attempt = 0
         while True:
             attempt += 1
             try:
-                return self._upload_once(data, display_name)
+                return self._upload_once(data, display_name, mime_type)
             except GeminiError as exc:
                 if attempt >= self.max_retries or exc.status_code in (401, 403, 429):
                     raise
                 self._sleep(attempt)
 
-    def _upload_once(self, data: bytes, display_name: str) -> str:
+    def _upload_once(self, data: bytes, display_name: str, mime_type: str = "application/jsonl") -> tuple[str, str]:
         size = len(data)
         start = self._send(
             "POST",
@@ -322,7 +357,7 @@ class GeminiClient:
                 "X-Goog-Upload-Protocol": "resumable",
                 "X-Goog-Upload-Command": "start",
                 "X-Goog-Upload-Header-Content-Length": str(size),
-                "X-Goog-Upload-Header-Content-Type": "application/jsonl",
+                "X-Goog-Upload-Header-Content-Type": mime_type,
             },
             json={"file": {"display_name": display_name}},
         )
@@ -337,14 +372,15 @@ class GeminiClient:
                 "X-Goog-Upload-Offset": "0",
                 "X-Goog-Upload-Command": "upload, finalize",
                 "Content-Length": str(size),
-                "Content-Type": "application/jsonl",
+                "Content-Type": mime_type,
             },
             content=data,
         )
-        name = (done.json().get("file") or {}).get("name")
+        uploaded = done.json().get("file") or {}
+        name = uploaded.get("name")
         if not name:
             raise GeminiError(done.status_code, f"upload sem nome de arquivo: {done.text[:300]}")
-        return name
+        return name, uploaded.get("uri") or f"{str(self._client.base_url).rstrip('/')}/v1beta/{name}"
 
     def create_batch(self, file_name: str, display_name: str) -> str:
         """Cria o lote a partir do JSONL enviado. Devolve `batches/...`. NAO e idempotente."""
