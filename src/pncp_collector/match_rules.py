@@ -287,6 +287,29 @@ def describes(doc: Document, offer: Offer) -> bool:
     )
 
 
+def line_supplier(doc: Document, item: Mapping[str, Any], offers: Sequence[Offer]) -> str | None:
+    """O fornecedor que vale para uma linha: o dela, senao o do documento, senao o da capa.
+    O fornecedor que so o PDF diz (ata; contrato sem capa) e que nao e fornecedor de
+    NENHUM preco da compra nao e levado em conta: na releitura de 2026-12-08 o modelo
+    devolveu como "fornecedor da ata" o CNPJ do proprio orgao e numeros truncados, e a
+    linha certa deixava de casar. Sem ele, vale a regra do documento sem fornecedor."""
+    if doc.pncp_supplier:
+        return item.get("forn") or doc.supplier or doc.pncp_supplier
+    read = item.get("forn") or doc.supplier
+    if read and not any(same_supplier(o.supplier, read) for o in offers):
+        return None
+    return read
+
+
+def no_supplier(method: str, doc: Document, line: Mapping[str, Any]) -> bool:
+    """A ligacao foi feita sem fornecedor: pelas regras do documento sem fornecedor
+    ("preco+numero", "preco+descricao"), ou, na etapa com modelo, num documento que nao
+    diz fornecedor nenhum."""
+    if method.startswith("modelo"):
+        return not (line.get("forn") or doc.supplier or doc.pncp_supplier)
+    return not method.startswith("fornecedor")
+
+
 def _same_product(a: str | None, b: str | None) -> bool:
     """Os dois textos falam do mesmo produto: descricao parecida, ou ao menos um termo do
     produto em comum ("Projetil nao letal" e "CALIBRE 12 - PROJETIL DE BORRACHA")."""
@@ -329,7 +352,7 @@ def grade(match: Match, offer: Offer, doc: Document, must_agree: Sequence[str] =
             why = WHY_PRICE
         elif attribute_rules.conflicts(offer.description, line.get("desc"), must_agree):
             why = WHY_ATTRIBUTE
-        elif not (line.get("forn") or doc.supplier or doc.pncp_supplier) and not _same_product(line.get("desc"), offer.description):
+        elif no_supplier(match.method, doc, line) and not _same_product(line.get("desc"), offer.description):
             why = WHY_NO_SUPPLIER
         if why:
             kind = WEAK
@@ -469,7 +492,7 @@ def _match_listed(
     for index, item in enumerate(doc.items):
         if index in doc.ignored:
             continue
-        supplier = item.get("forn") or doc.supplier or doc.pncp_supplier
+        supplier = line_supplier(doc, item, offers)
         if supplier:
             pool = [o for o in offers if same_supplier(o.supplier, supplier)]
             base = "fornecedor"
@@ -486,6 +509,11 @@ def _match_listed(
                 for o in by_price
                 if o.numero_item == number or similarity(item.get("desc"), o.description) >= MIN_SIMILARITY
             ]
+            if item.get("forn") or doc.supplier:
+                # o PDF diz um fornecedor, que foi deixado de lado por nao ser de nenhum
+                # preco da compra (`line_supplier`): ai a linha so vale com o numero do
+                # item E o mesmo produto (a ata do cadastro de reserva repete preco e texto)
+                by_price = [o for o in by_price if o.numero_item == number and _same_product(item.get("desc"), o.description)]
         if by_price:
             method = f"{base}+preco" if base else "preco"
             suffix = ""

@@ -56,6 +56,7 @@ from .match_rules import (
     WHY_NO_SUPPLIER,
     WHY_OBJECT,
     WHY_PRICE,
+    similarity,
 )
 from .models import PriceState
 from .plaseg_export import (
@@ -419,6 +420,9 @@ class Context:
     price_bands: Mapping[str, tuple[float | None, float | None]] = field(default_factory=dict)
     #: o dia da publicacao, para o aviso de vigencia encerrada (None = sem o aviso)
     today: date | None = None
+    #: fase 5: (categoria, descricao do PNCP normalizada) -> decisoes ja tomadas para essa
+    #: descricao (`decisions_by_description`); serve a `inherited_decision`
+    by_description: Mapping[tuple[str, str], Sequence[Decision]] = field(default_factory=dict)
 
 
 @dataclass
@@ -529,7 +533,39 @@ def resolve(price: Price, ctx: Context) -> Resolved:
             break
         sibling = keys_of(other)
         decision = ctx.decisions.get(sibling.rework) or ctx.decisions.get(sibling.base)
+    if decision is None:
+        decision = inherited_decision(price.category, keys, ctx.by_description)
     return Resolved(best, keys, decision)
+
+
+INHERIT_SIMILARITY = 0.8  # a especifica nova tem de ser quase a mesma da decisao herdada
+
+
+def description_index(category: str, descricao: str | None) -> tuple[str, str]:
+    return (category, normalize_descricao(clean_text(descricao)))
+
+
+def decisions_by_description(decisions: Iterable[Decision]) -> dict[tuple[str, str], list[Decision]]:
+    out: dict[tuple[str, str], list[Decision]] = {}
+    for decision in decisions:
+        out.setdefault(description_index(decision.category, decision.descricao), []).append(decision)
+    return out
+
+
+def inherited_decision(category: str, keys: PackageKeys, index: Mapping[tuple[str, str], Sequence[Decision]]) -> Decision | None:
+    """Decisao ja tomada para a MESMA descricao do PNCP, na mesma categoria, sobre uma
+    descricao especifica quase igual a de agora. A chave da decisao leva o texto da linha
+    do PDF; quando o documento e relido, o texto muda um pouco ("Veiculo, tipo..." vira
+    "Veiculo tipo...") e a chave nova nao acha a decisao. O item e o mesmo: vale a decisao
+    de texto mais parecido (do pacote antes da automatica), se a semelhanca for alta."""
+    best: tuple[float, bool, str] | None = None
+    chosen = None
+    for decision in index.get(description_index(category, keys.api), ()):
+        alike = similarity(decision.descricao_especifica, keys.specific)
+        rank = (alike, decision.decided_by != BY_AUTOMATIC, decision.description_key)
+        if alike >= INHERIT_SIMILARITY and (best is None or rank > best):
+            best, chosen = rank, decision
+    return chosen
 
 
 def _retido(price: Price, stage: str, reason: str, detail: str | None = None, key: str | None = None) -> Outcome:

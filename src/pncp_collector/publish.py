@@ -10,7 +10,7 @@ from datetime import date
 from typing import Any
 
 from . import categories as category_files
-from .publish_rules import Context, Decision, Price, in_scope, target_category, target_rules
+from .publish_rules import Context, Decision, Price, decisions_by_description, in_scope, target_category, target_rules
 
 _DECISION_FIELDS = tuple(Decision.__dataclass_fields__)
 
@@ -100,4 +100,5 @@ def load_context(repo: Any, categories: Mapping[str, Any], prices: Sequence[Pric
         weak=weak,
         price_bands=category_files.price_bands(),
         today=date.today(),
+        by_description=decisions_by_description(decisions.values()),
     )

@@ -264,3 +264,19 @@ def test_uma_linha_so_e_a_ligacao_unica_de_um_item_salvo_gemeos():
     # linha que as regras ja deram a outro item
     assert [m.kind for m in one_line_one_item([first, third], {(doc, 0): {van.key}}, offers)] == ["fraco", "fraco"]
     assert [m.kind for m in one_line_one_item([third], {(doc, 0): {sedan.key}}, offers)] == ["unico"]
+
+
+def test_fornecedor_lido_da_ata_que_nao_e_de_nenhum_preco_nao_e_levado_em_conta():
+    # releitura de 2026-12-08: o "fornecedor da ata" veio com o CNPJ do orgao. A linha de
+    # mesmo numero, preco e produto continua casando, pela regra do documento sem fornecedor
+    wrong = ata([line(n="1")], supplier="88185020000125")
+    result = match_compra([offer(1)], [wrong])
+    assert [(m.method, m.kind) for m in result.matches] == [("preco+numero", "unico")]
+    # e continua exigindo o produto: numero e preco sozinhos nao bastam
+    other = ata([line(desc="Cartucho calibre 12", n="1")], supplier="88185020000125")
+    assert match_compra([offer(1, desc="Granada")], [other]).matches == []
+    # nem a descricao sozinha, sem o numero do item (a ata do cadastro de reserva repete o texto)
+    assert match_compra([offer(1)], [ata([line()], supplier="88185020000125")]).matches == []
+    # fornecedor da ata que e de outro preco da compra continua valendo: a linha e dele
+    both = [offer(1), offer(2, supplier=FIAT, unit=5.0, desc="Ambulancia")]
+    assert match_compra(both, [ata([line(n="1")], supplier=FIAT)]).matches == []

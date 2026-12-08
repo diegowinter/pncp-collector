@@ -13,12 +13,15 @@ aluguel mensal não sai mais como compra; preço ligado a um PDF que mostra outr
 guardado com o motivo; e contrato que não descreve o item não é entregue (sua pergunta 2,
 resposta padrão). Nas 817 linhas conferidas: preço com problema foi de 2,8% para 1,0%
 (meta 0,5%), casamento errado de 0,6% para 0,4% (meta 0,2%). Saíram 94 linhas que tinham
-problema apontado. A tabela final foi de 8.990 para 8.647 linhas. Gasto: US$ 0,02.
+problema apontado. A tabela final foi de 8.990 para 8.719 linhas (já com a releitura dos PDFs, que voltou
+no mesmo dia). Gasto: US$ 0,03.
 **Dois pontos abaixo do plano na fase 5:** as três metas de erro melhoraram mas não
 chegaram ao alvo (o que sobra é descrição vaga dos dois lados e potência ou câmbio do
-veículo, que é assunto da fase 6); e saíram 10 linhas que estavam certas, de 660 (1,5%;
+veículo, que é assunto da fase 6); e saíram 13 linhas que estavam certas, de 660 (2%;
 o limite era 1%). Seis delas sairiam mesmo sem as regras novas, por causa da fase 4, e
-cinco das dez voltam quando as etapas pagas rodarem.
+quatro das treze voltam quando as etapas pagas rodarem.
+**Liberado por você em 08/12 e ainda não feito:** rodar a etapa do código do catálogo
+(995 preços esperam por ela). Não coube no teto de hoje; a conta dá cerca de US$ 0,55.
 **Fase 4** (2026-12-08): todo documento lido do
 PDF agora passa por uma conferência automática, sem custo: ela marca a linha com conta que
 não fecha, a linha que não é item (texto de empenho, total) e a linha repetida, sem apagar
@@ -104,7 +107,7 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 | 2 | Baixa só o que é novo no PNCP | pronta, falta conferência final. Atraso recuperado em 2026-12-06 |
 | 3 | Para de confundir compra com seguro, locação e peça | pronta, falta conferência final. Não letal (79%, meta 90%) e PDFs evitados (35%, meta 40%) ficaram abaixo |
 | 4 | Leitura dos PDFs conferida | pronta, falta conferência final. A releitura enviada em 08/12 volta em até 24 h; atas sem fornecedor ficam em cerca de 95 (meta menos de 50) |
-| 5 | Ligação com o documento e preço conferidos | pronta, falta conferência final. As três metas de erro melhoraram sem chegar ao alvo; 10 linhas certas saíram (1,5%, limite 1%) |
+| 5 | Ligação com o documento e preço conferidos | pronta, falta conferência final. As três metas de erro melhoraram sem chegar ao alvo; 13 linhas certas saíram (2%, limite 1%) |
 | 6 | Código do catálogo e descrição sem trabalho manual | não começou |
 | 7 | Categoria nova por comando | não começou |
 | 8 | Conferência final: roda tudo e confere com calma; confirma as metas | não começou |
@@ -156,6 +159,7 @@ opção marcada como padrão.
 | 2026-12-07 | Ajustar agora as outras classes (todas), e não nas fases finais: a base inteira vai ser rodada de novo de qualquer jeito |
 | 2026-12-07 | Celular comum (smartphone de qualquer setor do órgão) entra na classe de comunicação |
 | 2026-12-08 | Fase 5: gravar no banco o casamento e a publicação com as regras novas (tabela final de 8.990 para 8.640 linhas) e fazer o teste pago de centavos (19 pedidos, US$ 0,01) |
+| 2026-12-08 | Rodar a etapa do código do catálogo antes da fase final, com gasto abaixo de US$ 0,50 (a fazer quando o teto do dia permitir) |
 | 2026-12-07 | Fase 4: gasto de cerca de US$ 2 (máximo US$ 3,50) liberado para o teste pequeno e a releitura dos documentos que falharam ou foram reprovados. Os PDFs novos, ainda não baixados, continuam para a fase final |
 
 ## 2. Diário técnico (para o agente)
@@ -174,6 +178,52 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
+
+### 2026-12-08, fase 5, releitura dos PDFs recolhida e dois consertos (mesma conversa)
+- Entregue (commit `fix(casar): ...`), a pedido do Diego ("há algo a melhorar?"):
+  1. Releitura de 08/12 recolhida (`avulsos/fase4/recolhe.py` e `confere.py`): 493
+     arquivos, 482 lidos, 11 erros, 5.780 itens; custo real US$ 1,87 (estimado no envio:
+     US$ 1,50).
+  2. Decisão herdada por descrição (`publish_rules.inherited_decision`,
+     `Context.by_description`): sem decisão pela chave, vale a decisão da MESMA descrição
+     do PNCP e categoria cuja descrição específica é quase igual à de agora (0,8; pacote
+     antes da automática). A releitura muda o texto da linha e, com ele, a chave.
+  3. Fornecedor lido só do PDF (ata; contrato sem capa) que não é fornecedor de nenhum
+     preço da compra não é levado em conta (`match_rules.line_supplier`); aí a linha só
+     casa com o número do item e o mesmo produto.
+  4. O preço em aberto de item que saiu do escopo também ganha o registro `pulado`
+     (a etapa `casar` ficava com 5 compras pendentes para sempre).
+  5. `avulsos/fase5/refaz_regras.py` (regras em todo o recorte, sem custo) e
+     `ensaio_publicar.py` (o que a `publicar` gravaria, sem gravar).
+- Medido (`medir_depois2.log` a `medir_depois4.log` em `data/export/fase5/`):
+  - Logo depois da releitura, sem os consertos: `export_rows` 8.647 → 8.546; certas de B
+    fora 10 → 31 (17 esperando código, 5 `nao_casou`); `codificar andando` 956 → 1.162.
+  - Com a decisão herdada: 8.709 linhas; certas fora 17; `codificar andando` 992.
+  - Com o fornecedor da ata: 8.719 linhas; certas fora 13 de 660 (2,0% sem peso, 1,2% com
+    peso; **limite 1%, passado**): 9 retidas de vez (`fora_escopo:outro` 2, `nao_casou` 2,
+    `casamento_fraco` 2, `preco_fora_da_faixa` 2, `nao_vencedor` 1) e 4 esperando
+    (`codificar` 2, `pdfs` 2). B sobre 662 linhas iguais: casamento errado 0,5%, sem base
+    0,9%, preço com problema 1,0%; saíram com apontamento 81; a conferir 61.
+  - Atas sem fornecedor no documento nem nos itens: 261 → 162 (meta menos de 50).
+  - Segundo envio ao modelo: 9 pedidos (US$ 0,01), recolhidos.
+- Desvios do plano: a decisão herdada adianta um pedaço da fase 6 (uma decisão por
+  descrição). Foi feita porque a releitura tirava 170 linhas já decididas.
+- Contratos alterados: seção 13 (decisão herdada; fornecedor da ata).
+- Fica para a conferência final: a releitura da fase 4 devolve fornecedor errado em
+  parte das atas (CNPJ do órgão, número truncado): medir em amostra das atas com
+  `checks->>'prompt' = '2'`; e as linhas com decisão herdada (a `description_key` da linha
+  publicada não é nenhuma das duas chaves do preço).
+- Pendências para a próxima sessão:
+  - (a) **Etapa `codificar` paga liberada pelo Diego em 2026-12-08** ("posso rodar
+    amanhã, abaixo de US$ 0,50?" "Sim"). Não rodou: o teto do dia estava em US$ 4,99 de
+    5. A fila tem 1.576 descrições; a US$ 0,21 por 599 (rodada de 05/12) dá cerca de
+    US$ 0,55, um pouco acima do combinado: dizer o número ao Diego antes de enviar.
+    Comando: `uv run pncp-collector atualizar --so codificar`, depois `--so publicar`.
+  - (b) As demais são as da entrada de baixo.
+- Armadilhas novas: releitura de documento muda o texto e o índice das linhas; o preço
+  perde a decisão (chave) e a resposta guardada do modelo aponta para linha que mudou.
+  Depois de recolher releitura, rodar `casar`, `publicar` e o `medir`, e comparar as
+  linhas certas de B que saíram.
 
 ### 2026-12-08, fase 5, sessão casamento e preço conferidos
 - Entregue (commit `feat(casar): ...` de encerramento): as nove entregas.

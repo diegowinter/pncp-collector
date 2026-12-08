@@ -108,3 +108,21 @@ def test_ligacao_fraca_fica_retida_com_o_motivo_dela():
     # enquanto o modelo ainda vai olhar, o preco esta andando
     waiting = decide(p, context([p], matches=[], weak={(COMPRA, 1, 1): [WHY_PRICE]}, open_for_model=frozenset({(COMPRA, 1, 1)})))
     assert waiting.status == PriceState.ANDANDO and LINK
+
+
+def test_texto_do_pdf_relido_herda_a_decisao_da_mesma_descricao():
+    # a releitura do documento muda um pouco o texto da linha, e com ele a chave da
+    # decisao; o item e o mesmo, entao vale a decisao de texto quase igual
+    p = price()
+    old = decision("chave-antiga", descricao_especifica="PICK-UP cabine dupla 4x4 diesel")
+    reread = [graded(pdf="Pick-up, cabine dupla, 4x4, diesel, cor branca")]
+    ctx = context([p], [old], matches=reread)
+    assert decide(p, ctx).status == PriceState.ANDANDO  # sem o indice por descricao, espera o codigo
+    from pncp_collector.publish_rules import decisions_by_description
+
+    index = decisions_by_description([old])
+    out = decide(p, context([p], [old], matches=reread, by_description=index))
+    assert (out.status, out.description_key) == (PriceState.PUBLICADO, "chave-antiga")
+    # texto que fala de outra coisa nao herda
+    other = [graded(pdf="Caminhao basculante 6x4")]
+    assert decide(p, context([p], [old], matches=other, by_description=index)).status == PriceState.ANDANDO

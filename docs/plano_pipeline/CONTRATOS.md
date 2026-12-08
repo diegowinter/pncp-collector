@@ -865,7 +865,15 @@ antes de só a capa; assinatura mais recente; número do documento. As quatro ú
 ordem da entrega de 29/11, mantidas como desempate. Quando a escolha passa a apontar outro
 documento e a descrição nova não tem decisão, vale a decisão já tomada para outro
 documento **do mesmo preço** (`publish_rules.resolve`): trocar de documento não joga fora
-o código nem o escopo.
+o código nem o escopo. E, se ainda assim não há decisão, vale a decisão já tomada para a
+**mesma descrição do PNCP**, na mesma categoria, cuja descrição específica é quase igual à
+de agora (`publish_rules.inherited_decision`, semelhança de 0,8; a do pacote antes da
+automática): a releitura de um documento muda um pouco o texto da linha, e com ele a chave.
+
+**Fornecedor lido só do PDF** (`match_rules.line_supplier`). O fornecedor que a ata declara
+(ou o contrato sem fornecedor na capa) e que não é fornecedor de **nenhum** preço da compra
+não é levado em conta: a releitura de 2026-12-08 devolveu o CNPJ do próprio órgão e
+números truncados. Nesse caso a linha só casa com o número do item **e** o mesmo produto.
 
 **O que a publicação faz** (`publish_rules.decide`), nesta ordem, depois da porta de escopo:
 
