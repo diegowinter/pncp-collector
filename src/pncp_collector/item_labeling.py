@@ -118,6 +118,7 @@ class ItemLabeler:
         sample_reserva: int = 10_000,
         sample_aleatorio: int = 40_000,
         pattern: str | None = None,
+        prepared: bool = False,
     ) -> ItemLabelStats:
         """`sample_reserva` e `sample_aleatorio` sao os tamanhos ALVO das fatias; a
         semeadura so acrescenta o que falta para chegar neles (ou nada, se ja
@@ -126,7 +127,10 @@ class ItemLabeler:
         `pattern` e a rotulagem direcionada (categoria nova, buraco da peneira): em vez
         da semeadura normal, entram na fatia `ativo` as descricoes de `itens` que batem
         na regex e ainda nao estao na tabela; as que ja tinham rotulo voltam a
-        `pendente`; e so essas sao rotuladas. A peneira inteira nao e semeada."""
+        `pendente`; e so essas sao rotuladas. A peneira inteira nao e semeada.
+
+        `prepared` (comando `categoria ... rotular`): quem chama ja semeou e ja devolveu a
+        `pendente` o que queria; aqui so se rotula o que esta pendente na regex."""
         statuses = tuple(statuses or DEFAULT_STATUSES)
         stats = ItemLabelStats()
         started = time.perf_counter()
@@ -134,7 +138,9 @@ class ItemLabeler:
         with self.repository_factory() as repo:
             run_id = repo.start_run(DATASET)
             stats.labels_before.update(repo.count_item_labels())
-            if pattern:
+            if pattern and prepared:
+                pass
+            elif pattern:
                 with self.console.status("Semeando a rotulagem direcionada..."):
                     stats.seeded["ativo"] = repo.seed_item_labels("ativo", pattern, None)
                     stats.seeded["de novo"] = repo.reset_item_labels(pattern)

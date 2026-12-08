@@ -9,7 +9,7 @@ os trocam por regra de verdade. Nada aqui pede decisão sua.
 
 ## Detalhe (para o agente)
 
-Retrato de 2026-12-08, com a primeira sessão da fase 6 (os números de linhas das tabelas são de
+Retrato de 2026-12-08, com a fase 7 (os números de linhas das tabelas são de
 2026-12-06, depois da recuperação do atraso da fase 2). Se o código tiver mudado, o código
 vence: corrija este arquivo na seção "Para encerrar" da fase.
 
@@ -17,7 +17,9 @@ vence: corrija este arquivo na seção "Para encerrar" da fase.
 
 | Módulo | O que faz | Etapa nova | Destino |
 |---|---|---|---|
-| `cli.py` | Na ajuda: `init-db`, `atualizar`, `status`, `medir`, `exportar`. Os 16 comandos de antes continuam funcionando, escondidos (`hidden=True`); o `status` antigo é `status-detalhe` | todas | ganha `categoria` (fase 7) |
+| `cli.py` | Na ajuda: `init-db`, `atualizar`, `status`, `medir`, `exportar` e, desde a fase 7, `categoria`. Os 16 comandos de antes continuam funcionando, escondidos (`hidden=True`); o `status` antigo é `status-detalhe` | todas | fica |
+| `category_rules.py` (fase 7) | regras puras do comando `categoria`: ordem e trava dos passos (`blocked`, `advanced`, `next_step`), arquivo-modelo (`template`, `unfilled`, `next_order`), modelo ou regra (`decider`), trava do treino (`train_gate`), proposta de catálogo (`rank_classes`, `propose_attributes`, `propose_types`, `catalog_toml`), sorteio e arquivos do piloto (`pick`, `funnel`, `pilot_lines`, `read_verdicts`, `pilot_rates`, `activation_block`) | `categoria` | fica |
+| `category_flow.py` (fase 7) | `CategoryFlow`: um método por passo; chama `ItemLabeler`, `ItemClassifier` e as etapas `pdfs`, `casar`, `codificar`; `class_votes` (classe do catálogo mais parecida, TF-IDF), `attribute_shares`, `pilot_estimate` | `categoria` | fica |
 | `config.py` | `Settings` lido do `.env` (prefixo `PNCP_`) | todas | fica |
 | `client.py` | HTTP do PNCP: consulta e detalhe, retry, limite de taxa. Desde a fase 2, também a busca por data de atualização (`iter_atas_updated_pages`, `iter_contratos_updated_pages`) e o contador `list_calls` | 1, 2, 4 | fica |
 | `pipeline.py` | `Collector`: varredura dia a dia, retomada por dia e página. Desde a fase 2, a coleta incremental (`delta_plan`, `collect_delta`, `_write_delta_page`); a varredura completa (`collect_atas`, `collect_contratos`) ficou como manutenção | 1 | fica. Apesar do nome, **não** é o pipeline novo |
@@ -58,7 +60,7 @@ vence: corrija este arquivo na seção "Para encerrar" da fase.
 estão em `avulsos/temporarios_openrouter/`, como registro.
 
 Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml`,
-`_cover_groups.toml` e, desde a fase 3, `_scope.toml`), `migrations/` (001 a 018) e
+`_cover_groups.toml` e, desde a fase 3, `_scope.toml`), `migrations/` (001 a 019) e
 `avulsos/` (o pontual, com LEIAME). A pasta `scripts/` ficou vazia na fase 1.
 
 ### 2. Tabelas (linhas em 2026-12-06, depois da recuperação do atraso)
@@ -81,7 +83,7 @@ Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml`,
 | `scope_labels` | 20.596 (treino 16.784, teste 3.812; viatura 19.617, arma não letal 978) | `avulsos/fase3/carrega_rotulos_escopo.py` (fase 3) |
 | `price_status` | uma linha por preço-alvo (34 mil em 2026-12-07); a contagem por estado sai do `status` | 8 (fase 1) |
 | `export_rows` | as linhas publicadas (o `medir` imprime quantas) | 8 (fase 1) |
-| `categories` | 15 (3 `ativa`, 12 `treinada`) | migração 014 e `init-db` (fase 0) |
+| `categories` | 15 (3 `ativa`, 12 `treinada`); desde a fase 7, `progress` (o que cada passo fechou) | migração 014, `init-db` (fase 0) e o comando `categoria` (fase 7) |
 | `audit_verdicts` | 905 (B 817, A 48, C 40) | `avulsos/auditoria/carrega_vereditos.py` (fase 0) |
 | `schema_migrations` | 18 (13 `base`, 5 `aplicada`) | `init-db` |
 
@@ -102,7 +104,7 @@ sufixo `+preco` ou `+descricao`).
 
 | Onde | O que é | Destino |
 |---|---|---|
-| `avulsos/fatias/` | `fatia_viatura_nao_letal.py`, `fatia_camera_corporal.py`: montavam a lista de compras e chamavam as etapas com `compra_keys` | substituídos pela categoria ativa (fase 1); registro |
+| `avulsos/fatias/` | `fatia_viatura_nao_letal.py`, `fatia_camera_corporal.py`: montavam a lista de compras e chamavam as etapas com `compra_keys` | substituídos pela categoria ativa (fase 1) e pelo passo `piloto` (fase 7); registro |
 | `avulsos/pilotos/`, `avulsos/utilitarios/` | `piloto_*.py`; `copiar_banco.py`, `patch_ni_fornecedor.py`, `memprobe.py`, `baixar_itens.py` (era `scripts/`; virou a etapa `itens`) | ficam como registro |
 | `avulsos/pacote_2026-11-29/` | os scripts do pacote de 29/11: `prepara.py`, `retrabalho_prepara.py`, `passo1_lotes.py`, `decisoes.py`, `monta_pacote.py`, `entrega.py`, `confere_*.py`; e `carrega_decisoes.py` (fase 1: `package_reviews` + enriquecida do passo 3 → `description_decisions`) | registro; os remendos da seção 4 saíram daqui para `publish_rules.py` |
 | `avulsos/fase1/confere_entrega.py` | compara `export_rows` com a entrega de 29/11 e grava `data/export/fase1/diferencas.csv` | registro da meta da fase 1 |
@@ -121,6 +123,9 @@ sufixo `+preco` ou `+descricao`).
 | `data/export/fase5/` | `b_linhas.jsonl` e `c_linhas.jsonl`, os registros dos ensaios (`ensaio_base.log`, `ensaio_novo.log`, `ensaio_novo_b_que_sairam.txt`, `ensaio_novo_chaves.json`), `medir_*.log`, `tres_sinais_*.log` | ficam |
 | `avulsos/fase6/` | `despeja.py` (linhas publicadas, linhas de B e a família do catálogo, em `data/export/fase6/`), `calibra.py` (o conferidor contra o veredito `codigo` de B; `perdidas` e `acusadas` listam os casos), `calibra_enriquecida.py` (a trava contra o veredito `enriquecida`), `escolhe.py` (o que `Family.choose` faz com cada linha, sem banco), `ensaio.py` (o que a `publicar` gravaria, sem gravar; `--base` desliga a fase 6) | registro; `calibra.py` e `ensaio.py` são o que se roda antes de mudar atributo ou tipo |
 | `data/export/fase6/` | `linhas.jsonl`, `b.jsonl`, `catalogo.jsonl`, `ensaio_base.log`, `ensaio_novo.log`, `medir_antes.log`, `medir_depois.log`, `aplica_publicar.log` | ficam |
+| `avulsos/fase7/` | `retrato.py` (categorias, previsão, rótulos e linhas por categoria, antes de mexer), `mede_previsao_curta.py` (entrega 3: o modelo de antes da câmera corporal contra o de depois, numa amostra do banco; só leitura) | registro |
+| `data/export/fase7/` | `retrato_antes.json`, `previsao_curta.log` | ficam |
+| `data/export/categorias/<nome>/` | o que os passos do comando `categoria` gravam: exemplos da peneira, rótulos para ler, exemplos do treino, funil e linhas do piloto | ficam; `linhas_conferencia.csv` preenchido é o que `piloto --ler` carrega |
 | `avulsos/fase2/` | medições que decidiram a coleta incremental (`sonda_api.py`, `mede_atas.py`, `confere_igual.py`, consultas) | registro; `mede_atas.py` é o que a fase 8 repete em 30 dias |
 | `data/export/fase2/` | as páginas baixadas pela medição e o resultado (`medicao_atas.json`) | ficam |
 | `categories/` | definição de cada categoria | fonte única; ver `CONTRATOS.md`, seção 7 |
@@ -276,6 +281,24 @@ pacote decidiu, o resultado de cada remendo já está gravado na decisão
 - O texto do item do catálogo traz número sem unidade ("POTÊNCIA: 85", "CILINDRADA: 2,5
   CM3" querendo dizer 2.5 litros): `item_claims` lê o campo pelo nome quando o texto livre
   não acha. "2,800 CM3" é 2.800 cc.
+- Rodar a etapa `publicar` com um recorte (`Scope` com `compra_keys`, ou só a categoria
+  nova) **apaga** de `export_rows` e de `price_status` tudo o que não está no recorte: a
+  gravação é pela diferença contra a tabela inteira. Por isso o `piloto` não chama a
+  `publicar`: calcula os destinos em memória (`PublicarStage.outcomes`).
+- Uma rodada da `casar` registrada em `collection_runs` vira a "última rodada de
+  casamento" (`last_match_start`): rodada de recorte registrada com `stopped` vazio
+  esconderia das categorias ativas as leituras de PDF que chegaram antes dela. O piloto
+  registra com `stopped = piloto:<categoria>`.
+- Arquivo de categoria novo muda a assinatura das regras (`rules_signature` lista toda
+  categoria, mesmo sem regra): o próximo `atualizar` refaz a previsão do banco inteiro.
+- A proposta de atributos do passo `catalogo` engana fora de viatura e não letal:
+  `capacidade` (ml e g do espargidor) lê o peso do drone. Por isso o corte de 30%.
+- Rodada paga que cai entre a fila e o envio (chave recusada, rede) deixa a descrição na
+  fila do catálogo como `pendente` sem lote: desde 2026-12-08 a `codificar` a reenvia
+  (`catalog_unsent`). Lote do Gemini e arquivo enviado ficam presos à chave (ao projeto)
+  que os criou: trocar a chave com lote em andamento pode impedir de recolher.
+- O classificador de permissões do Claude Code barrou `categoria <nome> treinar` em
+  2026-12-08 (o passo pode regravar `itens.predicted_*`): pedir ao Diego antes.
 - Editar `[catalog]` ou `[[comparison_types]]` de um arquivo de categoria **não** refaz a
   previsão dos itens (o identificador da previsão só olha escopo, exclusão e interesse);
   conferido em 2026-12-08.

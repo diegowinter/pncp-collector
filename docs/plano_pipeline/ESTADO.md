@@ -5,7 +5,19 @@ a memória técnica das sessões.
 
 ## 1. Painel do Diego
 
-**Hoje:** fase 6 pronta com ressalva, falta a conferência final (2026-12-08). Você validou
+**Hoje:** fase 7 pronta, falta a conferência final (2026-12-08). Uma categoria nova agora
+entra por seis comandos, sem programar: criar, rotular, treinar, catálogo, teste (200
+compras) e ativar. O `status` mostra em que passo cada uma está. **A câmera corporal** foi
+refeita pelos comandos: continua com as mesmas 16 linhas e ganhou 2 (de 6 PDFs novos),
+18 no total. **O drone** fez o teste: 96 linhas publicadas de 237 preços em 200 compras,
+por US$ 1,90 (estimado US$ 1,73). Ele ainda não está ativo: falta você conferir as 96
+linhas (fase 8); a carga inteira dele custaria cerca de US$ 3,30 a mais. **Achado do
+teste:** 58 drones ficaram sem código do catálogo, porque a busca não liga "drone" à
+classe "veículos teleguiados"; fica para a fase final. Medi também se dava para encurtar a
+previsão de 1 hora quando entra categoria: não dá. No caminho, consertei um defeito antigo:
+descrição que entrava na fila do catálogo numa rodada que caía nunca era enviada de novo.
+Gasto da fase: US$ 1,92 (teto do dia em US$ 12, a seu pedido).
+**Fase 6** (2026-12-08): pronta com ressalva, falta a conferência final. Você validou
 a lista de tipos de comparação, com duas mudanças: a van foi separada em até 16 lugares e
 acima de 16, e a picape em diesel e flex. Ficaram duas partes para a fase final, as duas
 sem custo: escolher a melhor descrição entre a do PDF e a do PNCP, e atualizar o catálogo
@@ -109,7 +121,7 @@ foram enviados para leitura: gasto de cerca de US$ 3,90 até aqui. A resposta vo
 uma medição curta. A conferência com calma (rodada completa, linhas conferidas uma a uma)
 ficou toda numa fase nova, a 8. A operação diária passou a ser a fase 9. Os números de
 qualidade (85%, 97% e os outros) só ficam confirmados na fase 8.
-**Próximo passo:** fase 7 (categoria nova por comando), numa sessão nova.
+**Próximo passo:** fase 8 (conferência final), numa sessão nova.
 O `atualizar` inteiro, com as etapas pagas, ficou para a fase final, por decisão sua: até
 lá, cerca de 2.000 preços esperam a leitura do PDF ou o código do catálogo, e há 3.056
 PDFs novos por baixar e ler (cerca de US$ 6).
@@ -126,7 +138,7 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 | 4 | Leitura dos PDFs conferida | pronta, falta conferência final. A releitura enviada em 08/12 volta em até 24 h; atas sem fornecedor ficam em cerca de 95 (meta menos de 50) |
 | 5 | Ligação com o documento e preço conferidos | pronta, falta conferência final. As três metas de erro melhoraram sem chegar ao alvo; 11 linhas certas saíram (1,7%, limite 1%) |
 | 6 | Código do catálogo e descrição sem trabalho manual | pronta com ressalva, falta conferência final. Feito: conferidor do código, código genérico com aviso, tipo de comparação (lista validada), trava da enriquecida. Modelo pago para escolher código: medido e recusado. Ressalva: a escolha da descrição entre PDF e PNCP e a atualização do catálogo ficaram para a fase final; código contraditório em 7,7% (meta 5%) |
-| 7 | Categoria nova por comando | não começou |
+| 7 | Categoria nova por comando | pronta, falta conferência final. Câmera refeita pelos comandos (16 linhas mantidas, 2 novas); drone com teste fechado (96 linhas, US$ 1,90), esperando a conferência das linhas para ativar. Previsão curta medida e recusada |
 | 8 | Conferência final: roda tudo e confere com calma; confirma as metas | não começou |
 | 9 | Roda sozinho todo dia | não começou |
 
@@ -172,6 +184,15 @@ opção marcada como padrão.
    o ponto de partida passa de 58% para 67% e de 81% para 94%. As metas continuam 85% e
    97%. a) Manter as metas (recomendo). b) Você me diz as novas. *Padrão: a.*
 
+6. **Posso rodar o teste do drone (cerca de US$ 1,75) e o passo "treinar"?**
+   O teste lê 893 PDFs de 200 compras de drone; a estimativa pode errar para cima (na
+   fase 4 errou o dobro), e o teto do dia (US$ 8, já com US$ 7,21 gastos hoje) segura:
+   vai em dois dias. Inclui 2 centavos para a câmera corporal. O "treinar", nessas duas
+   categorias, só confere (não há rótulo novo); o sistema de permissões o barrou e por
+   isso pergunto. a) Sim (recomendo). b) Não: a fase 7 fecha com os comandos testados só
+   com dados de mentira no trecho pago. *Padrão: não gasto.*
+   **Respondido em 2026-12-08: a.** Rodado no mesmo dia, até o teto do dia.
+
 ### Decisões já tomadas
 
 | Data | Decisão |
@@ -193,6 +214,8 @@ opção marcada como padrão.
 | 2026-12-07 | Celular comum (smartphone de qualquer setor do órgão) entra na classe de comunicação |
 | 2026-12-08 | Fase 5: gravar no banco o casamento e a publicação com as regras novas (tabela final de 8.990 para 8.640 linhas) e fazer o teste pago de centavos (19 pedidos, US$ 0,01) |
 | 2026-12-08 | Rodar a etapa do código do catálogo antes da fase final (cerca de US$ 0,55), com o teto do dia em US$ 6 só nesse dia. Feito: US$ 0,33; teto de volta a US$ 5 |
+| 2026-12-08 | Teto do dia de US$ 8 para US$ 12, e rodar o que fosse preciso para fechar a fase 7 |
+| 2026-12-08 | Pergunta 6 respondida: rodar o teste (piloto) do drone, cerca de US$ 1,75 em dois dias, e o passo `treinar` nas duas categorias |
 | 2026-12-08 | Pergunta 3 respondida: o Diego validou a lista de tipos de comparação (viatura, não letal, câmera), com a van separada em até 16 e acima de 16 lugares e a picape em diesel e flex; caminhão de carga não se separa por tamanho e viatura caracterizada não é tipo próprio |
 | 2026-12-08 | Fechar a fase 6 com o que está feito; a escolha da descrição entre PDF e PNCP e a atualização do catálogo vão para a fase final |
 | 2026-12-08 | Pergunta 1 respondida: **não** usar modelo pago novo para escolher o código do catálogo (medidos dois modelos, US$ 2,07 no total: nenhum supera o código atual com o conferidor). O código fica o de hoje; a linha genérica continua genérica, marcada, e o preço se compara pelo tipo. A etapa automática que já existia (classe do catálogo para descrição nova) continua como está |
@@ -217,6 +240,147 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
+
+### 2026-12-08, fase 7, sessão comando categoria, seis passos
+- Entregue (commit `feat(categoria): ...` de encerramento):
+  1. Comando `categoria <nome> criar|rotular|treinar|catalogo|piloto|ativar`
+     (`category_rules.py`, puro; `category_flow.py`; consultas no fim de `stage_db.py`;
+     `cli.py`). Cada passo retomável; o estado nunca volta atrás. Migração 019
+     (`categories.progress`), aplicada.
+  2. Treino sem surpresa: modelo candidato em `models/candidato/`, trava
+     (`category_rules.train_gate`), cópia do anterior, `--ensaio`. **Escrito e testado
+     com dados de mentira; não rodou de verdade** (ver "Pendências").
+  3. Previsão curta: medida e **não adotada** (abaixo).
+  4. Conferência do piloto: `linhas_conferencia.csv`, `piloto --ler` → `audit_verdicts`
+     (`piloto:<categoria>`), tabela "Pilotos de categoria" no `medir`, trava de 90% no
+     `ativar`. Testado com CSV preenchido de exemplo (`tests/test_category_rules.py`,
+     `tests/test_category_flow.py`).
+  5. Escopo da categoria nova: só as regras do arquivo (já era assim). Linhas conferidas
+     virarem `scope_labels`: não feito, fica proposto.
+  6. README: a seção "Acrescentar uma categoria" são os seis passos.
+  Também: tabela "Categorias" no `status`; `ItemLabeler.run(prepared=True)`.
+- Medido:
+  - Testes: 474 → 489.
+  - Arquivos Python editados para entrar uma categoria: 0 (desde a fase 0 já era só o
+    TOML; agora o TOML nasce do comando). Script avulso por categoria: 0.
+  - `camera_corporal` pelos comandos: `criar` (peneira pega 108 descrições), `rotular`
+    (nada a enviar; 19 descrições novas ficam para `--novas`; 20 rótulos no CSV),
+    `rotular --ler` (0 correções), `catalogo` (nada gravado: o arquivo já tinha tipo) e
+    `catalogo --confirmar` rodaram; o estado ficou `ativa` o tempo todo. `treinar` foi
+    barrado pelo classificador de permissões. `piloto` mostrou: 23 compras, 26 preços, 6
+    arquivos novos por baixar (US$ 0,02): não rodou.
+  - `drone_rpas`: `criar` e `rotular` (1.559 descrições na vizinhança, 1.097 sem rótulo,
+    que são as compras que entraram na recuperação do atraso; 237 rótulos da categoria e
+    5 vizinhos no CSV), `catalogo` (classe já no arquivo `16741`, 23% dos votos; proposta
+    `16898` peças e acessórios, 24%, **não** gravada porque já havia classe; gravou
+    `comparison_fallback` e um tipo `drone_rpas`) e `catalogo --confirmar`. `piloto` sem
+    `--sim`: 200 compras de 549, 237 preços, 893 arquivos por baixar, 2 compras com preço
+    em aberto: estimativa US$ 1,73. Sobra no teto do dia: US$ 0,79.
+  - Previsão curta (`avulsos/fase7/mede_previsao_curta.py`,
+    `data/export/fase7/previsao_curta.log`): modelo de antes da câmera
+    (`backup-itens-20261123-135437`) contra o de depois, amostra de 217.647 itens (2%).
+    Conjunto curto (interesse no modelo de antes ou peneira da câmera): 3.552 itens;
+    mudam dentro dele 145; **fora dele 284** (cerca de 14 mil no banco), quase tudo
+    `outros` → categoria de interesse (viatura 84, manutenção 82, vestuário 54). Não é
+    igual à completa: não se adota.
+  - Retrato de antes: `data/export/fase7/retrato_antes.json` (câmera: 36 itens, 16
+    linhas publicadas).
+- Desvios do plano:
+  - O piloto **não grava** em `export_rows` nem em `price_status`: a `publicar` com
+    recorte apagaria as 9.607 linhas das categorias ativas. As linhas vão para arquivos.
+  - A rodada de etapa do piloto leva `stopped = piloto:<categoria>` (não vira "última
+    rodada de casamento").
+  - `catalogo` é grátis (TF-IDF local), não "centavos"; e não tem estado próprio: fecha
+    em `progress.catalogo.confirmed_at`.
+  - "Decide sozinho entre modelo e regra": o comando decide se a categoria **precisa** de
+    regra (menos de 40 descrições) e mede a regra; o texto da regra é de quem cria.
+  - `rotular` numa categoria já rotulada não manda as descrições novas sem `--novas`:
+    mudaria os rótulos e pediria treino e previsão de 1 h.
+  - A categoria de teste (`drone_rpas`) já tinha arquivo, rótulos e modelo desde novembro:
+    nela `criar`, `rotular` e `treinar` só conferem. O caminho de categoria que nasce do
+    zero (arquivo-modelo, envio ao rotulador, retreino) está coberto por teste, não por
+    rodada de verdade.
+- Contratos alterados: resumo; seção 3 (`categories.progress`); seção 9; seção 15 nova.
+  `GABARITO.md`: piloto. `MAPA_DO_CODIGO.md`: módulos, tabelas, avulsos, 5 armadilhas.
+- Rodado com o sim do Diego (pergunta 6, mesma conversa):
+  - `camera_corporal treinar` (não retreinou: rótulos iguais aos do modelo;
+    `treino_exemplos.csv` gravado) e `piloto --sim`: 6 PDFs baixados e enviados, US$ 0,01;
+    esperando o Gemini.
+  - `drone_rpas rotular --ler` (0 correções; `rotulada`), `treinar` (não retreinou;
+    `treinada`), `piloto --sim` (`data/export/fase7/piloto_drone_1.log`): `pdfs` baixou e
+    conferiu 913, enviou 416 arquivos (US$ 0,78) e parou no teto; `casar` refez as
+    regras em 195 compras; `codificar` gravou 6 decisões e enviou 2 descrições, parou no
+    teto. Falta: 473 arquivos por enviar, 416 esperando, 71 descrições por classificar.
+  - Efeito nas ativas (`avulsos/fase7/o_que_publicar_muda.py`): `export_rows` igual; 3
+    preços **da câmera corporal** (categoria ativa; primeiro li como viatura, errado)
+    passariam de `pdfs andando` a `casar retido casamento_fraco` (o PDF deles foi baixado
+    pelo piloto da câmera). Depois da leitura voltar: 2 viraram linha nova, 1 `nao_casou`.
+- Pendências antigas desta entrada, todas resolvidas no fechamento acima:
+  - (a) Em 2026-12-09 ou depois: `uv run pncp-collector categoria camera_corporal piloto
+    --sim` (recolhe os 6 e fecha) e `... drone_rpas piloto --sim` (recolhe os 416, envia
+    os 473 e as 71 descrições; teto do dia US$ 8). Repetir no dia seguinte até fechar.
+    Gasto restante previsto: cerca de US$ 1.
+  - (b) Câmera: conferir que os 26 preços do piloto dão as 16 linhas de hoje
+    (`linhas.csv` contra `export_rows`), depois `camera_corporal ativar` (já ativa: não
+    muda nada). Meta: "mesmos itens de hoje e linhas na tabela".
+  - (c) **Feito em 2026-12-08:** `drone_rpas treinar --ensaio`
+    (`data/export/fase7/treinar_ensaio_drone.log`): candidato treinado com os mesmos
+    rótulos, comparado em 197 mil itens de interesse e vizinhança mais 215.150 sorteados:
+    0 mudanças, trava aprovou, nada trocado. A entrega 2 rodou de verdade (o caminho do
+    modelo recusado continua só no teste).
+  - (e) Em 2026-12-08 às 16h50 os lotes voltaram e foram recolhidos (`piloto_drone_2.log`,
+    `piloto_camera_2.log`): drone falta enviar 478 PDFs, 1 compra ao modelo, 86
+    descrições (estimado US$ 0,97); câmera falta 2 descrições ao catálogo. Teto do dia
+    esgotado.
+  - (f) 2026-12-08, 17h-18h15: o Diego subiu o teto do dia para **US$ 12** e mandou fechar
+    a fase. A chave do Gemini no `.env` tinha sido trocada por um valor que não é chave do
+    Gemini (53 caracteres, sem `AIza`; erro 401 `ACCESS_TOKEN_TYPE_UNSUPPORTED`); ele pôs
+    a certa. A rodada que caiu deixou 2 descrições da câmera na fila do catálogo como
+    `pendente`, sem vetor e sem lote, e a `codificar` nunca as reenviava (só enviava
+    descrição nova). **Conserto:** `stage_db.catalog_unsent` e `retry` em
+    `CodificarStage._catalog`, com teste em `tests/test_stages.py`. Enviado
+    (`piloto_camera_5.log`, `piloto_drone_4.log`): câmera 2 descrições; drone 478 PDFs em
+    4 lotes (US$ 0,99), 1 pedido de casamento, 86 descrições (US$ 0,03). Aviso sem efeito:
+    `nao apagou files/...` (403), arquivo temporário enviado com a chave antiga.
+    Os lotes voltaram em minutos (não em 24 h).
+- Fechamento (mesma conversa):
+  - Câmera (`piloto_camera_6.log`): piloto fechado, 26 preços, 18 publicados, US$ 0,01.
+    As 16 linhas de `export_rows` estão entre as 18; as 2 novas e 3 atualizações vêm dos 6
+    PDFs lidos (`publicar_muda.log`: 8 mudanças, todas da câmera). Publicado com
+    `atualizar --so publicar`: `export_rows` câmera 16 → 18. `camera_corporal ativar`: já
+    ativa, nada muda.
+  - Drone (`piloto_drone_4.log` a `_7.log`): piloto fechado, 200 de 549 compras, 237
+    preços, 96 publicados; retidos: `sem_codigo` 63, `sem_arquivo` 27,
+    `fora_escopo:outro` 13, `casamento_fraco` 12, `nao_casou` 9, `preco_fora_da_faixa` 6,
+    `documento_nao_descreve_item` 5, peça 4, locação 1, serviço 1. Custo do piloto US$ 1,90
+    (estimado no início 1,73); carga inteira estimada em mais US$ 3,32. Estado `piloto`;
+    `ativar` recusou sem conferência, como deve.
+  - `sem_codigo` do drone (`avulsos/fase7/sem_codigo.py drone_rpas`): 58 com resposta
+    "nenhuma classe serve" do catálogo, 5 com classe de confiança baixa. A classe 16741
+    (veículos teleguiados) não estava entre os 15 candidatos (`item_catalog_matches.
+    candidates`): a busca por palavras e por vetor não liga "drone" ao nome da classe. O
+    modelo recusou certo. Caminhos para a fase 8: pôr as classes da família
+    (`[catalog].classes`) sempre entre os candidatos da categoria prevista; ou cair no
+    genérico da família quando o catálogo diz "nenhuma" e a categoria está certa.
+  - Gasto da fase: US$ 1,92 (rodadas com `stats.pilot`). Gasto do dia US$ 9,2 de 12; mês
+    cerca de US$ 13 de 20.
+  - Testes 474 → 490.
+- Fica para a conferência final:
+  - As 96 linhas do drone: `data/export/categorias/drone_rpas/linhas_conferencia.csv` →
+    `categoria drone_rpas piloto --ler` → `ativar` (carga cerca de US$ 3,30). As 18 da
+    câmera: `.../camera_corporal/linhas_conferencia.csv`.
+  - Os 58 drones sem classe (acima) e os `sem_codigo` de viatura (46) e não letal (13):
+    talvez a mesma causa.
+  - Funil dos pilotos: `progress.piloto` em `categories` e `funil.csv`.
+  - O caminho "categoria do zero" (arquivo-modelo, envio ao rotulador, retreino que
+    troca o modelo) só rodou em teste automático; o ensaio do treino rodou de verdade.
+  - `casar` do piloto refaz as regras nas mesmas compras a cada rodada (a rodada do
+    piloto não conta como "última rodada de casamento"): sem custo, mas lento em piloto
+    grande.
+  - Avisos `nao apagou files/...` (403): arquivos temporários enviados com a chave
+    antiga ficam no projeto antigo do Gemini (limite de 20 GB por projeto).
+  - (d) Fechar a fase: "Para encerrar" do arquivo da fase, commit.
+- Armadilhas novas: `MAPA_DO_CODIGO.md`, seção 5 (cinco itens no fim).
 
 ### 2026-12-08, fase 6, sessão conferidor de código e tipos
 - Entregue (commit `feat(publicar): ...`): entregas 4 e 5 inteiras; 1, 2 e 6 em parte.

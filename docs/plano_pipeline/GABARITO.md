@@ -62,6 +62,14 @@ páginas. A fase 8 acrescenta 40 PDFs longos (`A2`); a fase 4 sorteia a lista.
 **Auditoria C.** `instr_C.md`. Vereditos: `confirma`, `confirma_sem_preco`, `outro_item`,
 `objeto_generico`, `inconclusivo`.
 
+**Piloto de categoria nova (fase 7).** `audit_verdicts` com `audit = 'piloto:<categoria>'`:
+até 100 linhas publicadas do piloto, com os mesmos seis quesitos de B, peso 1. Origem:
+`data/export/categorias/<nome>/linhas_conferencia.csv`, preenchido e lido por
+`categoria <nome> piloto --ler`. Conta: linhas com `escopo`, `casamento` e `preco` = `ok`
+÷ linhas conferidas (`category_rules.pilot_rates`); meta 90% para ativar. O `medir`
+imprime a tabela "Pilotos de categoria". Ainda sem nenhuma linha (a conferência é da
+fase 8). Arquivos gravados em 2026-12-08: drone 96 linhas, câmera 18.
+
 **`scope_labels`** (fase 3; formato em `CONTRATOS.md`, seção 3). Um rótulo por item, do
 tipo que a decisão tinha: `aquisicao`, `locacao`, `servico`, `seguro`, `peca`, `usado`,
 `outro_bem`, `preco_baixo`, `vago`, `duvidoso`. O `split` (`treino` ou `teste`) está

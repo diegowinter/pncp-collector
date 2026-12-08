@@ -940,6 +940,7 @@ def status() -> None:
         table.add_row(category, stage_name, state, reason or "", f"{_count(count)}")
         totals[state] = totals.get(state, 0) + count
     console.print(table)
+    _render_categories(context)
     if funnel:
         console.print("Total: " + ", ".join(f"{state} {_count(count)}" for state, count in sorted(totals.items())))
     else:
@@ -948,6 +949,72 @@ def status() -> None:
         f"Gasto das etapas: US$ {budget.spent_day:.2f} hoje e US$ {budget.spent_month:.2f} no mes "
         f"(teto: US$ {budget.day_limit:g} por dia, US$ {budget.month_limit:g} por mes)."
     )
+
+
+def _render_categories(context) -> None:
+    """Em que passo do comando `categoria` cada categoria esta (fase 7 do plano)."""
+    from . import category_rules
+
+    with context.repository_factory() as repo:
+        rows = repo.category_rows()
+    table = Table(title="Categorias")
+    for column in ("Categoria", "Estado", "Proximo passo", "Piloto"):
+        table.add_column(column)
+    for row in rows:
+        progress = row.progress or {}
+        pilot = progress.get("piloto") or {}
+        if pilot.get("closed_at"):
+            note = f"fechado: {pilot.get('published', 0)} linhas em {len(pilot.get('compra_keys') or ())} compras, US$ {float(pilot.get('cost_usd') or 0):.2f}"
+            if pilot.get("verdicts"):
+                note += f"; {pilot['verdicts']} conferidas, {100 * float(pilot.get('essential') or 0):.0f}% certas"
+        elif pilot.get("compra_keys"):
+            note = f"andando: {len(pilot['compra_keys'])} compras, US$ {float(pilot.get('cost_usd') or 0):.2f}"
+        else:
+            note = ""
+        table.add_row(row.name, row.status, category_rules.next_step(row.status, progress) or "-", note)
+    console.print(table)
+
+
+@app.command()
+def categoria(
+    nome: Annotated[str, typer.Argument(help="Nome da categoria (o do arquivo em categories/).")],
+    passo: Annotated[str, typer.Argument(help="criar, rotular, treinar, catalogo, piloto ou ativar.")],
+    sim: Annotated[bool, typer.Option("--sim", help="rotular e piloto: autoriza o gasto estimado (sem isto, so mostra a estimativa).")] = False,
+    ler: Annotated[bool, typer.Option("--ler", help="rotular: le as correcoes do CSV de rotulos. piloto: le as linhas conferidas.")] = False,
+    arquivo: Annotated[Path | None, typer.Option("--arquivo", help="Com --ler: o CSV a ler, se nao for o que o passo gravou.")] = None,
+    novas: Annotated[bool, typer.Option("--novas", help="rotular: manda tambem as descricoes novas da vizinhanca numa categoria ja rotulada.")] = False,
+    grupo: Annotated[str | None, typer.Option("--grupo", help="criar: grupo da capa (um dos de categories/_cover_groups.toml).")] = None,
+    ordem: Annotated[int | None, typer.Option("--ordem", help="criar: posicao na lista do rotulador. Padrao: a primeira livre.")] = None,
+    ensaio: Annotated[bool, typer.Option("--ensaio", help="treinar: treina e compara, sem trocar o modelo nem prever.")] = False,
+    forcar: Annotated[bool, typer.Option("--forcar", help="treinar: treina mesmo sem rotulo novo.")] = False,
+    sem_prever: Annotated[bool, typer.Option("--sem-prever", help="treinar: troca o modelo e deixa a previsao do banco para o proximo `atualizar`.")] = False,
+    confirmar: Annotated[bool, typer.Option("--confirmar", help="catalogo: voce conferiu as classes e os tipos no arquivo.")] = False,
+    compras: Annotated[int, typer.Option("--compras", help="piloto: quantas compras entram.")] = 200,
+    sem_conferencia: Annotated[bool, typer.Option("--sem-conferencia", help="ativar: ativa sem as linhas do piloto conferidas.")] = False,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Leva uma categoria do arquivo dela ate a tabela de exportacao, em seis passos:
+    criar, rotular, treinar, catalogo, piloto, ativar. Cada passo mostra exemplos, diz o
+    proximo e pode ser rodado de novo. Os passos pagos (rotular, piloto) mostram a
+    estimativa e so gastam com --sim."""
+    from .category_flow import CategoryFlow
+
+    _setup_logging(verbose)
+    flow = CategoryFlow(nome, _stage_context())
+    try:
+        code = flow.run(
+            passo, sim=sim, ler=ler, arquivo=arquivo, novas=novas, grupo=grupo, ordem=ordem, ensaio=ensaio, forcar=forcar,
+            sem_prever=sem_prever, confirmar=confirmar, compras=compras, sem_conferencia=sem_conferencia,
+        )  # fmt: skip
+    except GeminiError as exc:
+        console.print(f"[red]Interrompido pelo Gemini: {exc}[/red]")
+        console.print("O que ja foi gravado esta no banco; rode o passo de novo para continuar.")
+        raise typer.Exit(code=1) from None
+    except KeyboardInterrupt:
+        console.print("[yellow]Interrompido. Rode o passo de novo para continuar.[/yellow]")
+        raise typer.Exit(code=130) from None
+    if code:
+        raise typer.Exit(code=code)
 
 
 @app.command()
@@ -1249,6 +1316,20 @@ def medir() -> None:
             f"menos de {GOAL_CALLS_PERCENT:g}%",
         )
     console.print(table)
+
+    # fase 7 do plano: as linhas conferidas do piloto de cada categoria nova
+    from . import category_rules
+
+    with context.repository_factory() as repo:
+        pilots = {row.name: category_rules.pilot_rates(repo.pilot_verdicts(row.name)) for row in repo.category_rows()}
+    pilots = {name: rates for name, rates in pilots.items() if rates["total"]}
+    if pilots:
+        table = Table(title="Pilotos de categoria (fase 7): linhas conferidas")
+        for column, justify in (("Categoria", "left"), ("Linhas", "right"), ("Certas em escopo, casamento e preco", "right"), ("Meta", "right")):
+            table.add_column(column, justify=justify)
+        for name, rates in sorted(pilots.items()):
+            table.add_row(name, _count(rates["total"]), _percent(100 * rates["essential"]), f"{100 * category_rules.PILOT_GOAL:.0f}%")
+        console.print(table)
 
 
 @app.command()

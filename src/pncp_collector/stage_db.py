@@ -280,6 +280,16 @@ class StageRepository(DetailRepository):
         query = select(ItemCatalogMatch.descricao_norm).where(ItemCatalogMatch.status != ExtractionStatus.OK)
         return {norm for norm in self.session.scalars(query) if norm in wanted}
 
+    def catalog_unsent(self, norms: Iterable[str]) -> set[str]:
+        """Das descricoes dadas, as que estao na fila do catalogo como `pendente` e sem
+        lote: entraram numa rodada que caiu antes do envio (chave do Gemini recusada no
+        vetor, em 2026-12-08) e tem de ser enviadas de novo."""
+        wanted = set(norms)
+        query = select(ItemCatalogMatch.descricao_norm).where(
+            ItemCatalogMatch.status == "pendente", ItemCatalogMatch.batch_name.is_(None)
+        )
+        return {norm for norm in self.session.scalars(query) if norm in wanted}
+
     def catalog_queue_to_embed(self, model: str) -> list[Any]:
         """(descricao normalizada, descricao) das descricoes da fila do catalogo SEM
         resposta e sem vetor deste modelo. So elas precisam de vetor: a que ja tem
@@ -620,3 +630,199 @@ class StageRepository(DetailRepository):
             ExportRow.compra_key, ExportRow.numero_item, ExportRow.sequencial_resultado,
         )  # fmt: skip
         return list(self.session.scalars(query))
+
+    # --- comando `categoria` (fase 7 do plano) -----------------------------------------
+
+    def category_row(self, name: str, create: bool = False) -> CategoryRow | None:
+        row = self.session.get(CategoryRow, name)
+        if row is None and create:
+            row = CategoryRow(name=name, status=CategoryStatus.RASCUNHO, progress={})
+            self.session.add(row)
+            self.session.flush()
+        return row
+
+    def category_rows(self) -> list[CategoryRow]:
+        return list(self.session.scalars(select(CategoryRow).order_by(CategoryRow.name)))
+
+    def save_category(self, name: str, status: str | None = None, step: str | None = None, data: Mapping[str, Any] | None = None, config_hash: str | None = None) -> CategoryRow:
+        """Grava o estado e o que o passo fechou (`progress[step]`, por cima do que havia
+        nesse passo). Faz commit."""
+        row = self.category_row(name, create=True)
+        if status is not None and status != row.status:
+            row.status = status
+            if status == CategoryStatus.ATIVA:
+                row.activated_at = func.now()
+        if step is not None:
+            row.progress = {**(row.progress or {}), step: {**((row.progress or {}).get(step) or {}), **(data or {})}}
+        if config_hash is not None:
+            row.config_hash = config_hash
+        self.session.commit()
+        return row
+
+    def sieve_descriptions(self, pattern: str) -> list[tuple[str, str, int, bool]]:
+        """As descricoes distintas de `itens` que batem na regex (sintaxe do Postgres):
+        (descricao normalizada, um exemplo, quantos itens, ja tem linha em `item_labels`)."""
+        norm = self.DESCRICAO_NORM_SQL
+        sql = text(
+            f"""
+            with d as (
+                select {norm} as norm, min(i.descricao) as descricao, count(*) as n
+                  from itens i
+                 where i.descricao is not null and i.descricao ~* :pattern
+                 group by 1
+            )
+            select d.norm, d.descricao, d.n, l.descricao_norm is not null
+              from d left join item_labels l on l.descricao_norm = d.norm
+            """
+        )
+        return [tuple(row) for row in self.session.execute(sql, {"pattern": pattern})]
+
+    def labels_without_category(self, pattern: str, name: str, count_only: bool = True) -> int:
+        """Rotulos ja dados na vizinhanca (a regex) SEM a categoria existir: a resposta do
+        rotulador nao traz a chance dela. Rotulo corrigido a mao nao conta. Com
+        `count_only=False`, devolve-os a `pendente` (o rotulo antigo fica na linha ate o
+        novo chegar) e faz commit."""
+        where = (
+            "descricao ~* :pattern and label_status = 'ok' "
+            "and not (coalesce(label_probabilities, '{}'::jsonb) ? :name) "
+            "and coalesce(label_model, '') not like 'manual%'"
+        )
+        params = {"pattern": pattern, "name": name}
+        if count_only:
+            return int(self.session.execute(text(f"select count(*) from item_labels where {where}"), params).scalar() or 0)
+        result = self.session.execute(
+            text(f"update item_labels set label_status = 'pendente', label_attempts = 0, label_error = null where {where}"), params
+        )
+        self.session.commit()
+        return result.rowcount or 0
+
+    def pending_labels(self, pattern: str) -> int:
+        sql = text("select count(*) from item_labels where descricao ~* :pattern and label_status in ('pendente', 'erro')")
+        return int(self.session.execute(sql, {"pattern": pattern}).scalar() or 0)
+
+    def label_unit_cost(self, default: float) -> float:
+        """Custo medio, em dolares, de uma descricao rotulada (rodadas `rotulos_itens`)."""
+        sql = text(
+            "select sum((stats->>'cost_usd')::numeric), sum((stats->>'calls')::numeric) from collection_runs "
+            "where dataset = 'rotulos_itens' and stats ? 'calls' and (stats->>'calls')::numeric > 0"
+        )
+        cost, calls = self.session.execute(sql).one()
+        return float(cost) / float(calls) if cost and calls else default
+
+    def category_labels(self, name: str, pattern: str | None, near: float = 0.2) -> list[tuple[Any, ...]]:
+        """Os rotulos para ler um a um: os da categoria e, na vizinhanca, os que o
+        rotulador quase pos nela. (descricao normalizada, descricao, objeto, rotulo,
+        chance da categoria, quem rotulou)."""
+        sql = text(
+            """
+            select descricao_norm, descricao, objeto, label_category,
+                   (label_probabilities->>:name)::numeric, label_model
+              from item_labels
+             where label_status = 'ok'
+               and (label_category = :name
+                    or (cast(:pattern as text) is not null and descricao ~* :pattern
+                        and (label_probabilities->>:name)::numeric >= :near))
+             order by (label_category = :name) desc, descricao_norm
+            """
+        )
+        return [tuple(row) for row in self.session.execute(sql, {"name": name, "pattern": pattern, "near": near})]
+
+    def correct_labels(self, corrections: Mapping[str, str], model: str) -> int:
+        """Rotulo corrigido a mao: descricao normalizada -> categoria. Faz commit."""
+        from .models import ItemLabel
+
+        done = 0
+        for norm, category in corrections.items():
+            result = self.session.execute(
+                update(ItemLabel)
+                .where(ItemLabel.descricao_norm == norm)
+                .values(
+                    label_category=category,
+                    label_status="ok",
+                    label_confidence=Decimal("1"),
+                    label_interest=Decimal("0") if category == "outros" else Decimal("1"),
+                    label_model=model,
+                    labeled_at=func.now(),
+                )
+            )
+            done += result.rowcount or 0
+        self.session.commit()
+        return done
+
+    def label_state(self) -> tuple[int, datetime | None, dict[str, int]]:
+        """(rotulos `ok`, o mais novo deles, quantos por categoria): o que o treino le."""
+        total, newest = self.session.execute(text("select count(*), max(labeled_at) from item_labels where label_status = 'ok'")).one()
+        by = dict(self.session.execute(text("select label_category, count(*) from item_labels where label_status = 'ok' group by 1")).all())
+        return int(total or 0), newest, {str(k): int(v) for k, v in by.items()}
+
+    def items_to_compare(self, min_interest: float, pattern: str | None, sample_percent: float = 0.0) -> list[tuple[Any, ...]]:
+        """Itens para comparar a previsao de agora com a de um modelo novo: os de
+        interesse (`origem = interesse`), os da vizinhanca da categoria (`peneira`) e,
+        com `sample_percent`, uma amostra do resto (`amostra`). Cada linha: (compra,
+        numero, descricao, objeto, categoria prevista, interesse previsto, origem)."""
+        base = """
+            select i.compra_key, i.numero_item, i.descricao, coalesce(c.objeto, ''), i.predicted_category,
+                   i.predicted_interest, '{origin}'
+              from itens i {sample} join compras c on c.compra_key = i.compra_key
+             where i.descricao is not null and {where}
+        """
+        interest = "(i.predicted_interest >= :limiar or i.predicted_category <> 'outros')"
+        rows = [tuple(r) for r in self.session.execute(text(base.format(origin="interesse", sample="", where=interest)), {"limiar": min_interest})]
+        seen = {(r[0], r[1]) for r in rows}
+        if pattern:
+            sql = text(base.format(origin="peneira", sample="", where="i.descricao ~* :pattern"))
+            for r in self.session.execute(sql, {"pattern": pattern}):
+                if (r[0], r[1]) not in seen:
+                    seen.add((r[0], r[1]))
+                    rows.append(tuple(r))
+        if sample_percent:
+            sql = text(base.format(origin="amostra", sample=f"tablesample system ({float(sample_percent):g}) repeatable (7)", where="true"))
+            for r in self.session.execute(sql):
+                if (r[0], r[1]) not in seen:
+                    seen.add((r[0], r[1]))
+                    rows.append(tuple(r))
+        return rows
+
+    def category_item_examples(self, name: str, limit: int = 100) -> list[tuple[Any, ...]]:
+        """Itens que a previsao pos na categoria: (descricao, objeto, interesse, escopo)."""
+        sql = text(
+            """
+            select i.descricao, coalesce(c.objeto, ''), i.predicted_interest, i.predicted_scope
+              from itens i join compras c on c.compra_key = i.compra_key
+             where i.predicted_category = :name
+             order by md5(i.compra_key || ':' || i.numero_item) limit :limit
+            """
+        )
+        return [tuple(row) for row in self.session.execute(sql, {"name": name, "limit": limit})]
+
+    def category_descriptions(self, name: str, limit: int = 2000) -> list[str]:
+        """Descricoes da categoria para a proposta de catalogo: as rotuladas e, se forem
+        poucas, as dos itens que a previsao pos nela."""
+        rows = list(
+            self.session.scalars(
+                text("select descricao from item_labels where label_status = 'ok' and label_category = :name order by md5(descricao_norm) limit :limit"),
+                {"name": name, "limit": limit},
+            )
+        )
+        if len(rows) < 200:
+            known = {r.lower() for r in rows}
+            more = self.session.scalars(
+                text("select distinct descricao from itens where predicted_category = :name and descricao is not null limit :limit"),
+                {"name": name, "limit": limit},
+            )
+            rows.extend(d for d in more if d.lower() not in known)
+        return rows[:limit]
+
+    def catalog_class_names(self) -> dict[tuple[str, int], str]:
+        return {(tipo, code): name for tipo, code, name in self.session.execute(text("select tipo, class_code, name from catalog_classes"))}
+
+    def pilot_verdicts(self, name: str) -> list[dict[str, Any]]:
+        sql = text("select escopo, casamento, preco, codigo, enriquecida, linha from audit_verdicts where audit = :audit")
+        return [dict(row._mapping) for row in self.session.execute(sql, {"audit": f"piloto:{name}"})]
+
+    def save_pilot_verdicts(self, rows: Sequence[dict[str, Any]]) -> int:
+        from .models import AuditVerdict
+
+        count = upsert(self.session, AuditVerdict, list(rows))
+        self.session.commit()
+        return count

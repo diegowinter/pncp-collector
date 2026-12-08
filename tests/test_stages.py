@@ -155,3 +155,41 @@ def test_linha_igual_nao_e_regravada():
     assert _same(3, 3) and _same(["sem_uf"], ["sem_uf"])
     assert not _same(Decimal("1.0000"), Decimal("1.0001"))
     assert not _same(None, 0) and not _same("a", "b") and not _same([], ["sem_uf"])
+
+
+def test_codificar_reenvia_descricao_presa_na_fila(monkeypatch):
+    """Fase 7: a descricao que entrou na fila do catalogo numa rodada que caiu antes do
+    envio (chave do Gemini recusada) volta a ser enviada, sem entrar de novo na fila."""
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from rich.console import Console
+
+    from pncp_collector.stages.base import Budget, Scope, StageContext
+    from pncp_collector.stages.codificar import CodificarStage
+
+    class Repo:
+        def count_waiting_catalog(self):
+            return 0
+
+        def catalog_unanswered(self, norms):
+            return {"camera corporal x"} & set(norms)
+
+        def catalog_unsent(self, norms):
+            return {"camera corporal x"} & set(norms)
+
+        def average_cost(self, model, default):
+            return 0.001
+
+    @contextmanager
+    def factory():
+        yield Repo()
+
+    context = StageContext(config=SimpleNamespace(gemini_api_key="k"), console=Console(quiet=True), repository_factory=factory)
+    stage = CodificarStage(context)
+    calls = []
+    monkeypatch.setattr(stage, "_plan", lambda repo, scope: ([], {"camera corporal x": {"descricao_norm": "camera corporal x"}}))
+    monkeypatch.setattr(stage, "_save", lambda repo, decisions: 0)
+    monkeypatch.setattr(stage, "_catalog", lambda repo, new, budget, unit, result, retry=False: calls.append((new, retry)) or 0)
+    stage.run(Scope(("camera_corporal",), 0.5), Budget(8, 20))
+    assert calls == [([], True)]

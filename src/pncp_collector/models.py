@@ -798,6 +798,8 @@ class CategoryRow(Base, StampMixin):
     #: md5 do TOML carregado por ultimo (`init-db`); mostra que a definicao mudou
     config_hash: Mapped[str | None] = mapped_column(String(32))
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: fase 7 do plano: o que cada passo do comando `categoria` fechou (passo -> dados)
+    progress: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
 
 
 class PackageReview(Base):

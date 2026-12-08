@@ -9,6 +9,12 @@ esse caminho e levar uma categoria nova até o teste (piloto). Conferir as 100 l
 teste e ligar a categoria de vez ficam para a conferência final (fase 8).
 Custo por categoria: menos de US$ 10 até o teste, com o valor estimado antes.
 
+**Situação (2026-12-08): pronta, falta a conferência final.** Os seis comandos estão
+prontos e testados. A câmera corporal foi refeita por eles (as 16 linhas de antes, mais 2
+de PDFs novos). O drone fez o teste: 96 linhas publicadas em 200 compras, por US$ 1,90;
+para ativar, falta você conferir as linhas (fase 8). A previsão de 1 hora não dá para
+encurtar: medi, e perderia itens.
+
 ## Para começar (agente)
 
 - Ler, nesta ordem: `CLAUDE.md` (raiz), `ESTADO.md`, este arquivo, `CONTRATOS.md`,
@@ -78,6 +84,30 @@ cada uma está. Um passo não roda se o anterior não fechou.
 5. **Modelo de escopo por categoria** (fase 3): no começo só as regras do arquivo; as
    decisões da etapa 7 no piloto e na carga viram treino depois.
 6. **README reescrito**: a seção "Acrescentar uma categoria" passa a ser estes seis passos.
+
+## Situação das entregas (2026-12-08)
+
+| # | Entrega | Situação |
+|---|---|---|
+| 1 | Os seis comandos, retomáveis | **feita** (`category_rules.py`, `category_flow.py`), com teste |
+| 2 | Treino sem surpresa | **feita**: `treinar --ensaio` no drone rodou de verdade (candidato comparado em cerca de 410 mil itens, 0 mudanças, trava aprovou); o caminho do candidato recusado só em teste automático |
+| 3 | Previsão mais curta | **medida e não adotada**: fora do conjunto curto mudam 284 de 217.647 itens da amostra (cerca de 14 mil no banco) |
+| 4 | Lista de conferência nascendo no piloto | **feita**: CSV das 100 linhas, leitura de volta e tabela no `medir`, testadas com CSV de exemplo |
+| 5 | Escopo por categoria | só as regras do arquivo (já era assim); linhas conferidas virarem rótulo de escopo fica proposto |
+| 6 | README reescrito | **feita** |
+
+Desvios e números no diário do `ESTADO.md` (entrada da fase 7).
+
+## Metas: resultado (2026-12-08)
+
+| Medida | Resultado |
+|---|---|
+| Arquivos Python editados para entrar uma categoria | 0 (`git diff` da categoria de teste: só `categories/drone_rpas.toml`) |
+| Scripts avulsos por categoria | 0 |
+| `camera_corporal` refeita pelo caminho novo | feita: as 16 linhas de antes continuam; 18 com os 6 PDFs novos |
+| `drone_rpas` de `criar` a `piloto` só com os comandos | feita; estado `piloto` |
+| Custo até o fim do piloto | US$ 1,90 no drone e US$ 0,01 na câmera (estimado antes: 1,73 e 0,02) |
+| Linhas do piloto certas (90%) e `ativar` do drone | fase 8 |
 
 ## Metas
 

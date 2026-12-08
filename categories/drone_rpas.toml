@@ -19,6 +19,8 @@ patterns = [
 ]
 
 [catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+comparison_fallback = "drone_rpas"
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
 classes = [
@@ -43,3 +45,9 @@ servico = '(mapeamento|captac|levantamento|voos?\y|video ?clipe|transmiss|filmag
 
 [scope.contains]
 servico = '\ydiarias? (de )?drone|utilizando drones?|\+ drone|voo de drone|realizado com|captacao com drone|aereas com drone'
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "drone_rpas"
+label = "Drone rpas"

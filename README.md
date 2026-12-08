@@ -338,74 +338,61 @@ conjunto de treino inteiro (~88 mil descrições) custa US$ 7 a 11 ao preço med
 
 ### Acrescentar uma categoria
 
-Feito pela primeira vez em 2026-12-05 com `camera_corporal` (câmera corporal, comprada ou
-locada), pedida porque o item aparece nos planos do PLASEG. O caminho, do começo ao fim:
+Desde a fase 7 do plano (2026-12-08) uma categoria entra por **seis comandos**, sem editar
+código. O que a define mora num arquivo só, `categories/<nome>.toml` (formato em
+`docs/plano_pipeline/CONTRATOS.md`, seção 7); o estado dela (`rascunho`, `rotulada`,
+`treinada`, `piloto`, `ativa`) e o que cada passo fechou ficam na tabela `categories`. O
+`status` mostra em que passo cada categoria está.
 
-Desde a fase 0 do plano (2026-12-05) a categoria é definida num arquivo só,
-`categories/<nome>.toml` (formato em `docs/plano_pipeline/CONTRATOS.md`, seção 7; o módulo
-`categories` carrega e confere). `item_rules.CATEGORIAS`, `SIEVE_PATTERN`, `CATEGORY_RULES` e
-`triage_rules.GRUPOS` são montados desses arquivos e não se editam no código. O estado da
-categoria (`rascunho` ... `ativa`) fica na tabela `categories`; o `init-db` insere como
-`rascunho` a que tem arquivo e ainda não tem linha.
+```
+uv run pncp-collector categoria <nome> criar --grupo <grupo da capa>
+uv run pncp-collector categoria <nome> rotular
+uv run pncp-collector categoria <nome> treinar
+uv run pncp-collector categoria <nome> catalogo
+uv run pncp-collector categoria <nome> piloto
+uv run pncp-collector categoria <nome> ativar
+```
 
-1. **Critério.** No arquivo da categoria, `[criterion]`: o que entra (`includes`) e o que
-   não entra (`excludes`), e `order` antes de `outros`. Ajustar o critério das categorias
-   vizinhas para apontarem para a nova (ali, `equip_ti`, `equip_comunicacao`,
-   `servico_seguranca` e `outros`).
-2. **Peneira.** Os nomes do item em `[sieve] patterns`, com plural e apelidos, e a
-   vizinhança que confunde (ali, câmera de ação e câmera portátil), que vira negativo difícil.
-3. **Capa.** `cover_group` com um dos grupos de `categories/_cover_groups.toml`; a carga
-   recusa categoria sem grupo. Não é preciso triar de novo: a capa só prioriza.
-4. **Rótulos.** `triar-itens --padrao '<regex>'` rotula só a vizinhança: as descrições de
-   `itens` que batem na regex e não estão em `item_labels` entram na fatia `ativo`, e as que
-   já tinham rótulo são rotuladas de novo, porque o rótulo antigo foi dado sem a categoria
-   existir. Não semeia a peneira inteira (em 2026-11-23 eram 97 mil descrições sem rótulo).
-   Ler os rótulos da categoria nova antes de treinar: são poucos.
-5. **Regra por texto, se a categoria for pequena.** Com poucos exemplos o classificador erra
-   para os dois lados. Na câmera corporal, com 20 descrições: em validação cruzada ele
-   reconheceu 9 de 19 que não tinha visto; e, pelo peso que `class_weight=balanced` dá à
-   classe rara, marcou 47 itens à toa no banco ("body" de enxoval de bebê, câmera de CFTV,
-   dock station). Rotular mil vizinhos como negativo baixou para 12, não para zero.
-   Por isso a categoria pequena é decidida **só** pela regra de texto (tabela `[rule]` do
-   arquivo dela, que vira `item_rules.CATEGORY_RULES`): o nome inequívoco do item, o começo de descrição que
-   denuncia acessório ("estação base para câmeras corporais") e o começo de descrição
-   genérica ("Câmera Vídeo"), que vale quando o objeto da compra traz o nome. Na previsão
-   (`item_classifier.decide_prediction`): se a regra bate, grava a categoria, interesse 1 e,
-   como confiança, a chance que o modelo deu a ela; se não bate, o modelo não pode escolher
-   essa categoria, e a chance que ele deu a ela é repartida entre as outras. Medir a regra
-   contra todos os rótulos antes de ligar (na câmera: 20 de 20, sem falso, em 110 mil
-   rótulos). Quando a categoria tiver exemplos bastantes para o modelo aprender, basta tirar
-   a tabela `[rule]` do arquivo.
-6. **Treino e previsão.** Copiar `models/` para `models/backup-<model_id>`, depois
-   `treinar-itens` e `prever-itens`. O modelo muda de identificador, então a previsão refaz
-   o banco inteiro (63 min para 9,9 milhões de itens); comparar o interesse antes e depois
-   e **ler os itens que caíram na categoria nova** antes de seguir: foi essa leitura que
-   mostrou os 47 falsos.
-7. **Coleta.** `detalhar` (passos C, A e D) pega sozinho os itens que passaram a ter
-   interesse; as fases 6 a 8 seguem a fila normal.
-8. **Escopo (desde 2026-12-06).** No `[scope]` do arquivo, dizer a natureza que a categoria
-   quer: `nature = "aquisicao"` (só compra), `"locacao"` (só aluguel), `"ambos"` ou
-   `"servico"` (categoria que é serviço por natureza). O item nunca é descartado por ser
-   locação, seguro ou peça: fica marcado em `itens.predicted_scope`, e a categoria só
-   leva adiante a natureza que quer. As regras gerais (unidade "mês", descrição que começa
-   por "seguro", "locação", "serviço de") já valem para toda categoria
-   (`categories/_scope.toml`); no arquivo da categoria entram só as dela: piso de preço
-   (`min_estimated_price`), os nomes do bem no título da compra (`object_nouns`: liga a
-   regra "locação de <bem>" pelo objeto e a unidade de tempo como locação; só para bem que
-   pode ser alugado), começos de descrição que denunciam peça ou acessório
-   (`[scope.starts]`), o contexto exigido quando o bem é comum fora da segurança pública
-   (`[scope.context]`: bicicleta, uniforme, capacete) e o que não é da categoria mesmo
-   quando o modelo a escolhe (`[exclusion]`). Medir cada regra nos rótulos antes de ligar e rodar
-   `avulsos/fase3/simula.py` (só lê) para ver o efeito. O modelo de escopo só vale para
-   categoria com ao menos 300 exemplos rotulados de cada lado (`scope_labels`); hoje,
-   só `viatura`. Mudar regra refaz a previsão do banco inteiro no próximo `atualizar`.
-   Formato em `docs/plano_pipeline/CONTRATOS.md`, seções 7 e 11.
+Um passo não roda se o anterior não fechou. Todo passo pode ser rodado de novo: faz só o
+que falta e nunca volta o estado atrás (rodar `rotular` numa categoria ativa não a
+desativa). Os dois passos pagos (`rotular` e `piloto`) mostram a estimativa e só gastam
+com `--sim`. Os arquivos que os passos gravam ficam em `data/export/categorias/<nome>/`.
 
-Na câmera corporal: 1.330 descrições rotuladas por US$ 0,17 (219 da vizinhança do nome e
-1.111 de "body", "câmera", "câmera vídeo" e dock station), 20 delas da categoria. Cinco
-rótulos foram corrigidos à mão: o Jev marcou `outros` numa bodycam descrita com o nome de
-catálogo "câmera PTZ" e marcou câmera corporal em quatro descrições curtas ("câmera wbc",
-"camera vhd"). Em categoria nova, os rótulos dela se leem um a um.
+| Passo | O que faz | O que você faz | Custo |
+|---|---|---|---|
+| `criar` | Na primeira vez, gera o arquivo da categoria a partir de um modelo. Com o critério e a peneira preenchidos, mostra quantos itens do banco a peneira pega e grava 50 exemplos (`peneira_exemplos.csv`) | escreve o critério (`[criterion]`), a peneira (`[sieve]`) e a natureza (`[scope]`) | grátis |
+| `rotular` | Conta a vizinhança da peneira: descrições sem rótulo e rótulos dados antes de a categoria existir. Com `--sim`, manda ao rotulador. Grava `rotulos.csv` com os rótulos da categoria e os da vizinhança que quase caíram nela. `rotular --ler` lê as correções e fecha o passo | lê os rótulos um a um e escreve a categoria certa na coluna `correcao` | centavos (US$ 0,17 na câmera corporal) |
+| `treinar` | Diz quem decide a categoria: o modelo ou a regra de texto (`[rule]`), pela quantidade de descrições rotuladas (menos de 40: regra). Se há rótulo novo, treina um modelo **candidato**, compara com o atual e só troca se o acerto na lista de conferência humana não cair e nenhuma categoria ativa perder mais de 1% dos itens. Depois prevê o banco e grava exemplos (`treino_exemplos.csv`) | olha os exemplos | grátis; a previsão do banco leva cerca de 1 h |
+| `catalogo` | Propõe as classes do catálogo federal (por semelhança de texto com as descrições da categoria), os atributos que o código não pode contradizer e os tipos de comparação, e grava no arquivo o que faltar. `catalogo --confirmar` fecha o passo | confere a lista no arquivo | grátis |
+| `piloto` | Escolhe até 200 compras da categoria, mostra o que falta e quanto custa e, com `--sim`, roda nelas as etapas `pdfs`, `casar` e `codificar`, dentro do teto de gasto. Quando tudo voltou, grava o funil (`funil.csv`), todas as linhas (`linhas.csv`) e 100 linhas para conferir (`linhas_conferencia.csv`). `piloto --ler` lê a conferência | confere as 100 linhas (`ok` ou o problema, em escopo, casamento e preço) | poucos dólares, estimado antes |
+| `ativar` | Marca a categoria como ativa: o próximo `atualizar` leva a carga inteira dela. Só ativa com 90% das linhas conferidas certas em escopo, casamento e preço (ou com `--sem-conferencia`) | decide | o da carga, estimado pelo piloto |
+
+O que saber antes de começar:
+
+- **O piloto não mexe na tabela final.** As linhas dele vão só para os arquivos do piloto.
+  A categoria entra na tabela de exportação quando for ativada.
+- **O piloto pode levar mais de um dia.** O Gemini devolve em até 24 h, e o teto de gasto
+  do dia vale. `piloto --sim` de novo continua de onde parou.
+- **Categoria pequena é decidida por regra de texto.** Com poucas descrições rotuladas o
+  classificador erra para os dois lados (na câmera corporal, com 20: reconhecia 9 de 19 e
+  marcava 47 itens à toa). O `treinar` para e pede a tabela `[rule]` do arquivo: o nome
+  inequívoco do item (`name`), o começo de descrição que denuncia acessório (`accessory`)
+  e o começo genérico que só vale se o objeto da compra traz o nome (`generic`). Ele mede
+  a regra contra todos os rótulos.
+- **Rótulo de categoria nova se lê um a um.** Na câmera corporal o rotulador errou 5 de 24.
+- **Arquivo novo de categoria muda as regras:** o próximo `atualizar` refaz a previsão do
+  banco inteiro (cerca de 1 h, sem custo). Medido em 2026-12-08: prever só a vizinhança da
+  categoria e os itens que já eram de interesse **não** dá o mesmo resultado (perderia
+  cerca de 14 mil itens que mudam de categoria no resto do banco); a previsão é a completa.
+- **Escopo.** No `[scope]` do arquivo, a natureza que a categoria quer: `aquisicao`,
+  `locacao`, `ambos` ou `servico`. Locação, seguro e peça nunca são descartados: ficam
+  marcados no item. As regras gerais já valem para toda categoria
+  (`categories/_scope.toml`); no arquivo entram só as dela (piso de preço, nomes do bem no
+  título da compra, começos de descrição de peça, contexto exigido, exclusões). Formato em
+  `docs/plano_pipeline/CONTRATOS.md`, seções 7 e 11.
+- **Atributos do catálogo.** O `catalogo` só propõe atributo que aparece em ao menos 30%
+  das descrições e 30% dos itens da família. Os leitores de atributo foram escritos para
+  viatura e não letal; em outra categoria leem outra coisa. Na dúvida, nenhum.
 
 ## Classificador local de itens (fase 5)
 

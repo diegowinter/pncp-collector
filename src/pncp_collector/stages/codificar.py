@@ -87,6 +87,8 @@ class CodificarStage(Stage):
             waiting = repo.count_waiting_catalog()
             queued = repo.catalog_unanswered(to_classify)
             new = sorted((row for norm, row in to_classify.items() if norm not in queued), key=_stable)
+            # na fila e nunca enviada (rodada que caiu entre a fila e o envio): vai de novo
+            unsent = repo.catalog_unsent(to_classify)
             unit = repo.average_cost(ItemCatalogMatch, DEFAULT_DESCRIPTION_COST)
             affordable = budget.affordable(unit) if self.config.gemini_api_key else 0
             result.details["pending_before"] = {"decisions": len(decisions), "to_classify": len(to_classify), "waiting": waiting}
@@ -94,7 +96,7 @@ class CodificarStage(Stage):
                 result.stopped = STOPPED_BUDGET
                 result.details["not_sent"] = {"descriptions": len(to_classify), "estimated_usd": round(len(to_classify) * unit, 2)}
             if waiting or (to_classify and affordable > 0):
-                collected = self._catalog(repo, new[:affordable] if affordable > 0 else [], budget, unit, result)
+                collected = self._catalog(repo, new[:affordable] if affordable > 0 else [], budget, unit, result, retry=bool(unsent) and affordable > 0)
                 if affordable > 0 and len(new) > affordable:
                     result.stopped = STOPPED_BUDGET
                 if collected:
@@ -110,7 +112,7 @@ class CodificarStage(Stage):
             repo.commit()
         return len(decisions)
 
-    def _catalog(self, repo: Any, new: list[dict[str, Any]], budget: Budget, unit: float, result: StageResult) -> int:
+    def _catalog(self, repo: Any, new: list[dict[str, Any]], budget: Budget, unit: float, result: StageResult, retry: bool = False) -> int:
         """Coleta o lote do catalogo que ja voltou e envia as descricoes novas. Devolve
         quantas respostas foram gravadas."""
         classifier = CatalogClassifier(self.config, self.console, repository_factory=self.context.repository_factory)
@@ -120,9 +122,10 @@ class CodificarStage(Stage):
             for name, rows in repo.pending_catalog_batches().items():
                 classifier._collect(client, repo, name, rows, stats)
             answered, actual = stats.answered, stats.cost_usd
-            if new:
-                repo.seed_catalog_descriptions(new)
-                repo.commit()
+            if new or retry:
+                if new:
+                    repo.seed_catalog_descriptions(new)
+                    repo.commit()
                 classifier._embed_classes(client, repo, stats, progress)
                 self._embed_queue(classifier, client, repo, stats)
                 classifier._submit(client, repo, stats, progress)

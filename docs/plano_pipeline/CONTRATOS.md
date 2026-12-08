@@ -20,7 +20,8 @@ um nível de confiança e, quando fica fraca, o motivo; e a tabela final leva av
 (seção 13). A fase 6 pôs em vigor, **em parte**, o **código conferido**: o código do
 catálogo que contradiz a descrição cai para o genérico do tipo, com aviso, e toda linha
 leva o tipo de comparação (seção 14); a escolha do código por modelo pago foi medida e
-recusada. O que continua como **proposta** é o comando `categoria`.
+recusada. A fase 7 pôs em vigor o comando **`categoria`**: seis passos que levam uma
+categoria nova do arquivo dela até a tabela final, sem programar (seção 15).
 Você não precisa ler o resto, a não ser que queira opinar em algum nome.
 
 ## Detalhe (para o agente)
@@ -128,6 +129,7 @@ Quem roda: `stages.run_pipeline(context, only, until)`; o banco das etapas é
 **`categories`** (`em vigor desde a fase 0`; ORM `models.CategoryRow`, valores em
 `models.CategoryStatus`): `name` (pk), `status` (`rascunho`, `rotulada`, `treinada`,
 `piloto`, `ativa`, `pausada`), `config_hash` (md5 do TOML carregado), `activated_at`,
+`progress` (jsonb, fase 7: o que cada passo do comando `categoria` fechou; seção 15),
 carimbos. A definição mora no TOML; a tabela guarda só o estado. `outros` não entra.
 Estado inicial pela migração `014_categorias_iniciais.sql`: `ativa` em `viatura`,
 `arma_nao_letal` e `camera_corporal`; `treinada` nas outras doze. O `init-db` chama
@@ -554,8 +556,13 @@ que anda durante a leitura.
 ### 9. Comandos
 
 `em vigor desde a fase 1`: `atualizar [--ate ETAPA | --so ETAPA]`, `status` (o funil),
-`medir`, `exportar [--saida PASTA]`. `proposto` (fase 7): `categoria <nome>
-criar|rotular|treinar|catalogo|piloto|ativar`.
+`medir`, `exportar [--saida PASTA]`. `em vigor desde a fase 7`: `categoria <nome>
+criar|rotular|treinar|catalogo|piloto|ativar` (seção 15), com `--sim` (autoriza o gasto
+estimado de `rotular` e `piloto`), `--ler [--arquivo CSV]` (`rotular`: correções;
+`piloto`: linhas conferidas), `--novas` (`rotular`), `--grupo` e `--ordem` (`criar`),
+`--ensaio`, `--forcar` e `--sem-prever` (`treinar`), `--confirmar` (`catalogo`),
+`--compras N` (`piloto`), `--sem-conferencia` (`ativar`). O `status` ganhou a tabela
+"Categorias" (estado, próximo passo, piloto).
 
 Os comandos de antes do pipeline (`atas`, `contratos`, `detalhar`, `limiar`, `triar`,
 `triar-itens`, `treinar-itens`, `prever-itens`, `baixar-arquivos`, `extrair-itens`,
@@ -976,3 +983,81 @@ enriquecida gerada pela etapa. **Ainda proposto:** chave única por descrição 
 específica + categoria); descrição específica escolhida entre PDF e PNCP; catálogo
 atualizado.
 
+### 15. Categoria nova por comando (`em vigor desde a fase 7`)
+
+Regras puras em `category_rules.py`; quem executa é `category_flow.CategoryFlow`; as
+consultas estão no fim de `stage_db.py`. Comando: `categoria <nome> <passo>`.
+
+- **Passos e estados.** `criar`, `rotular`, `treinar`, `catalogo`, `piloto`, `ativar`.
+  Estado em `categories.status`: `rotular` deixa `rotulada`, `treinar` deixa `treinada`,
+  `piloto` deixa `piloto`, `ativar` deixa `ativa`. `criar` e `catalogo` não mudam o
+  estado: fecham em `progress`. O estado nunca volta atrás (`category_rules.advanced`).
+  Trava de cada passo em `category_rules.blocked`: `rotular` pede `criar` fechado (ou
+  estado acima de `rascunho`); `treinar` pede `rotulada`; `catalogo` e `piloto` pedem
+  `treinada`; `piloto` pede também `progress.catalogo.confirmed_at`; `ativar` pede
+  `piloto`.
+- **`categories.progress`** (jsonb, migração 019): passo -> dados.
+  `criar`: `closed_at`, `sieve_items`, `sieve_descriptions`.
+  `rotular`: `closed_at`, `corrections`, `labels`.
+  `treinar`: `closed_at`, `model_id`, `decides` (`modelo` ou `regra`), `retrained`; no
+  retreino, `candidate`, `gate_ok`, `reasons`, `moves` (categoria -> [antes, saíram,
+  entraram]), `sample`, `sample_changed`; `last_try` quando o candidato foi recusado ou
+  era ensaio.
+  `catalogo`: `proposed_at`, `classes` ([tipo, classe, fração]), `attributes`,
+  `confirmed_at`, `confirmed_hash`.
+  `piloto`: `compra_keys` (as compras sorteadas, fixas depois da primeira rodada),
+  `total_compras`, `started_at`, `estimated_usd` (a primeira estimativa), `cost_usd` (o
+  que as rodadas do piloto registraram), `waiting`, `stopped`, e, fechado: `closed_at`,
+  `prices`, `published`, `funnel`, `files`, `load_estimate_usd`; depois da conferência,
+  `verdicts`, `essential`, `verdicts_at`.
+  `ativar`: `closed_at`, `unchecked`, `essential`.
+- **Arquivos dos passos:** `data/export/categorias/<nome>/` (`PNCP_EXPORT_DIR`):
+  `peneira_exemplos.csv`, `rotulos.csv` (colunas `descricao_norm`, `descricao`, `objeto`,
+  `rotulo`, `chance_da_categoria`, `quem_rotulou`, `correcao`), `treino_exemplos.csv`,
+  `funil.csv`, `linhas.csv` (formato do `exportar`), `linhas_conferencia.csv`. CSV com
+  `;` e BOM, para abrir no Excel.
+- **Rótulo dado sem a categoria existir** = linha de `item_labels` na vizinhança (a
+  peneira da categoria) cujo `label_probabilities` não tem a chave da categoria
+  (`stage_db.labels_without_category`). Rótulo corrigido à mão: `label_model =
+  manual-<data>`, confiança 1; nunca é enviado de novo.
+- **Modelo ou regra** (`category_rules.decider`): menos de 40 descrições rotuladas
+  (`MIN_MODEL_EXAMPLES`) pede `[rule]` no arquivo; sem ela, `treinar` para. Com `[rule]`
+  no arquivo quem decide é sempre a regra (a nota avisa quando já dá para tirá-la).
+- **Trava do treino** (`category_rules.train_gate`): o modelo candidato (treinado em
+  `models/candidato/`) só entra se o acerto na lista de conferência humana não cair e
+  nenhuma categoria `ativa` perder mais de 1% dos itens (`MAX_ACTIVE_LOSS`), comparando a
+  previsão gravada com a do candidato nos itens de interesse e na vizinhança da peneira
+  (`stage_db.items_to_compare`). Recusado, o modelo atual fica. Aceito, o atual é copiado
+  para `models/backup-<model_id>/`. `--ensaio` treina e compara sem trocar.
+- **Previsão curta: medida e não adotada** (`avulsos/fase7/mede_previsao_curta.py`): a
+  previsão depois de um retreino é a do banco inteiro.
+- **Proposta de catálogo.** Classe = a do item do catálogo mais parecido por palavras
+  (TF-IDF, `category_flow.class_votes`), com ao menos 5% das descrições; atributo só com
+  30% das descrições e 30% dos itens da família; tipos = um por classe da família mais
+  `<categoria>_outro`, ou um tipo único com o nome da categoria quando a família tem uma
+  classe. `category_rules.catalog_toml` escreve só o que falta e nunca num arquivo que já
+  tem `comparison_fallback` ou `[[comparison_types]]`. Classe proposta leva
+  `confidence = "proposta"`.
+- **Piloto.** `Scope((categoria,), limiar, compra_keys)`: até 200 compras
+  (`PILOT_COMPRAS`) com preço-alvo dentro do escopo, por sorteio estável (md5 da chave).
+  Roda `pdfs`, `casar` e `codificar` com o teto de gasto de `settings`. **Não roda a
+  `publicar`** (que deixaria `export_rows` e `price_status` só com as linhas do piloto):
+  o destino de cada preço é calculado em memória (`PublicarStage.outcomes`) e vai para os
+  arquivos. A rodada de etapa do piloto é gravada em `collection_runs` como
+  `etapa:<nome>` com `stats.stopped = piloto:<categoria>`, `stats.pilot` e
+  `stats.pilot_stopped` (o motivo de verdade): conta no teto de gasto e **não** conta
+  como "última rodada de casamento" das categorias ativas (`last_match_start` só aceita
+  `stopped` vazio ou `teto`). O piloto fecha quando não há arquivo por baixar, por enviar
+  ou esperando o Gemini, preço em aberto para o modelo, pedido esperando, descrição por
+  classificar nem decisão por gravar.
+- **Conferência do piloto.** `linhas_conferencia.csv`: até 100 linhas publicadas
+  (`PILOT_LINES`), `id` `P001`..., a chave do preço, o que o revisor lê e as colunas da
+  resposta, as mesmas da auditoria B (`escopo`, `casamento`, `preco`, `codigo`,
+  `enriquecida`, `linha`, `obs`). `piloto --ler` grava em `audit_verdicts` com `audit =
+  piloto:<categoria>`, `stratum = piloto`, `weight = 1`; só entra a linha com os três
+  quesitos essenciais respondidos. `ativar` pede ao menos 90% (`PILOT_GOAL`) das linhas
+  conferidas com os três `ok`, ou `--sem-conferencia`. O `medir` imprime a tabela
+  "Pilotos de categoria".
+- **Modelo de escopo da categoria nova:** só as regras do arquivo (`[scope]`), como toda
+  categoria com menos de 300 exemplos de cada lado. Transformar as linhas conferidas do
+  piloto em `scope_labels` continua `proposto`.
