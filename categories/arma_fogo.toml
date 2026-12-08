@@ -33,3 +33,23 @@ classes = [
     { tipo = "material", class_code = 10799, confidence = "alta" },  # PISTOLA
     { tipo = "material", class_code = 11747, confidence = "alta" },  # RIFLES
 ]
+
+[exclusion]
+# Descricao que nao e arma de fogo mesmo quando o modelo a escolhe (conferencia por
+# subagentes de 2026-12-07): pistola de pintura, "calibre" de sonda e agulha, alvo.
+# Texto sem acento e em minusculas; `starts` vale no comeco da descricao.
+starts = '(pistolas? (de |para )?(pintura|cola|pulveriz|silicone|ar quente|solda|retoque|aplicadora|ar\y)|ki?t pistola|calibre: |material: polivinil|sondas?\y|agulhas?\y|alvos?\y|coletor|odor|esguicho)'
+
+[scope]
+# So a compra da arma; peca, acessorio e curso ficam marcados no item (fase 3).
+nature = "aquisicao"
+
+[scope.starts]
+# Peca e acessorio avulso (o catalogo federal nomeia "MOLA PARA ARMAS DE FOGO").
+peca = '(pecas?|molas?|extrator(es)?|percussor(es)?|alcas?|coronhas?|conjunto d[aeo] (coronha|ferrolho|gatilho|mira|cano)|armadilha|eixos?|adaptador(es)?|supressor(es)?|porta[ -]|coldres?|carregador(es)?|canos?|ferrolhos?|gatilhos?|miras?|lunetas?|red dot|kit (de )?limpeza|bandoleiras?)\y'
+servico = '(contratacao d[eo] instrutor|instrutor)'
+
+[scope.contains]
+# Nome de classe do catalogo para peca ("PINO PARA ARMAS DE FOGO - IDENTIFICACAO: ...",
+# "BLOCO DE TRANCAMENTO DA PISTOLA - MARCA: TAURUS"): amostra nova de 2026-12-07.
+peca = '\w+ para armas de fogo - |d[ao] (pistola|espingarda|fuzil|carabina|revolver)( -)? marca'

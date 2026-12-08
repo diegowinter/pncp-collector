@@ -17,8 +17,17 @@ linhas: as que saíram são locação que estava sendo entregue como compra. Sem
 compra, mas só quando o item não diz nada e o título fala em locação do próprio bem da
 classe ("locação de veículos"). Onze subagentes conferiram 1.020 itens de 11 classes sem
 ver a decisão do sistema: dos 516 itens tirados, 2 eram compra de verdade; a regra do
-título acertou 155 de 155. Achado para as fases finais: nas outras classes, cerca de 1 em
-cada 5 itens que seguem é peça avulsa ou serviço, não a compra do bem.
+título acertou 155 de 155.
+**Terceira rodada (2026-12-07, a seu pedido): as outras classes.** Dois grupos de
+subagentes conferiram cerca de 1.900 itens das classes fora de viatura. Peça avulsa,
+acessório, curso e serviço agora ficam marcados. Bicicleta, uniforme e capacete só seguem
+quando o item ou o título da compra falam de segurança pública (antes, 5 em cada 100
+bicicletas e 18 em cada 100 uniformes eram da classe). Depois das regras, na amostra
+nova: drone 100, arma de fogo 94, TI 89, munição 87, não letal 80, capacete e colete 78
+em cada 100; compras certas tiradas por engano: 2 em 838. **Seguem fracas:** uniforme
+(50), bicicleta (33) e comunicação (38, número que conta como erro o celular comum, que
+você decidiu que entra). Viatura não mudou. Nenhuma dessas classes está ligada na
+entrega hoje, fora não letal e câmera corporal.
 **Dois pontos abaixo do plano:** arma não letal foi de 75 para 79 em cada 100 (meta 90): o
 que sobra é descrição genérica ("arma não letal", "granada"), que só o PDF resolve. E os
 PDFs que deixam de ser lidos ficaram em 35% (meta 40%). Os dois são revistos na
@@ -104,6 +113,8 @@ opção marcada como padrão.
 | 2026-12-06 | O escopo deve servir a todas as classes, não só a viatura e não letal; o ajuste fino das outras fica para as fases finais |
 | 2026-12-07 | Aplicar o escopo no banco inteiro (regravar a previsão de 10,9 milhões de itens) e publicar, sem etapa paga |
 | 2026-12-07 | Segunda rodada da fase 3: testar a regra pelo título da compra, com amostras maiores e de outras classes conferidas por subagentes Sonnet, e reaplicar no banco |
+| 2026-12-07 | Ajustar agora as outras classes (todas), e não nas fases finais: a base inteira vai ser rodada de novo de qualquer jeito |
+| 2026-12-07 | Celular comum (smartphone de qualquer setor do órgão) entra na classe de comunicação |
 
 ## 2. Diário técnico (para o agente)
 
@@ -121,6 +132,70 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
+
+### 2026-12-07, fase 3, sessão ajuste das outras classes
+- Entregue (commit `feat(classificar): ajusta o escopo das outras classes ...`):
+  1. Contexto exigido (`[scope.context]`, `scope_source = regra:contexto`, escopo
+     `outro`): `requires` tem de aparecer na descrição do item ou no objeto da compra;
+     `when` limita a exigência. Ligado em `bicicleta`, `vestuario_operacional` e no
+     capacete de `protecao_balistica`. O item fica marcado, não vai para `outros`.
+  2. Peça, acessório e serviço por começo de descrição (`[scope.starts]`,
+     `[scope.contains]`) em `arma_fogo`, `municao`, `drone_rpas`, `equip_comunicacao`,
+     `equip_ti`, `protecao_balistica`, `bicicleta`, `camera_corporal`. Curso, turma e
+     treinamento entraram no `servico` geral (`_scope.toml`).
+  3. `[exclusion]` novo em `arma_fogo`, `drone_rpas`, `equip_comunicacao`, `equip_ti`,
+     `protecao_balistica`, `vestuario_operacional`; ampliado em `arma_nao_letal`.
+  4. Scripts: `amostra_classes.py` (com `--regras`, piloto de regra antes de reaplicar),
+     `confere_classes.py` (`--regras`, `--banco`), `recupera_amostra.py`.
+- Medido:
+  - Amostra 1 (`conferencia_classes/`, 1.108 itens que passavam, 1.008 respostas; dois
+    subagentes pararam em 50 de 100). Compra do bem da categoria, antes → depois (banco
+    reaplicado, entre os que seguem): arma_fogo 76% → 100%; arma_nao_letal 73% → 83%;
+    bicicleta 5% → 50% (8 seguem); camera_corporal 69% → 75%; drone_rpas 76% → 99%;
+    equip_comunicacao 52% → 64%; equip_ti 76% → 89%; municao 79% → 82%;
+    protecao_balistica 65% → 92%; vestuario_operacional 18% → 57%. Certos perdidos: 3 de
+    498. As regras foram escritas olhando esta amostra.
+  - Amostra 2 (`conferencia_classes2/`, 919 itens novos, sorteados depois das regras: o
+    que sairia e o que ficaria; 838 recuperados, ver armadilhas). Entre os que seguem:
+    arma_fogo 94%, arma_nao_letal 80%, bicicleta 33% (9), camera_corporal 75% (4),
+    drone_rpas 100%, equip_comunicacao 38%, equip_ti 89%, municao 87%,
+    protecao_balistica 78%, vestuario_operacional 50%. Entre os 362 que saem: 2 certos
+    perdidos ("capacete com adesivação institucional", "projéteis 38SPL treina").
+    Três ajustes vieram desta amostra (tirar "processador" das peças de TI, nome de
+    classe de peça de arma, aro infantil em bicicleta): ela também ficou um pouco otimista.
+  - `medir` (`medir_depois3.log`): viatura 96,3% e 12 de 1.617 (iguais); não letal 79,2%
+    → 80,6% (170 de 183 passam; 0 de 137 derrubadas); B certas que saíram 1 de 660;
+    `export_rows` 8.990 (igual); PDFs evitados 35,1% → 35,5%; preços-alvo 33.008 →
+    32.907. Itens de interesse 184.898 → 179.193. Sem previsão: 0. Testes: 385 → 388.
+  - Conferência antiga (`confere_respostas.py --banco`): viatura igual; nas outras, 6
+    "compra que saiu" em 167 por `regra:contexto` (4 delas `nao_sei` de categoria).
+- Desvios do plano:
+  - O ajuste das outras classes era das fases finais; o Diego pediu agora.
+  - Celular: a regra de contexto foi escrita e retirada. Os subagentes divergiram (24
+    "da categoria", 19 "não sei" em 43) e o Diego decidiu que celular comum entra. Os
+    38% e 64% de `equip_comunicacao` contam o celular genérico como erro ou dúvida.
+  - Câmera fixa ("Câmera Vídeo tipo: domo") em compra de bodycam ficou passando: é nome
+    de classe do catálogo usado para a câmera corporal.
+  - Contexto não usa o órgão comprador (não está em `compras`): bicicleta genérica de
+    compra da Guarda cujo objeto não cita a Guarda fica `outro`.
+- Contratos alterados: seção 4 (`regra:objeto`, `regra:contexto` em `scope_source`);
+  seção 7 (`[scope.context]`); seção 11 (passo 4a).
+- Fica para a conferência final:
+  - `vestuario_operacional` (50%), `bicicleta` (33%), `protecao_balistica` (78%): o que
+    sobra é uniforme civil que cita "defesa civil" ou "trânsito", colete de
+    identificação, capacete de moto em compra de patrulhamento. Passa por rotular e
+    retreinar o classificador de categorias, não por mais regra.
+  - Itens marcados por contexto: `select predicted_category, count(*) from itens where
+    scope_source = 'regra:contexto' group by 1`.
+  - `erros.txt` de cada pasta lista o que os subagentes apontaram.
+- Armadilhas novas:
+  - `amostra_classes.py --regras` regrava `conferencia_classes2/`. Rodei de novo por
+    engano e perdi chave e lotes; `recupera_amostra.py` refez 838 dos 919 a partir dos
+    registros dos subagentes (os 81 sem par viraram `outros` sem interesse).
+  - Subagente pode parar no meio do lote (50 de 100): mandar ler "até o fim" e conferir
+    a contagem (`confere_classes.py` avisa).
+  - "Processador Intel..." abre descrição de notebook; "(drone)" aparece no nome do
+    próprio drone; cartucho de dardos em `municao` é alvo de `arma_nao_letal`.
 
 ### 2026-12-07, fase 3, sessão objeto da compra e conferência por subagentes
 - Entregue (commit `feat(classificar): usa o objeto da compra ...`), além das seis entregas

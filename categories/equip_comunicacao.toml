@@ -4,7 +4,7 @@ order = 6                # posicao na lista que o rotulador le; `outros` por ult
 cover_group = "ti_comunicacao"
 
 [criterion]
-includes = "Aparelho de comunicacao completo: radio comunicador portatil (HT, walkie-talkie), radio veicular, radio base fixo (analogico ou digital), smartphone corporativo para comunicacao operacional."
+includes = "Aparelho de comunicacao completo: radio comunicador portatil (HT, walkie-talkie), radio veicular, radio base fixo (analogico ou digital), smartphone ou celular comprado pelo orgao, de qualquer setor (decisao do Diego de 2026-12-07: celular comum entra)."
 excludes = "bateria, carregador, fonte, antena avulsa, capa, fone, microfone, headset, PTT, cabo, suporte veicular, clip, acessorio ou peca; telefone fixo, central PABX, repetidor ou estacao repetidora; camera corporal (camera_corporal)."
 neighbors = []
 
@@ -39,3 +39,16 @@ nature = "aquisicao"
 # Nomes do bem no objeto da compra, para a regra geral de locacao (`_scope.toml`,
 # `[object_starts]`): so vale "locacao de <bem>". Texto sem acento e em minusculas.
 object_nouns = 'radio|radiocomunic|transceptor|smartphone|aparelhos? (de )?(telefon|celular)'
+
+[exclusion]
+# Nao e aparelho de comunicacao mesmo quando o modelo o escolhe (conferencia por
+# subagentes de 2026-12-07): GPS, radio de som, aparelho auditivo, placa de rede.
+starts = '((aparelho )?gps|sistema global de posicionamento|radios? (para carro|am ?/? ?fm|relogio)|aparelho de amplificacao|placa|bloco|terminal comunicacao|telefone comunicacao satelite|estac(ao|oes) repetidora|access point|programa|instalacao|cimento|lote - posto|sistema de intercomunicacao|comunicacao por correio|edicao|movimentacao|indutor|bateria li-ion)'
+
+[scope.starts]
+# Acessorio avulso do radio ou do celular.
+peca = '(carregador(es)?|baterias?|gimbal|suportes?|capas?|peliculas?|fones?|antenas?|cabos?|fontes?|clips?|microfones?|headsets?)\y'
+
+[scope.contains]
+# Nome de classe do catalogo federal que mistura o aparelho e o acessorio.
+peca = 'aparelho telefonico celular ?/ ?acessorios'

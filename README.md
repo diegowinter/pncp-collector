@@ -393,8 +393,9 @@ categoria (`rascunho` ... `ativa`) fica na tabela `categories`; o `init-db` inse
    (`min_estimated_price`), os nomes do bem no título da compra (`object_nouns`: liga a
    regra "locação de <bem>" pelo objeto e a unidade de tempo como locação; só para bem que
    pode ser alugado), começos de descrição que denunciam peça ou acessório
-   (`[scope.starts]`) e o que não é da categoria mesmo quando o modelo a escolhe
-   (`[exclusion]`). Medir cada regra nos rótulos antes de ligar e rodar
+   (`[scope.starts]`), o contexto exigido quando o bem é comum fora da segurança pública
+   (`[scope.context]`: bicicleta, uniforme, capacete) e o que não é da categoria mesmo
+   quando o modelo a escolhe (`[exclusion]`). Medir cada regra nos rótulos antes de ligar e rodar
    `avulsos/fase3/simula.py` (só lê) para ver o efeito. O modelo de escopo só vale para
    categoria com ao menos 300 exemplos rotulados de cada lado (`scope_labels`); hoje,
    só `viatura`. Mudar regra refaz a previsão do banco inteiro no próximo `atualizar`.

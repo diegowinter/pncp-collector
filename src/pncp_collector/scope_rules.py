@@ -55,6 +55,7 @@ BY_TEXT = RULE_PREFIX + "texto"
 BY_UNIT = RULE_PREFIX + "unidade"
 BY_OBJECT = RULE_PREFIX + "objeto"
 BY_FLOOR = RULE_PREFIX + "piso_preco"
+BY_CONTEXT = RULE_PREFIX + "contexto"
 BY_NATURE = RULE_PREFIX + "natureza"
 NO_SIGNAL = "sem_sinal"
 #: nas regras do objeto da compra, onde entram os nomes do bem da categoria
@@ -142,6 +143,12 @@ class CategoryScope:
     rentable: bool = False
     #: objeto que diz "aquisicao de <bem>": o modelo nao tira o item, deixa `indefinido`
     object_keeps: re.Pattern[str] | None = None
+    #: contexto exigido (`[scope.context]`): o bem so e da categoria quando a descricao
+    #: do item ou o objeto da compra trazem `context_requires` (bicicleta so com sinal de
+    #: uso em seguranca publica). `context_when`, se houver, limita a exigencia as
+    #: descricoes em que ele bate (em comunicacao, so o celular; o radio nao precisa)
+    context_requires: re.Pattern[str] | None = None
+    context_when: re.Pattern[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -242,6 +249,10 @@ class ScopeRules:
         floor = own.min_estimated_price
         if floor is not None and estimated is not None and 0 < float(estimated) < float(floor):
             return OUTRO, BY_FLOOR
+        requires = own.context_requires
+        if requires is not None and (own.context_when is None or own.context_when.search(text)):
+            if not requires.search(text) and not (objeto and requires.search(_object_text(objeto)[0])):
+                return OUTRO, BY_CONTEXT
         return None
 
     def decide(
@@ -360,7 +371,7 @@ def category_scope(
     """O `[scope]` de um arquivo de categoria, conferido e compilado. `object_starts` sao
     as regras gerais do objeto da compra (`_scope.toml`)."""
     scope = scope or {}
-    unknown = set(scope) - {"nature", "min_estimated_price", "starts", "contains", "object_nouns"}
+    unknown = set(scope) - {"nature", "min_estimated_price", "starts", "contains", "object_nouns", "context"}
     if unknown:
         raise ValueError(f"{where}: campos desconhecidos: {sorted(unknown)}")
     nature = scope.get("nature", AQUISICAO)
@@ -372,7 +383,17 @@ def category_scope(
     nouns = scope.get("object_nouns")
     if nouns is not None and (not isinstance(nouns, str) or not nouns.strip()):
         raise ValueError(f"{where}: object_nouns tem de ser uma regex")
+    context = scope.get("context") or {}
+    if set(context) - {"when", "requires"} or (context and not context.get("requires")):
+        raise ValueError(f"{where}.context: use `requires` e, se quiser, `when`")
+    try:
+        context_requires = compile_rule(context["requires"]) if context else None
+        context_when = compile_rule(context["when"]) if context.get("when") else None
+    except re.error as exc:
+        raise ValueError(f"{where}.context: regex invalida: {exc}") from exc
     return CategoryScope(
+        context_requires=context_requires,
+        context_when=context_when,
         nature=nature,
         min_estimated_price=float(floor) if floor is not None else None,
         starts=_patterns(scope.get("starts"), f"{where}.starts"),
@@ -423,6 +444,7 @@ def build_rules(general: Mapping[str, Any], category_scopes: Mapping[str, Mappin
 __all__ = [
     "AMBOS",
     "AQUISICAO",
+    "BY_CONTEXT",
     "BY_FLOOR",
     "BY_NATURE",
     "BY_OBJECT",

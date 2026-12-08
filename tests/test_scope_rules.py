@@ -387,3 +387,43 @@ def test_treino_pequeno_fecha_o_ciclo_e_mede_no_teste():
     loaded = scope_classifier.as_scope_model(model, stats.model_id, {"viatura": {"accept_at": 0.5, "drop_below": 0.5}})
     report = scope_classifier.scope_report(scope_classifier.cascade([r for r in rows if r.split == "teste"], rules, loaded, lambda *_: False))
     assert report["viatura"]["purchase_share"] == 1.0 and report["viatura"]["true_dropped"] == 0
+
+
+def test_contexto_exigido_marca_outro_quando_nem_item_nem_objeto_falam_de_seguranca():
+    rules = categories.scope()
+    by_context = (OUTRO, scope_rules.BY_CONTEXT)
+    # bicicleta de premio escolar: nada no item nem no objeto
+    assert rules.rule("bicicleta", "Bicicleta aro 26, 21 marchas", "UN", 900, "Aquisição de brindes para gincana escolar") == by_context
+    # o objeto da compra traz o contexto
+    assert rules.rule("bicicleta", "Bicicleta aro 29", "UN", 3500, "Aquisição de bicicletas para a Guarda Civil Municipal") is None
+    # o proprio item traz o contexto
+    assert rules.rule("bicicleta", "Bicicleta para ciclopatrulhamento, aro 29", "UN", 3500, "Aquisição de materiais") is None
+    # `when`: em protecao balistica so o capacete precisa de contexto
+    assert rules.rule("protecao_balistica", "Capacete aba frontal classe B", "UN", 40, "Aquisição de EPI") == by_context
+    assert rules.rule("protecao_balistica", "Capacete anti tumulto com viseira", "UN", 900, "Aquisição de EPI") is None
+    assert rules.rule("protecao_balistica", "Colete nível III-A", "UN", 2500, "Aquisição de EPI") is None
+    # a regra do proprio item vale antes do contexto
+    assert rules.rule("bicicleta", "Pneu para bicicleta aro 29", "UN", 80, "Aquisição de brindes") == (PECA, BY_START)
+
+
+def test_contexto_mal_escrito_no_arquivo_da_erro():
+    with pytest.raises(ValueError):
+        build_rules(GENERAL, {"bicicleta": {"context": {"when": "bicicleta"}}})
+    with pytest.raises(ValueError):
+        build_rules(GENERAL, {"bicicleta": {"context": {"requires": "guarda", "outro": "x"}}})
+
+
+def test_peca_e_servico_das_outras_classes_ficam_marcados():
+    rules = categories.scope()
+    assert rules.rule("drone_rpas", "BATERIA PARA DRONE DJI MINI 2", "UN", 1725, None) == (PECA, BY_START)
+    assert rules.rule("drone_rpas", "Mapeamento com drone (etapa 02)", "SERVIÇO", 153.41, None) == (SERVICO, BY_START)
+    assert rules.rule("drone_rpas", "Curso de operador de drone 40h", "UN", 12000, None) == (SERVICO, BY_START)
+    assert rules.rule("drone_rpas", "Aeronave não tripulada (drone)", "UN", 30000, None) is None
+    assert rules.rule("arma_fogo", "MOLA PARA ARMAS DE FOGO - ARMA: ESPINGARDA", "UN", 9.65, None) == (PECA, BY_START)
+    assert rules.rule("arma_fogo", "Pistola calibre 9mm", "UN", 5000, None) is None
+    assert rules.rule("municao", "PROJETIL .380 OGIVAL PINTADO 100 GRAINS", "UN", 0.37, None) == (PECA, BY_START)
+    # nome de classe do catalogo usado para a municao completa: passa
+    assert rules.rule("municao", "Projétil Munição Arma Fogo material: latão, calibre: .308", "UN", 12, None) is None
+    assert item_rules.excluded("arma_fogo", "Pistola de pintura")
+    assert item_rules.excluded("equip_ti", "Monitor computador")
+    assert not item_rules.excluded("equip_ti", "Computador com monitor de 24 polegadas")

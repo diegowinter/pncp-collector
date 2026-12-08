@@ -31,3 +31,15 @@ nature = "aquisicao"
 # Nomes do bem no objeto da compra, para a regra geral de locacao (`_scope.toml`,
 # `[object_starts]`): so vale "locacao de <bem>". Texto sem acento e em minusculas.
 object_nouns = 'drone|rpas?\y|vant\y|aeronaves? remotamente'
+
+[exclusion]
+# Nao e drone mesmo quando o modelo o escolhe (conferencia por subagentes de 2026-12-07).
+starts = '(megafone|kit anti-?drone)'
+
+[scope.starts]
+# Peca e acessorio avulso; servico feito com drone (mapeamento, filmagem, voo).
+peca = '(baterias?|helices?|conjunto de helices|protetor(es)? de helices?|hub|carregador(es)?|cartao|cartoes|kit (de )?acessorios|estabilizador(es)?|gimbal|controles? remotos?|pecas?|acessorios?|maletas?|mochilas?|cases?)\y'
+servico = '(mapeamento|captac|levantamento|voos?\y|video ?clipe|transmiss|filmage|imagens aereas|autorizac|diarias?\y|cobertura|pulverizac|aerolevantamento|aerofotogra|producao)'
+
+[scope.contains]
+servico = '\ydiarias? (de )?drone|utilizando drones?|\+ drone|voo de drone|realizado com|captacao com drone|aereas com drone'

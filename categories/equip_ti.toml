@@ -78,3 +78,13 @@ nature = "aquisicao"
 # Nomes do bem no objeto da compra, para a regra geral de locacao (`_scope.toml`,
 # `[object_starts]`): so vale "locacao de <bem>". Texto sem acento e em minusculas.
 object_nouns = 'computador|microcomputador|notebook|desktop|tablet|impressora|multifuncional|scanner|servidor|equipamentos? de (informatica|ti\y|tecnologia)|outsourcing de impress'
+
+[exclusion]
+# Periferico e outro bem que o criterio deixa de fora (conferencia por subagentes de
+# 2026-12-07): monitor avulso, teclado, console, tela interativa, camera de videoconferencia.
+starts = '(monitor(es)?|teclados?|mouses?|console|tela interativa|cameras? (de )?videoconferencia|no-?brea[ck]+|nobreak|cabos?)\y'
+
+[scope.starts]
+# Suprimento e componente avulso. "Processador" nao entra: e como muito edital comeca a
+# descricao de um computador (3 computadores perdidos em 60 na amostra nova).
+peca = '(fitas?|cartuchos?|toners?|garrafas? de tinta|chapas?|lentes?|filmes?|cartao|cartoes|memorias?|hd|ssd|fontes?|placas?|pecas?|suprimentos?)\y'

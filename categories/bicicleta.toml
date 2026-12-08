@@ -27,3 +27,18 @@ nature = "aquisicao"
 # Nomes do bem no objeto da compra, para a regra geral de locacao (`_scope.toml`,
 # `[object_starts]`): so vale "locacao de <bem>". Texto sem acento e em minusculas.
 object_nouns = 'bicicleta'
+
+[scope.starts]
+peca = '(pecas?|pneus?|camaras?|correntes?|pedal|pedais|capacetes?|suportes?|bagageiros?|acessorios?)\y'
+
+[scope.context]
+# O criterio so quer a bicicleta de uso operacional em seguranca publica. Bicicleta de
+# premio, infantil, de agente de saude fica marcada `outro` (`regra:contexto`), a nao ser
+# que o item ou o objeto da compra falem de seguranca. Na conferencia de 2026-12-07,
+# so 6 de 111 bicicletas que passavam eram de patrulha.
+requires = 'polici|guardas? (civil|civis|municipa)|\ygcm\y|seguranca publica|defesa social|transito|bicicletas? eletricas? profissiona|militar|patrulh|\yronda|ostensiv|ordem publica|fiscalizac'
+
+[scope.contains]
+# Bicicleta infantil ou de premio aparece em compra que fala de transito e de guarda
+# ("escolinha de transito da Guarda Municipal"): o tamanho do aro denuncia.
+outro = 'aro ?(12|14|16|20|24)\y|infantil|roda lateral|geradora de energia'

@@ -50,4 +50,6 @@ servico = ["ano", "anos", "anual", "anuidade"]
 # Medido no treino de viatura: seguro 0 compra em 2.032; locacao 0 em 144; servico 1 em 216.
 seguro = '(contratacao de |servicos? de |prestacao de servicos? de )?(seguros?\y|apolice)'
 locacao = '(servicos? de |prestacao de servicos? de |contratacao de (empresa )?(especializada )?(para|em|na|de) (a )?)?(locac|alugu)'
-servico = '(prestacao de |contratacao de |execucao de )?servicos?\y|manutenc|conserto\y|reparos?\y'
+# Curso e treinamento (2026-12-07): apareciam como "drone" e "arma de fogo" na conferencia
+# das outras classes ("curso de operador de drone", "curso de habilitacao em espingarda").
+servico = '(prestacao de |contratacao de |execucao de )?servicos?\y|manutenc|conserto\y|reparos?\y|cursos?\y|turma\y|treinamento\y|capacitac'

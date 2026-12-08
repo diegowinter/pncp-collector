@@ -30,3 +30,15 @@ classes = [
     { tipo = "material", class_code = 15401, confidence = "media" },  # MUNIÇÃO TREINAMENTO
     { tipo = "material", class_code = 11255, confidence = "media" },  # PROJÉTIL NÃO LETAL
 ]
+
+[scope]
+# So a compra da municao completa; componente avulso fica marcado no item (fase 3).
+# O cartucho de dardos do dispositivo eletrico NAO e marcado aqui: ele e alvo de
+# `arma_nao_letal` (`[target.from_categories]` do arquivo dela, grupo "Municao nao letal").
+nature = "aquisicao"
+
+[scope.starts]
+# Conferencia por subagentes de 2026-12-07: projetil avulso com o calibre logo depois ("projetil .380 ogival"; o nome de classe
+# "Projetil Municao Arma Fogo" do catalogo e usado para a municao completa e passa),
+# carregador, cartucheira. "Projetil nao letal" continua passando.
+peca = '(projet(il|eis) \.?\d|carregador(es)?\y|cartucheiras?\y|estojos?\y|espoletas?\y)'

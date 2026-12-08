@@ -248,7 +248,7 @@ as linhas preenchidas), criado pela migração, e um índice em `itens_resultado
 | Tabela | Coluna | Valores |
 |---|---|---|
 | `itens` | `predicted_scope` | `aquisicao`, `locacao`, `servico`, `seguro`, `peca`, `usado`, `outro`, `indefinido` (`scope_rules.SCOPES`). Nulo = item ainda sem escopo (previsão anterior à fase 3) |
-| `itens` | `scope_source` | `regra:inicio`, `regra:texto`, `regra:unidade`, `regra:piso_preco`, `regra:natureza`, `modelo:<id do modelo de escopo>`, `sem_sinal` |
+| `itens` | `scope_source` | `regra:inicio`, `regra:texto`, `regra:unidade`, `regra:objeto`, `regra:piso_preco`, `regra:contexto`, `regra:natureza`, `modelo:<id do modelo de escopo>`, `sem_sinal` |
 
 `itens.predicted_model` passou a guardar o identificador da **previsão**, não só do modelo
 de categorias: `<modelo de categorias>+e<modelo de escopo>-r<assinatura das regras de
@@ -388,6 +388,10 @@ min_estimated_price = 5000       # abaixo disso não é o bem: escopo `outro`. V
 peca = '(pneus?|baterias?|kit)\y'
 [scope.contains]                 # idem, em qualquer lugar da descrição
 outro = '\yplaca\W{0,3}[a-z]{3}\W?[0-9][a-z0-9][0-9]{2}\y'
+
+[scope.context]                  # contexto exigido: sem ele o item fica `outro` (`regra:contexto`)
+requires = 'polici|guarda'       # tem de aparecer na descrição do item OU no objeto da compra (texto sem acento)
+when = 'capacete'                # opcional: a exigência só vale para a descrição em que isto bate
 
 [matching]                       # atributos que têm de bater entre PNCP e PDF quando os dois trazem
 must_agree = []                  # em não letal: ["calibre", "agente", "ativo_inerte", "capacidade"]
@@ -576,6 +580,11 @@ descartado na dúvida, e a dúvida se resolve com o PDF.
    bem da categoria** ("locação de 8 viaturas"); `seguro` vale para toda categoria.
 4. `regra:piso_preco`: preço estimado maior que zero e abaixo de
    `scope.min_estimated_price` → `outro`.
+4a. `regra:contexto`: a categoria tem `[scope.context]` e nem a descrição do item nem o
+   objeto da compra (inteiro) trazem `requires` → `outro`. Com `when`, só para a
+   descrição em que ele bate. É para a categoria cujo critério pede uso em segurança
+   pública e cujo bem é comum fora dela: `bicicleta`, `vestuario_operacional`, o capacete
+   de `protecao_balistica`. Só o órgão comprador não conta (não está na compra).
 5. `regra:natureza`: categoria de natureza `servico` sem regra → `servico`.
 6. `modelo:<id>`: só nas categorias que o modelo cobre. P(aquisicao) a partir de
    `accept_at` → `aquisicao`; abaixo de `drop_below` → a classe mais provável que não é

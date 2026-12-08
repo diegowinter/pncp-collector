@@ -26,3 +26,24 @@ classes = [
     { tipo = "material", class_code = 1431, confidence = "alta" },  # COLETE PROVA TIRO
     { tipo = "material", class_code = 16943, confidence = "alta" },  # ESCUDO PROTEÇÃO
 ]
+
+[exclusion]
+# Nao e protecao balistica mesmo quando o modelo a escolhe (conferencia de 2026-12-07).
+starts = '(cinto|touca|tipo: arabe|lanterna)'
+
+[scope]
+# So a compra do bem; acessorio avulso fica marcado no item (fase 3).
+nature = "aquisicao"
+
+[scope.starts]
+# Acessorio e parte avulsa: jugular, capa de colete (que e de `vestuario_operacional`),
+# painel ou placa balistica.
+peca = '(jugular(es)?|capas?|paineis|painel|placas?|confeccao d[eo]s? paineis)\y'
+
+[scope.context]
+# O criterio so quer o capacete operacional (militar, policial, tatico, antitumulto,
+# balistico). Capacete de obra, de moto e de EPI fica marcado `outro` (`regra:contexto`),
+# a nao ser que o item ou o objeto da compra falem de seguranca. Na conferencia de
+# 2026-12-07, 26 de 110 itens que passavam eram capacete civil.
+when = 'capacete'
+requires = 'balistic|militar|polici|tatic|anti[ -]?tumulto|choque\y|guardas? (civil|civis|municipa)|\ygcm\y|seguranca publica|defesa social|\ynij\y|nivel iii|penitenciar|\ypenal\y|forcas armadas|exercito'

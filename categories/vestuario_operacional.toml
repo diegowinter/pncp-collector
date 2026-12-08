@@ -30,3 +30,20 @@ classes = [
     { tipo = "material", class_code = 14488, confidence = "alta" },  # COTURNO COMBATE INCÊNDIO
     { tipo = "material", class_code = 13407, confidence = "alta" },  # VESTUÁRIO PARA COMBATE
 ]
+
+[exclusion]
+# Nao e vestuario mesmo quando o modelo o escolhe (conferencia por subagentes de
+# 2026-12-07): cone, mangueira, cesta basica, luva de limpeza, jaleco.
+starts = '(cones?\y|mangueira|liquido|cesta|luvas? nitril|scrubs?|jaleco|macacao de tyv|confeccao|patch|bracal|coldre|saco\y)'
+
+[scope]
+# So a compra do bem (fase 3).
+nature = "aquisicao"
+
+[scope.context]
+# O criterio so quer o vestuario de forca de seguranca. Uniforme de obra, de saude, de
+# escola e EPI ficam marcados `outro` (`regra:contexto`), a nao ser que o item ou o
+# objeto da compra falem de seguranca ou tragam um nome que so a farda tem (coturno,
+# gandola, tatico). "Operacional" sozinho nao serve: aparece em uniforme de obra e do
+# SAMU. Na conferencia de 2026-12-07, 78 de 112 itens que passavam eram uniforme civil.
+requires = 'polici|guardas? (civil|civis|municipa)|\ygcm\y|seguranca publica|defesa social|bombeiro|defesa civil|transito|militar|\ypenal\y|penitenciar|socioeducativ|patrulh|tatic|ostensiv|ordem publica|forcas armadas|exercito|coturno|gandola|\yfardas?\y|fardamento operacional|camuflad|rip ?stop|porta[ -](colete|carregador|algema|tonfa)|capa (de |para )?colete|cinto de guarnic|boina|combate'

@@ -35,8 +35,8 @@ patterns = [
 # Descricao que nao e arma nao letal mesmo quando o modelo a escolhe (decisoes do pacote
 # de 29/11): simulacro e airsoft, e os "sprays" e "granadas" de limpeza. Texto sem acento.
 # `starts`: comeco da descricao; `contains`: qualquer lugar dela.
-starts = '(simulacro|replica|airsoft|escudo)'
-contains = 'airsoft|spray (de )?(silicone|grafite|tinta|verniz|nasal|barreira|preto|limpa)|(silicone|grafite|verniz|tinta|gelo seco|limpa \w+|mata \w+|bom ar|sarnicida|antichio) spray|ar condicionado|higieniz|odoriz|aromatiz'
+starts = '(simulacro|replica|airsoft|escudo|apito|bone\y|lanterna(?! taser)|detector|binoculo|maca\y|caneleira|kits?( \d+| alimentacao.*| eletronico)?$)'
+contains = 'airsoft|symbicort|nasonex|(lubrificante|desingripante|micro) spray|spray (desingripante|jet)|spray (de )?(silicone|grafite|tinta|verniz|nasal|barreira|preto|limpa|amarelo|azul|vermelho|branco|lubrificante)|(silicone|grafite|verniz|tinta|gelo seco|limpa \w+|mata \w+|bom ar|sarnicida|antichio) spray|ar condicionado|higieniz|odoriz|aromatiz'
 
 [scope]
 nature = "aquisicao"
@@ -44,7 +44,7 @@ nature = "aquisicao"
 [scope.starts]
 # Acessorio avulso (decisoes do pacote: "fora", acessorio): porta-tonfa, fiel, bateria e
 # coletor de dados do dispositivo eletrico, refil.
-peca = '(porta[ -]?(bastao|tonfa|espargidor|spray|cartucho|carregador|algema)|fiel\y|data ?kit|coletor de dados|baterias?\y|coldre|presilhas?\y|carregador|refil|cintur?ao)'
+peca = '(porta[ -]?(bastao|tonfa|espargidor|spray|cartucho|carregador|algema)|(cordao )?fiel\y|data ?kit|coletor de dados|baterias?\y|coldre|presilhas?\y|carregador|refil|cintur?ao)'
 
 [target]
 # Itens que entram como alvo desta categoria sem o classificador os ter posto nela. Veio
