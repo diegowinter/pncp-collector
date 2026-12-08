@@ -140,7 +140,13 @@ opção marcada como padrão.
    fica o da etapa atual, com aviso de confiança baixa. *Padrão: decide-se na fase 6.*
    *Fase 6 (2026-12-08): o primeiro passo é só medir, em 500 descrições, por cerca de
    US$ 0,40 (paro se passar de US$ 1). **Você disse sim à medição em 2026-12-08.** Ela
-   foi enviada no mesmo dia (673 descrições, US$ 0,45 estimado) e volta em até 24 h. Depois dela eu trago o resultado e a pergunta de ligar ou não o modelo
+   rodou no mesmo dia (673 descrições, US$ 0,60; a estimativa era 0,45). **Resultado: o
+   modelo barato não serve para trocar o código de tudo.** Sozinho ele acerta menos que
+   o que já temos: de cada 100 códigos que ele escolhe, 24 contradizem a descrição. Só
+   ajuda um pouco nas linhas que ficaram genéricas: devolve código específico coerente a
+   13 de cada 100 (seriam cerca de 470 das 3.610 linhas, por uns US$ 3, uma vez).
+   Falta decidir: usar assim, testar um modelo mais forte (cerca de US$ 1,50), ou ficar
+   no genérico. Depois dela eu trago o resultado e a pergunta de ligar ou não o modelo
    na rotina.*
 2. **Preço ligado a um contrato que não descreve o item (882 linhas hoje): entrego?**
    a) Não entrego, guardo com o motivo (recomendo). b) Entrego com aviso. *Padrão: a.*
@@ -259,6 +265,18 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
   - As 516 linhas que perderam a enriquecida e os tipos (lista em
     `fase-6-codigo-descricao.md`; contagem por tipo no fim do `medir`).
 - Pendências para a próxima sessão:
+  - (a0) **Medição recolhida em 2026-12-08** (`data/export/fase6/medicao/recolhe.log`;
+    `avulsos/fase6/mede_resgate.py`). Gemini 3.5 flash-lite em lote, catálogo da família
+    na frente, 10 descrições por pedido, 673 descrições de B: custo real US$ 0,602
+    (US$ 0,89 por mil descrições; estimado 0,45: a conta de 3,2 caracteres por token
+    subestima). Código específico sem contradição: piso (código de antes + conferidor)
+    503 de 673; modelo 247. O modelo: 160 códigos que o conferidor derruba (24%), 254
+    genéricos, 12 sem código. Nas 497 com veredito `ok`, repete o código em 122, dá
+    outro específico em 97, genérico em 166, contraditório em 109. Só nas 170 em que o
+    piso caiu para o genérico (onde ele seria usado): específico sem contradição 22
+    (13%), contradiz 82, genérico 64, sem código 2. Conclusão: não substitui o código
+    existente; como resgate das genéricas rende pouco. Não medido: modelo mais forte
+    (`gemini-3.6-flash`, 2,5 vezes o preço), nem a qualidade dos 22 por revisor.
   - (a) **Medição dos candidatos (entrega 8): ENVIADA em 2026-12-08 às 12:17** (o Diego
     subiu o teto do dia para US$ 8, de vez). Lote em
     `data/export/fase6/medicao/lote.json`. Recolher com `uv run python
