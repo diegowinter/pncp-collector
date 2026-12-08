@@ -81,8 +81,10 @@ uv run pncp-collector status       # precisa do banco
 
 - O item decide, não a capa da compra. Nada marcado `fora_por_ora` é descartado.
 - O Jev (endpoint de decisões) serve para gerar rótulo de treino. A operação diária roda
-  no classificador local. Exceção aceita: ler PDF com o Gemini. A segunda exceção (código
-  do catálogo) está pendente de decisão: ver `ESTADO.md`.
+  no classificador local. Exceção aceita: ler PDF com o Gemini. A segunda exceção (modelo
+  pago novo para escolher o código do catálogo) foi medida e recusada em 2026-12-08: o
+  código errado cai para o genérico do tipo por regra. A etapa automática que já existia
+  (classe do catálogo para descrição nova) continua.
 - Preço só entra na entrega se estiver ligado a um documento com arquivo no PNCP.
 - No casamento, mesmo fornecedor e mesmo preço não bastam: precisa de mais um sinal do item.
 - Categoria com poucas dezenas de exemplos é decidida por regra de texto, não pelo modelo.

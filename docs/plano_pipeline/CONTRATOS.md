@@ -19,8 +19,8 @@ ligação entre um preço e um documento ganha a conferência do preço contra a
 um nível de confiança e, quando fica fraca, o motivo; e a tabela final leva avisos novos
 (seção 13). A fase 6 pôs em vigor, **em parte**, o **código conferido**: o código do
 catálogo que contradiz a descrição cai para o genérico do tipo, com aviso, e toda linha
-leva o tipo de comparação (seção 14); a escolha do código por modelo pago ainda é
-proposta. O que continua como **proposta** é o comando `categoria`.
+leva o tipo de comparação (seção 14); a escolha do código por modelo pago foi medida e
+recusada. O que continua como **proposta** é o comando `categoria`.
 Você não precisa ler o resto, a não ser que queira opinar em algum nome.
 
 ## Detalhe (para o agente)
@@ -961,9 +961,10 @@ continuam vazias). Assim a regra editada no arquivo da categoria vale na rodada 
   que eles não dizem, ou tipo que eles não dizem (tipo deduzido do nome comercial).
 - **Marca**: `export_rows.marca` = campo `marca` da linha do PDF escolhida.
 
-**Proposto (depende da pergunta 1 do painel e da medição dos candidatos):** escolha do
-código por modelo com o catálogo da família na frente; `decided_by = modelo:<id>`; a
-última porta de escopo com a linha do PDF; enriquecida gerada pela etapa; chave única por
-descrição (md5 da específica + categoria); descrição específica escolhida entre PDF e
-PNCP; catálogo atualizado. O código que o modelo escolher passa pelo mesmo conferidor.
+**Recusado em 2026-12-08 (pergunta 1 do painel, resposta b, depois de duas medições):**
+escolha do código por modelo com o catálogo da família na frente (`code_prompt.py` existe
+e só a medição o usa), `decided_by = modelo:<id>`, a última porta de escopo e a
+enriquecida gerada pela etapa. **Ainda proposto:** chave única por descrição (md5 da
+específica + categoria); descrição específica escolhida entre PDF e PNCP; catálogo
+atualizado.
 

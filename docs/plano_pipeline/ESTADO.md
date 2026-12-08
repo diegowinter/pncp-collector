@@ -14,7 +14,8 @@ Nenhuma descrição igual tem mais de um código (eram 57) e toda linha tem o ti
 comparação (sedan, picape cabine dupla, moto até 160 cc...). **O preço disso:** 3.610 das
 9.607 linhas (38%) ficaram com código genérico; antes eram 3%. O plano já previa
 ("genérico certo vale mais que específico errado"), mas o número é alto. O modelo pago
-pode devolver código específico a parte delas: é a pergunta 1, abaixo. A descrição
+foi medido duas vezes e não resolve (devolve código coerente a 13 de cada 100 dessas
+linhas): você decidiu não usá-lo (pergunta 1, resposta b). A descrição
 enriquecida que afirmava coisa que o texto original não diz deixou de sair (516 linhas
 ficaram sem ela), e 5.807 linhas ganharam a marca que o PDF traz. Sem custo.
 **Fase 5** (2026-12-08): pronta, falta a conferência final. O sistema agora compara
@@ -104,8 +105,8 @@ foram enviados para leitura: gasto de cerca de US$ 3,90 até aqui. A resposta vo
 uma medição curta. A conferência com calma (rodada completa, linhas conferidas uma a uma)
 ficou toda numa fase nova, a 8. A operação diária passou a ser a fase 9. Os números de
 qualidade (85%, 97% e os outros) só ficam confirmados na fase 8.
-**Próximo passo:** segunda sessão da fase 6: medir o modelo pago em 500 descrições e, se
-valer, ligar a escolha do código por ele. Depende da sua resposta à pergunta 1.
+**Próximo passo:** segunda sessão da fase 6, sem custo: escolher a melhor descrição entre
+a do PDF e a do PNCP, atualizar o catálogo federal e fechar a fase.
 O `atualizar` inteiro, com as etapas pagas, ficou para a fase final, por decisão sua: até
 lá, cerca de 2.000 preços esperam a leitura do PDF ou o código do catálogo, e há 3.056
 PDFs novos por baixar e ler (cerca de US$ 6).
@@ -121,7 +122,7 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 | 3 | Para de confundir compra com seguro, locação e peça | pronta, falta conferência final. Não letal (79%, meta 90%) e PDFs evitados (35%, meta 40%) ficaram abaixo |
 | 4 | Leitura dos PDFs conferida | pronta, falta conferência final. A releitura enviada em 08/12 volta em até 24 h; atas sem fornecedor ficam em cerca de 95 (meta menos de 50) |
 | 5 | Ligação com o documento e preço conferidos | pronta, falta conferência final. As três metas de erro melhoraram sem chegar ao alvo; 11 linhas certas saíram (1,7%, limite 1%) |
-| 6 | Código do catálogo e descrição sem trabalho manual | em andamento. Feito: conferidor do código, código genérico com aviso, tipo de comparação, trava da enriquecida. Falta: escolha do código por modelo pago (pergunta 1) |
+| 6 | Código do catálogo e descrição sem trabalho manual | em andamento. Feito: conferidor do código, código genérico com aviso, tipo de comparação, trava da enriquecida. Modelo pago para escolher código: medido e recusado (pergunta 1, b). Falta: escolha da descrição entre PDF e PNCP, catálogo atualizado |
 | 7 | Categoria nova por comando | não começou |
 | 8 | Conferência final: roda tudo e confere com calma; confirma as metas | não começou |
 | 9 | Roda sozinho todo dia | não começou |
@@ -149,7 +150,7 @@ opção marcada como padrão.
    códigos contradizem a descrição, e nas linhas genéricas ele recupera os mesmos 13 de
    cada 100. Recomendação: não ligar modelo pago na rotina para escolher código (resposta
    b); o código fica o de hoje com o conferidor, e o genérico com o tipo de comparação.
-   Falta o seu sim ou não. Depois dela eu trago o resultado e a pergunta de ligar ou não o modelo
+   **Respondido em 2026-12-08: b.** Não entra modelo pago novo para escolher código. Depois dela eu trago o resultado e a pergunta de ligar ou não o modelo
    na rotina.*
 2. **Preço ligado a um contrato que não descreve o item (882 linhas hoje): entrego?**
    a) Não entrego, guardo com o motivo (recomendo). b) Entrego com aviso. *Padrão: a.*
@@ -189,6 +190,7 @@ opção marcada como padrão.
 | 2026-12-07 | Celular comum (smartphone de qualquer setor do órgão) entra na classe de comunicação |
 | 2026-12-08 | Fase 5: gravar no banco o casamento e a publicação com as regras novas (tabela final de 8.990 para 8.640 linhas) e fazer o teste pago de centavos (19 pedidos, US$ 0,01) |
 | 2026-12-08 | Rodar a etapa do código do catálogo antes da fase final (cerca de US$ 0,55), com o teto do dia em US$ 6 só nesse dia. Feito: US$ 0,33; teto de volta a US$ 5 |
+| 2026-12-08 | Pergunta 1 respondida: **não** usar modelo pago novo para escolher o código do catálogo (medidos dois modelos, US$ 2,07 no total: nenhum supera o código atual com o conferidor). O código fica o de hoje; a linha genérica continua genérica, marcada, e o preço se compara pelo tipo. A etapa automática que já existia (classe do catálogo para descrição nova) continua como está |
 | 2026-12-08 | Teto de gasto do dia sobe de US$ 5 para US$ 8 e fica assim (o do mês continua US$ 20) |
 | 2026-12-08 | Fase 6, pergunta 1, primeiro passo: medir o modelo pago em cerca de 500 descrições, por cerca de US$ 0,40 (não enviar acima de US$ 1). Ligar o modelo na rotina continua a decidir, depois da medição |
 | 2026-12-08 | Fase 6: aplicar o conferidor de código na tabela final (3.296 linhas trocam o código pelo genérico do tipo, com aviso; nenhuma sai) |
@@ -287,8 +289,7 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
     156 de 497. Nas 170 genéricas do piso: específico sem contradição 23, contradiz 85,
     genérico 62. O modelo mais forte não muda a conclusão: o limite não é o modelo, é o
     catálogo (itens específicos demais, quase sempre com algum número que não bate).
-    Entrega 8 feita; recomendação levada ao Diego: resposta b na pergunta 1. Se ele
-    confirmar, as entregas 3 e 7 saem da fase como "medidas e recusadas" e a `codificar`
+    Entrega 8 feita. **O Diego confirmou a resposta b em 2026-12-08**: as entregas 3 e 7 saem da fase como "medidas e recusadas" e a `codificar`
     continua como está (etapa automática + conferidor na `publicar`).
   - (a) **Medição dos candidatos (entrega 8): ENVIADA em 2026-12-08 às 12:17** (o Diego
     subiu o teto do dia para US$ 8, de vez). Lote em

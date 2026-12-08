@@ -11,7 +11,9 @@ curta (uma conferência automática do código contra a descrição); a conferê
 linha, que confirma os 5 em 100, fica para a conferência final (fase 8).
 **Situação (2026-12-08): em andamento.** A parte sem custo está feita e aplicada (o
 código que contradiz a descrição virou código genérico com aviso, e toda linha tem tipo
-de comparação). Falta a parte com modelo pago, que espera o seu sim (painel do `ESTADO.md`).
+de comparação). O modelo pago foi medido duas vezes e você decidiu não usá-lo para
+escolher código. Faltam duas partes sem custo: escolher a melhor descrição e atualizar
+o catálogo.
 
 ## Para começar (agente)
 
@@ -80,12 +82,12 @@ descrição enriquecida.
 |---|---|---|
 | 1 | Decisão por descrição, guardada | em parte: um código por descrição idêntica na linha publicada (57 → 0); a chave única continua proposta |
 | 2 | Descrição específica escolhida | em parte: a marca do PDF vai para a coluna própria; a escolha entre PDF e PNCP não foi feita |
-| 3 | Escolha do código com o catálogo da família, por API | **não feita** (espera a pergunta 1 e a medição) |
+| 3 | Escolha do código com o catálogo da família, por API | **medida e recusada** (decisão do Diego, 2026-12-08): o pedido existe (`code_prompt.py`) e não é usado pela rotina |
 | 4 | Conferidor de atributos por código | **feita** (`code_rules`; `CONTRATOS.md`, seção 14) |
 | 5 | Tipo de comparação | **feita**, com a lista proposta e ainda não validada (pergunta 3) |
 | 6 | Enriquecida com trava | em parte: a trava por código está em vigor; gerar a enriquecida nova depende do modelo |
-| 7 | Última porta de escopo | **não feita** (depende do modelo) |
-| 8 | Escolha do modelo por medição | **não feita**: custo estimado levado ao Diego |
+| 7 | Última porta de escopo | **não feita**: dependia do modelo; o escopo continua o das etapas 3 e 6 |
+| 8 | Escolha do modelo por medição | **feita**: de 673 descrições, código específico sem contradição em 503 com o código atual e o conferidor, 247 com o Gemini 3.5 flash-lite (US$ 0,60) e 276 com o 3.6 flash (US$ 1,47); nas genéricas, os dois recuperam 13%. O Jev não foi medido (só para treino) |
 | 9 | Catálogo atualizado | **não feita**; todo código publicado existe no catálogo de hoje |
 
 ## Tipos de comparação propostos (para o Diego validar; pergunta 3 do painel)
