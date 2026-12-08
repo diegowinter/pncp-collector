@@ -27,6 +27,8 @@ SOURCE = Path("data/export/fase6")
 OUT = SOURCE / "medicao"
 OUT.mkdir(parents=True, exist_ok=True)
 STOP_USD = 1.0  # combinado com o Diego em 2026-12-08: cerca de US$ 0,40; nao envia acima de 1
+#: segunda medicao (modelo mais forte), combinada no mesmo dia: cerca de US$ 1,50
+STOP_BY_MODEL = {"gemini-3.6-flash": 1.8}
 CATEGORIES = ("viatura", "arma_nao_letal")
 load = lambda name: [json.loads(line) for line in (SOURCE / name).open(encoding="utf-8")]
 
@@ -68,7 +70,7 @@ def build():
 
 def estimate(requests, model):
     prices = GEMINI_PRICES_USD_PER_MTOK[model]
-    tokens_in = sum(len(prompt) for _, prompt, _ in requests) / 3.2  # portugues com numeros: cerca de 3,2 caracteres por token
+    tokens_in = sum(len(prompt) for _, prompt, _ in requests) / 2.35  # medido em 2026-12-08: 2,35 caracteres por token (a conta com 3,2 deu US$ 0,45 e o real foi 0,60)
     tokens_out = sum(n for _, _, n in requests) * code_prompt.OUTPUT_TOKENS_EACH
     return tokens_in, tokens_out, (tokens_in * prices[0] + tokens_out * prices[1]) / 1e6 * BATCH_PRICE_FACTOR
 
@@ -83,6 +85,11 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "--montar"
     ctx = context()
     model = ctx.config.gemini_model
+    if "--modelo" in sys.argv:
+        model = sys.argv[sys.argv.index("--modelo") + 1]
+        ctx.config = ctx.config.model_copy(update={"gemini_model": model})
+    suffix = "" if "--modelo" not in sys.argv else "_" + model
+    stop = STOP_BY_MODEL.get(model, STOP_USD)
     requests, keymap = build()
     tokens_in, tokens_out, cost = estimate(requests, model)
     print(f"descricoes: {sum(n for _, _, n in requests)}; pedidos: {len(requests)}; modelo: {model}")
@@ -91,12 +98,12 @@ def main():
     (OUT / "exemplo_pedido.txt").write_text(requests[-1][1], encoding="utf-8")
     if mode == "--montar":
         return
-    state_path = OUT / "lote.json"
+    state_path = OUT / f"lote{suffix}.json"
     if mode == "--enviar":
         if state_path.exists():
             sys.exit(f"ja ha um lote enviado ({state_path}): use --recolher")
-        if cost > STOP_USD:
-            sys.exit(f"estimativa de US$ {cost:.2f} acima do combinado (US$ {STOP_USD:.2f}): nao enviado")
+        if cost > stop:
+            sys.exit(f"estimativa de US$ {cost:.2f} acima do combinado (US$ {stop:.2f}): nao enviado")
         from pncp_collector.files import ItemExtractor
         from pncp_collector.stage_db import STAGE_RUN_PREFIX
 
@@ -109,7 +116,7 @@ def main():
             print(f"teto: US$ {day_limit:g} por dia (gasto {spent_day:.2f}), US$ {month_limit:g} por mes (gasto {spent_month:.2f})")
             if cost > room:
                 sys.exit(f"nao cabe no teto (sobra US$ {max(room, 0):.2f}): nao enviado")
-            jsonl = OUT / "pedidos.jsonl"
+            jsonl = OUT / f"pedidos{suffix}.jsonl"
             with ItemExtractor._default_client(ctx.config) as client:
                 with jsonl.open("w", encoding="utf-8") as fh:
                     for key, prompt, n in requests:
@@ -147,7 +154,7 @@ def main():
                 continue
             for number, answer in parsed.items():
                 answers[(key, number)] = answer
-        (OUT / "respostas.json").write_text(json.dumps({f"{k}|{n}": [a.code, a.confidence, a.rejected] for (k, n), a in answers.items()}), encoding="utf-8")
+        (OUT / f"respostas{suffix}.json").write_text(json.dumps({f"{k}|{n}": [a.code, a.confidence, a.rejected] for (k, n), a in answers.items()}), encoding="utf-8")
         print(f"custo real: US$ {real:.3f} (estimado US$ {state['estimated_usd']:.2f})")
         measure(keymap, answers, fams)
 

@@ -145,8 +145,11 @@ opção marcada como padrão.
    o que já temos: de cada 100 códigos que ele escolhe, 24 contradizem a descrição. Só
    ajuda um pouco nas linhas que ficaram genéricas: devolve código específico coerente a
    13 de cada 100 (seriam cerca de 470 das 3.610 linhas, por uns US$ 3, uma vez).
-   Falta decidir: usar assim, testar um modelo mais forte (cerca de US$ 1,50), ou ficar
-   no genérico. Depois dela eu trago o resultado e a pergunta de ligar ou não o modelo
+   **Segunda medição, com modelo mais forte (US$ 1,47): quase igual.** 20 de cada 100
+   códigos contradizem a descrição, e nas linhas genéricas ele recupera os mesmos 13 de
+   cada 100. Recomendação: não ligar modelo pago na rotina para escolher código (resposta
+   b); o código fica o de hoje com o conferidor, e o genérico com o tipo de comparação.
+   Falta o seu sim ou não. Depois dela eu trago o resultado e a pergunta de ligar ou não o modelo
    na rotina.*
 2. **Preço ligado a um contrato que não descreve o item (882 linhas hoje): entrego?**
    a) Não entrego, guardo com o motivo (recomendo). b) Entrego com aviso. *Padrão: a.*
@@ -277,6 +280,16 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
     (13%), contradiz 82, genérico 64, sem código 2. Conclusão: não substitui o código
     existente; como resgate das genéricas rende pouco. Não medido: modelo mais forte
     (`gemini-3.6-flash`, 2,5 vezes o preço), nem a qualidade dos 22 por revisor.
+  - (a1) **Segunda medição, `gemini-3.6-flash`, recolhida em 2026-12-08**
+    (`recolhe_gemini-3.6-flash.log`, `respostas_gemini-3.6-flash.json`; `mede_modelo.py
+    --modelo`): custo real US$ 1,47 (estimado 1,48). Específico sem contradição 276 de
+    673 (flash-lite 247; piso 503); contradiz 138 (20,5%); nas `ok` repete o código em
+    156 de 497. Nas 170 genéricas do piso: específico sem contradição 23, contradiz 85,
+    genérico 62. O modelo mais forte não muda a conclusão: o limite não é o modelo, é o
+    catálogo (itens específicos demais, quase sempre com algum número que não bate).
+    Entrega 8 feita; recomendação levada ao Diego: resposta b na pergunta 1. Se ele
+    confirmar, as entregas 3 e 7 saem da fase como "medidas e recusadas" e a `codificar`
+    continua como está (etapa automática + conferidor na `publicar`).
   - (a) **Medição dos candidatos (entrega 8): ENVIADA em 2026-12-08 às 12:17** (o Diego
     subiu o teto do dia para US$ 8, de vez). Lote em
     `data/export/fase6/medicao/lote.json`. Recolher com `uv run python

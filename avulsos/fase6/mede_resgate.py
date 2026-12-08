@@ -9,7 +9,9 @@ from pncp_collector import code_rules
 from mede_modelo import OUT, families, load
 
 keymap = json.loads((OUT / "chaves.json").read_text(encoding="utf-8"))
-answers = json.loads((OUT / "respostas.json").read_text(encoding="utf-8"))
+import sys
+
+answers = json.loads((OUT / (sys.argv[1] if len(sys.argv) > 1 else "respostas.json")).read_text(encoding="utf-8"))
 fams = families()
 b = {row["row_id"]: row for row in load("b.jsonl")}
 table = Counter()
