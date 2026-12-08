@@ -24,7 +24,8 @@ acessório, curso e serviço agora ficam marcados. Bicicleta, uniforme e capacet
 quando o item ou o título da compra falam de segurança pública (antes, 5 em cada 100
 bicicletas e 18 em cada 100 uniformes eram da classe). Depois das regras, na amostra
 nova: drone 100, arma de fogo 94, TI 89, munição 87, não letal 80, capacete e colete 78
-em cada 100; compras certas tiradas por engano: 2 em 838. **Seguem fracas:** uniforme
+em cada 100; compras certas tiradas por engano: 2 em 838. Medi também o órgão comprador como sinal e
+não serve: a compra de segurança sai quase sempre em nome da prefeitura. **Seguem fracas:** uniforme
 (50), bicicleta (33) e comunicação (38, número que conta como erro o celular comum, que
 você decidiu que entra). Viatura não mudou. Nenhuma dessas classes está ligada na
 entrega hoje, fora não letal e câmera corporal.
@@ -176,8 +177,16 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
     38% e 64% de `equip_comunicacao` contam o celular genérico como erro ou dúvida.
   - Câmera fixa ("Câmera Vídeo tipo: domo") em compra de bodycam ficou passando: é nome
     de classe do catálogo usado para a câmera corporal.
-  - Contexto não usa o órgão comprador (não está em `compras`): bicicleta genérica de
-    compra da Guarda cujo objeto não cita a Guarda fica `outro`.
+  - Contexto não usa o órgão comprador: bicicleta genérica de compra da Guarda cujo
+    objeto não cita a Guarda fica `outro`. **Medido e descartado** (a pedido do Diego,
+    `avulsos/fase3/mede_orgao.py`, nos 1.846 itens conferidos, nome do órgão e da unidade
+    em atas e contratos): a compra de segurança sai quase sempre em nome de "município
+    de X / prefeitura municipal". Órgão de segurança aparece em 7 de 50 uniformes certos,
+    52 de 119 em proteção balística, 55 de 128 armas de fogo, 74 de 136 munições, 8 de
+    81 em comunicação. Como regra dura perderia mais da metade dos itens bons (43 de 50
+    uniformes, 67 de 119 em proteção balística). Como resgate (órgão só salva o que o
+    contexto tiraria) trouxe 0 certos e 22 erros (capacete de moto da Aeronáutica,
+    bermuda de penitenciária, bicicleta ergométrica de bombeiro). Não usar o órgão.
 - Contratos alterados: seção 4 (`regra:objeto`, `regra:contexto` em `scope_source`);
   seção 7 (`[scope.context]`); seção 11 (passo 4a).
 - Fica para a conferência final:
