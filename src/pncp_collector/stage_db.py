@@ -210,7 +210,8 @@ class StageRepository(DetailRepository):
         valido de item de interesse ainda sem situacao, ou com algo gravado depois de
         `since` (a ultima rodada de casamento): extracao de arquivo, capa de ata ou de
         contrato que entrou ou mudou (fase 2), resultado buscado de novo (fase 2), linhas
-        do documento que o casamento passou a pular ou deixou de pular (fase 4)."""
+        do documento que o casamento passou a pular ou deixou de pular (fase 4). E as que
+        tem ligacao ainda sem conferencia de preco (gravada antes da fase 5)."""
         wanted = set(compra_keys)
         found = set(
             self.session.scalars(
@@ -230,6 +231,8 @@ class StageRepository(DetailRepository):
                 {"limiar": min_interest},
             )
         )
+        # ligacao gravada antes da fase 5 do plano, sem conferencia de preco: refaz uma vez
+        found.update(self.session.scalars(text("select distinct compra_key from item_matches where price_check is null")))
         if since is not None:
             found.update(
                 key
@@ -310,7 +313,8 @@ class StageRepository(DetailRepository):
                     select r.compra_key, r.numero_item, r.sequencial_resultado, i.predicted_category,
                            i.descricao, i.unidade_medida, i.valor_unitario_estimado, r.quantidade_homologada,
                            r.valor_unitario_homologado, r.nome_razao_social_fornecedor, r.data_resultado,
-                           s.status, s.reason, i.material_ou_servico, i.predicted_scope, i.scope_source
+                           s.status, s.reason, i.material_ou_servico, i.predicted_scope, i.scope_source,
+                           r.is_winner, i.criterio_julgamento_nome
                       from itens_resultados r
                       join itens i on i.compra_key = r.compra_key and i.numero_item = r.numero_item
                       left join item_match_status s on s.compra_key = r.compra_key and s.numero_item = r.numero_item
@@ -340,7 +344,8 @@ class StageRepository(DetailRepository):
                        case when m.extracted_index is not null
                             then e.items -> m.extracted_index -> 'vu' end,
                        case when m.extracted_index is not null
-                            then e.items -> m.extracted_index -> 'qtd' end
+                            then e.items -> m.extracted_index -> 'qtd' end,
+                       m.confidence, m.price_check, m.quantity_check, m.pdf_unit_price
                   from item_matches m
                   left join file_extractions e on e.documento_tipo = m.documento_tipo
                        and e.documento_id = m.documento_id and e.sequencial_documento = m.sequencial_documento
@@ -364,6 +369,13 @@ class StageRepository(DetailRepository):
                   from contratos
                  where numero_controle_pncp in
                        (select documento_id from item_matches where kind = 'unico' and documento_tipo = 'contrato')
+                """
+            ),
+            # fase 5: por que a ligacao que seria unica ficou fraca (motivo do `retido`)
+            "weak": run(
+                """
+                select distinct compra_key, numero_item, sequencial_resultado, weak_reason
+                  from item_matches where kind = 'fraco' and weak_reason is not null
                 """
             ),
             # a capa da ata nao traz UF: vale a que o mesmo orgao mais usa nos contratos

@@ -67,3 +67,11 @@ def test_outra_linha_do_pdf_ou_outro_documento_e_mudanca():
     assert b_report([v], {v.key: row(1, extracted_index=5)}).changed == 1
     assert b_report([v], {v.key: row(1, documento_id="outro")}).changed == 1
     assert b_report([v], {v.key: row(1, codigo_catalogo=None)}).changed == 1
+
+
+def test_preco_corrigido_pelo_pdf_tambem_e_mudanca():
+    # fase 5: a linha publicada com o unitario do PDF no lugar do preco do PNCP nao pode
+    # herdar o veredito antigo de preco: vai para "a conferir"
+    v = VERDICTS[2]
+    assert b_report([v], {v.key: row(3, warnings=["unitario_corrigido_pelo_pdf"])}).changed == 1
+    assert b_report([v], {v.key: row(3, warnings=["sem_uf"])}).kept == 1

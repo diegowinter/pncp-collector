@@ -12,12 +12,19 @@ E a palavra dele nao basta para `casado`. No piloto de 2026-11-28 o flash-lite d
 confianca "alta" a linhas de preco 30% diferente so porque as duas descricoes diziam
 "caminhao". Por isso a ligacao so conta como unica se o codigo achar um sinal que nao
 depende do julgamento do modelo (`_evidence`); sem sinal, fica gravada como `fraco`.
+
+Plano do pipeline, fase 5: a conferencia de preco vai na frente. Antes de pagar, so vai
+ao modelo o preco que algum documento da compra PODE confirmar (`can_confirm`): linha
+com sinal objetivo e preco que nao diverge, ou contrato cujo valor global bate e cujo
+objeto descreve o item. Na volta, toda ligacao passa por `match_rules.grade` (preco,
+quantidade, atributos, confianca), e a linha que ja e de outro item nao e tomada
+(`match_rules.one_line_one_item`).
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -33,7 +40,10 @@ from .match_rules import (
     _is_partial,
     _unit_price,
     close,
+    describes,
+    grade,
     item_number,
+    one_line_one_item,
     same_supplier,
     similarity,
     tokens,
@@ -59,7 +69,7 @@ Para cada preco homologado, diga em qual documento, e em qual linha dele, esse i
 Como decidir:
 - O fornecedor do documento tem de ser o do preco (o mesmo CNPJ/CPF, ou matriz e filial). Documento de outro fornecedor nao serve.
 - A descricao pode estar resumida, ou trazer a marca e o modelo ofertados no lugar da especificacao do edital. Numero do item, quantidade e preco ajudam a confirmar.
-- O preco do documento pode diferir do homologado: reajuste, valor mensal no lugar do anual, total no lugar do unitario, quantidade parcial. Fora desses casos, preco muito diferente indica outro item, mesmo com descricao parecida.
+- O preco unitario da linha tem de ser o homologado, ou ter explicacao: valor mensal no lugar do anual, total no lugar do unitario, linha sem preco. Linha com outro preco NAO serve, mesmo com descricao parecida: procure outra linha ou outro documento e, se nao houver, use "insuficiente".
 - Descricao generica ("caminhao carga", "veiculo", "automovel") nao basta: so ligue se o preco, o numero do item ou a quantidade tambem baterem.
 - O mesmo preco pode estar em mais de um documento (a ata e os contratos que saem dela): devolva todos.
 - Contrato sem linhas de itens pode ser ligado pelo objeto e pelo valor global: use "i": null.
@@ -155,6 +165,28 @@ def _evidence(offer: Offer, doc: Document, index: int | None) -> str | None:
     return None
 
 
+def can_confirm(offer: Offer, documents: Sequence[Document], must_agree: Sequence[str] = ()) -> bool:
+    """Algum documento da compra pode confirmar este preco? E a conferencia de preco na
+    frente do modelo: se nenhuma linha tem sinal objetivo com preco que nao diverge, e
+    nenhum contrato bate pelo valor global descrevendo o item, a resposta do modelo seria
+    recusada de qualquer jeito, e o pedido nao e pago."""
+    for doc in documents:
+        if doc.pncp_supplier and not same_supplier(doc.pncp_supplier, offer.supplier):
+            continue
+        if _evidence(offer, doc, None) and describes(doc, offer):
+            return True
+        for index in range(len(doc.items)):
+            if index in doc.ignored:
+                continue
+            evidence = _evidence(offer, doc, index)
+            if evidence is None:
+                continue
+            graded = grade(Match(offer.key, doc.key, index, f"modelo:{HIGH}+{evidence}"), offer, doc, must_agree)
+            if graded.kind == UNIQUE:
+                return True
+    return False
+
+
 def _document_view(doc: Document, offers: Sequence[Offer]) -> dict[str, Any] | None:
     """Como o documento vai no pedido, ou None se nao tem o que dizer a estes precos."""
     supplier = doc.pncp_supplier or doc.supplier
@@ -196,10 +228,17 @@ def _document_view(doc: Document, offers: Sequence[Offer]) -> dict[str, Any] | N
 
 
 def build_requests(
-    compra_key: str, offers: Sequence[Offer], documents: Sequence[Document], status: dict[tuple[str, int, int], str]
+    compra_key: str,
+    offers: Sequence[Offer],
+    documents: Sequence[Document],
+    status: dict[tuple[str, int, int], str],
+    must_agree: Mapping[str, Sequence[str]] | None = None,
 ) -> list[MatchRequest]:
     """Pedidos de uma compra para os precos em aberto (`offers`). Lista vazia quando
-    nenhum documento tem o que dizer a eles."""
+    nenhum documento tem o que dizer a eles. So entra o preco que algum documento pode
+    confirmar (`can_confirm`); quem chama grava os que ficaram de fora como pulados."""
+    attributes = must_agree or {}
+    offers = [o for o in offers if can_confirm(o, documents, attributes.get(o.category or "", ()))]
     requests: list[MatchRequest] = []
     for part, start in enumerate(range(0, len(offers), MAX_OFFERS_PER_REQUEST)):
         chunk = offers[start : start + MAX_OFFERS_PER_REQUEST]
@@ -246,8 +285,12 @@ def parse_answer(
     request_map: dict[str, list[list[Any]]],
     offers: Sequence[Offer],
     documents: Sequence[Document],
+    must_agree: Mapping[str, Sequence[str]] | None = None,
+    taken: Mapping[tuple[tuple[str, str, int], int], Collection[tuple[str, int, int]]] | None = None,
 ) -> ModelAnswer:
-    """Resposta do modelo -> ligacoes conferidas. ValueError se nao for o JSON pedido."""
+    """Resposta do modelo -> ligacoes conferidas. ValueError se nao for o JSON pedido.
+    `must_agree`: categoria -> atributos que tem de bater. `taken`: (documento, linha) ->
+    precos a que as regras ja ligaram a linha como unica."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
@@ -259,6 +302,7 @@ def parse_answer(
     offer_by_key = {o.key: o for o in offers}
     doc_by_key = {d.key: d for d in documents}
     answer = ModelAnswer()
+    attributes = must_agree or {}
     seen: set[tuple[Any, ...]] = set()
     for row in data["casamentos"]:
         if not isinstance(row, dict):
@@ -280,9 +324,10 @@ def parse_answer(
         evidence = _evidence(offer, doc, index)
         sure = confidence != LOW and evidence is not None
         method = f"modelo:{confidence}+{evidence}" if evidence else f"modelo:{confidence}"
-        answer.matches.append(Match(offer.key, doc.key, index, method, UNIQUE if sure else WEAK))
-        if sure:
-            answer.confirmed.add(offer.key)
+        match = Match(offer.key, doc.key, index, method, UNIQUE if sure else WEAK)
+        answer.matches.append(grade(match, offer, doc, attributes.get(offer.category or "", ())))
+    answer.matches = one_line_one_item(answer.matches, taken or {}, offer_by_key)
+    answer.confirmed = {m.offer for m in answer.matches if m.kind == UNIQUE}
     linked = {m.offer for m in answer.matches}  # quem tem ligacao, mesmo fraca, nao e "nao consta"
     for row in data.get("sem_par") or []:
         if isinstance(row, dict) and row.get("motivo") == NOT_THERE:

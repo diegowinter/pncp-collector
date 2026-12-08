@@ -9,11 +9,11 @@ os trocam por regra de verdade. Nada aqui pede decisão sua.
 
 ## Detalhe (para o agente)
 
-Retrato de 2026-12-08, ao fim da fase 4 (os números de linhas das tabelas são de
+Retrato de 2026-12-08, ao fim da fase 5 (os números de linhas das tabelas são de
 2026-12-06, depois da recuperação do atraso da fase 2). Se o código tiver mudado, o código
 vence: corrija este arquivo na seção "Para encerrar" da fase.
 
-### 1. Módulos (`src/pncp_collector/`, 16,4 mil linhas)
+### 1. Módulos (`src/pncp_collector/`, 19 mil linhas)
 
 | Módulo | O que faz | Etapa nova | Destino |
 |---|---|---|---|
@@ -24,7 +24,7 @@ vence: corrija este arquivo na seção "Para encerrar" da fase.
 | `collect_rules.py` (fase 2) | regras puras da coleta incremental: quais dias buscar (`delta_days`, `delta_start`), o que fazer com cada capa (`capa_action`), o que um item baixado de novo reabre (`item_changes`) | 1 e 2 | fica |
 | `filters.py`, `schemas.py`, `ids.py` | filtro local, payload → linha, chaves e URLs | 1, 2, 4 | ficam |
 | `detail.py`, `detail_rules.py` | `Detailer`: passos A (arquivos), B (itens), C (resultados), D (status) | 2 e 4 | fica; B vira etapa 2, C+A+D viram etapa 4 |
-| `categories.py` | carga e conferência de `categories/*.toml`; monta os dicionários de `item_rules` e `triage_rules`. Fase 3: confere `[scope]`, `[exclusion]` e `target.interest_pattern`, e `scope()` monta as regras de escopo (`_scope.toml` + o `[scope]` de cada categoria) | todas | fica; as fases 5 e 6 passam a ler `[matching]` e o resto de `[catalog]` |
+| `categories.py` | carga e conferência de `categories/*.toml`; monta os dicionários de `item_rules` e `triage_rules`. Fase 3: confere `[scope]`, `[exclusion]` e `target.interest_pattern`, e `scope()` monta as regras de escopo (`_scope.toml` + o `[scope]` de cada categoria). Fase 5: confere `[matching]`; `must_agree()` (categoria prevista → atributos que têm de bater) e `price_bands()` (faixa fora da qual o preço só sai conferido) | todas | fica; a fase 6 passa a ler o resto de `[catalog]` |
 | `scope_rules.py` (fase 3) | regras puras do escopo: os valores (`SCOPES`), a ordem da decisão (`ScopeRules.rule` e `decide`), o que cada natureza de categoria aceita (`accepts`, e `accepted_sql` para o banco), os campos como palavras para o modelo (`meta_tokens`) | 3 | fica; categoria nova só mexe nos arquivos TOML |
 | `scope_classifier.py` (fase 3) | modelo de escopo: treino com `scope_labels` (`train_scope`), escolha do limiar por categoria (`choose_threshold`), a decisão em lote (`scopes_for`), a medida (`scope_report`, `cascade`), gravar e carregar de `models/` | 3 e `treinar-escopo` | fica; a fase 7 acrescenta rótulos da categoria nova |
 | `migrations.py` | descobre e aplica `migrations/NNN_*.sql`; `init_database` é o que o `init-db` chama | — | fica (fase 0) |
@@ -37,24 +37,26 @@ vence: corrija este arquivo na seção "Para encerrar" da fase.
 | `extraction_rules.py` (fase 4) | regras puras do conferidor da leitura: marcas de linha (`line_flags`), conferência do documento (`document_checks`), quando reler (`reread_reason`), o que o casamento pula (`ignored_indexes`) | 5 e 6 | fica; a fase 5 lê as marcas no `price_check` |
 | `pdf_tools.py` (fase 4) | poppler por subprocesso (`Poppler`: páginas, dividir, juntar, texto), texto de DOCX, PDF de dentro de ZIP | 5 | fica |
 | `gemini.py` | cliente do Gemini (PDF → JSON, lote). Fase 4: `read_text` (pedido só de texto, avulso) | 5, 6, 7 | fica |
-| `match_rules.py` | regras puras do casamento (`match_compra`). Fase 4: `Document.ignored`, as linhas que o conferidor mandou pular | 6 | fica; fase 5 mexe aqui |
-| `matching.py`, `match_prompt.py` | `ItemMatcher` (regras), `ModelMatcher` (modelo de texto em lote) | 6 | ficam |
+| `match_rules.py` | regras puras do casamento (`match_compra`). Fase 4: `Document.ignored`, as linhas que o conferidor mandou pular. Fase 5: `grade` (confere preço e quantidade de cada ligação, dá a confiança e rebaixa a que não tem base, com o motivo), `confidence`, `describes` (o contrato descreve o item?), `twins` e `_share_twins` (itens gêmeos dividem a linha), `one_line_one_item` | 6 | fica |
+| `price_rules.py` (fase 5) | regras puras da conferência de preço: `check_price` (igual, total como unitário, mensal × N, vírgula deslocada, diverge, sem preço no PDF) e `quantity_check` | 6 e 8 | fica |
+| `attribute_rules.py` (fase 5) | regras puras dos atributos que têm de bater entre o PNCP e a linha do PDF: o que cada texto afirma (`EXTRACTORS`: calibre, agente, ativo ou inerte, capacidade, lugares) e `conflicts` | 6 | fica; a fase 6 acrescenta os atributos do conferidor de código |
+| `matching.py`, `match_prompt.py` | `ItemMatcher` (regras), `ModelMatcher` (modelo de texto em lote). Fase 5: `match_prompt.can_confirm` (só vai ao modelo o preço que algum documento pode confirmar), a resposta passa por `grade` e por `one_line_one_item`, e `ModelMatcher._submit` grava o preço pulado e reaproveita a parte do pedido com erro | 6 | ficam |
 | `catalog.py`, `catalog_rules.py` | carga do CATMAT/CATSER, vetores, escolha de classe e item | 7 | base da etapa 7; a escolha de item é refeita (fase 6) |
 | `plaseg_export.py` | formatos do arquivo, escolha do documento (`_best`), descrição específica; o export antigo (`export`, comando `exportar-plaseg`); desde a fase 1, `export_file_row` e `write_export` (despejo de `export_rows`) | 8 e `exportar` | fica |
 | `stages/` (fase 1) | uma etapa por arquivo (`capas`, `itens`, `classificar`, `precos`, `pdfs`, `casar`, `codificar`, `publicar`), finas; `base.py` tem `Stage`, `Scope`, `Budget`, `StageResult`, `Targets`; `__init__.py` tem a ordem e o `run_pipeline`. Fase 2: `capas.py` passou a ser a coleta incremental e `itens.py` reabre o item que mudou | todas | cada fase mexe na etapa dela |
-| `publish_rules.py` (fase 1) | regras puras de `codificar` e `publicar`: item-alvo, chave do pacote, decisão automática, destino do preço (`decide`), linha de exportação, filtro de preço. É onde moram os remendos da seção 4. Fase 3: `scope_gate` e `in_scope` (a porta de escopo, que só **lê** o que a etapa 3 gravou); as regras de unidade e de piso saíram daqui | 7 e 8 | as fases 5 e 6 trocam as regras |
+| `publish_rules.py` (fase 1) | regras puras de `codificar` e `publicar`: item-alvo, chave do pacote, decisão automática, destino do preço (`decide`), linha de exportação, filtro de preço. É onde moram os remendos da seção 4. Fase 3: `scope_gate` e `in_scope` (a porta de escopo, que só **lê** o que a etapa 3 gravou); as regras de unidade e de piso saíram daqui. Fase 5: `best_link` e `ranked_links` (escolha do documento por critério escrito), `resolve` com a decisão herdada de outro documento do mesmo preço, `_weak` (motivo da ligação fraca), `_monthly`, `_outside_band`, `_warnings` e o corte de não vencedor | 7 e 8 | a fase 6 troca as regras de código |
 | `publish.py` (fase 1) | lê do banco os preços-alvo (`load_targets`) e o contexto de `decide` (`load_context`) | 5 a 8, `medir` | fica |
 | `stage_db.py` (fase 1) | `StageRepository` = `DetailRepository` + consultas das etapas, do `status` e do `exportar`; grava `price_status` e `export_rows` pela diferença | todas | consultas novas do pipeline entram aqui |
-| `measure.py` (fase 1) | `medir`: taxas da auditoria B (com peso), os casos da seção 4 do `GABARITO.md`, pontos de partida e metas. Fase 2: `collection_report` (a tabela "Coleta" do `medir`). Fase 3: `scope_measures` e `scope_outcomes` (a tabela "Escopo") | `medir` | cada fase acrescenta a medida dela |
+| `measure.py` (fase 1) | `medir`: taxas da auditoria B (com peso), os casos da seção 4 do `GABARITO.md`, pontos de partida e metas. Fase 2: `collection_report` (a tabela "Coleta" do `medir`). Fase 3: `scope_measures` e `scope_outcomes` (a tabela "Escopo"). Fase 4: `extraction_measures`. Fase 5: `match_measures` (a tabela "Casamento e preço") e as linhas certas que saíram com e sem peso | `medir` | cada fase acrescenta a medida dela |
 | `db.py` | engine, upsert em lote, `sync_categories`, `DetailRepository` (100 funções; a fase 1 só acrescentou `files_to_read_by_compra`). Fase 2: as funções da coleta incremental, soltas, ao lado das do controle da varredura (`load_delta_days`, `stored_capas`, `derivation_keys`, `mark_capas_changed`, `seed_compras`, `reopen_compras`) | todas | fica |
-| `models.py` | ORM das tabelas (fase 0: `CategoryRow`, `PackageReview`, `AuditVerdict`, `SchemaMigration`; fase 1: `PriceStatus`, `ExportRow`, `DescriptionDecision`; fase 3: `ScopeLabel` e as colunas `Item.predicted_scope` e `scope_source`) | todas | ganha as colunas das fases 4 e 5 |
+| `models.py` | ORM das tabelas (fase 0: `CategoryRow`, `PackageReview`, `AuditVerdict`, `SchemaMigration`; fase 1: `PriceStatus`, `ExportRow`, `DescriptionDecision`; fase 3: `ScopeLabel` e as colunas `Item.predicted_scope` e `scope_source`; fase 4: `FileExtraction.checks`; fase 5: as cinco colunas de conferência de `ItemMatch` e `MATCH_REQUEST_SKIPPED`) | todas | fica |
 | `memory.py` | `malloc_trim` para a TV box | 1 | fica |
 
 `catalog_openrouter.py` e `openrouter.py` (temporários de 28/11) saíram de `src/` na fase 1:
 estão em `avulsos/temporarios_openrouter/`, como registro.
 
 Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml`,
-`_cover_groups.toml` e, desde a fase 3, `_scope.toml`), `migrations/` (001 a 017) e
+`_cover_groups.toml` e, desde a fase 3, `_scope.toml`), `migrations/` (001 a 018) e
 `avulsos/` (o pontual, com LEIAME). A pasta `scripts/` ficou vazia na fase 1.
 
 ### 2. Tabelas (linhas em 2026-12-06, depois da recuperação do atraso)
@@ -68,7 +70,7 @@ Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml`,
 | `itens_resultados` | 157 mil (`is_valid`, `is_winner`) | 4 |
 | `arquivos` | 347 mil links | 4 |
 | `file_extractions` | 29.441 (`items` json: `n, lote, desc, marca, un, qtd, vu, vt, forn`; desde a fase 4, `checks` com o caminho do envio e o resultado do conferidor, e `lines_changed_at`) | 5 |
-| `item_matches`, `item_match_status`, `item_match_requests` | 63.919, 34.396, 1.580 | 6 |
+| `item_matches`, `item_match_status`, `item_match_requests` | 63.919, 34.396, 1.580 (desde a fase 5, `item_matches` leva `confidence`, `price_check`, `quantity_check`, `weak_reason` e `pdf_unit_price`, e `item_match_requests` tem o registro `pulado`) | 6 |
 | `catalog_items`, `catalog_classes` | 251 mil, 15.265 (`category` em 122 classes) | carga do catálogo |
 | `item_catalog_matches` | 26.141 | 7 (etapa automática antiga) |
 | `package_reviews` | 15.471 | subagentes, 29/11 |
@@ -79,7 +81,7 @@ Na raiz, desde a fase 0: `categories/` (um TOML por categoria, `outros.toml`,
 | `export_rows` | as linhas publicadas (o `medir` imprime quantas) | 8 (fase 1) |
 | `categories` | 15 (3 `ativa`, 12 `treinada`) | migração 014 e `init-db` (fase 0) |
 | `audit_verdicts` | 905 (B 817, A 48, C 40) | `avulsos/auditoria/carrega_vereditos.py` (fase 0) |
-| `schema_migrations` | 17 (13 `base`, 4 `aplicada`) | `init-db` |
+| `schema_migrations` | 18 (13 `base`, 5 `aplicada`) | `init-db` |
 
 A tabela `tmp_pred_before_20261205` (previsões de antes da rodada da câmera corporal) não
 existe mais: já não estava no banco no começo da fase 0. `avulsos/auditoria/build.py` a
@@ -90,7 +92,7 @@ consulta e não roda sem ela.
 que entraram no recorte depois da previsão de 05/12). `item_matches.method`: os de regra
 (`fornecedor+preco+numero`, `+descricao`, `+quantidade`, `+item_unico`, `+grupo`,
 `fornecedor+numero`, `fornecedor+lote`, `preco+numero`, `preco+descricao`,
-`fornecedor+preco:sem_sinal`), os de capa (`contrato:fornecedor`, `contrato:soma`,
+`fornecedor+preco:sem_sinal` e, desde a fase 5, `fornecedor+preco+gemeos`), os de capa (`contrato:fornecedor`, `contrato:soma`,
 `contrato:parcial`, `contrato:total_item`) e os do modelo (`modelo:alta|media|baixa`, com
 sufixo `+preco` ou `+descricao`).
 
@@ -108,11 +110,13 @@ sufixo `+preco` ou `+descricao`).
 | `data/export/itens_plaseg.xlsx` e `.csv` | o que o `exportar` grava (despejo de `export_rows`) | regravado a cada `exportar` |
 | `avulsos/auditoria/` | scripts da auditoria de 05/12 e `carrega_vereditos.py` | ficam como registro |
 | `data/export/auditoria_2026-12-05/` | os **dados** da auditoria: lotes, instruções, vereditos `out_*.csv`, `*_keymap.pkl`, `scripts/rows.pkl` | ficam; os vereditos já estão em `audit_verdicts` |
-| `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo), 014 (estado inicial das categorias), 015 (fase 2: `capa_changed_at` em `atas` e `contratos`), 016 (fase 3: `predicted_scope` e `scope_source` em `itens`, tabela `scope_labels`) e 017 (fase 4: `checks` e `lines_changed_at` em `file_extractions`) | aplicadas pelo `init-db` |
+| `migrations/` | 001 a 013 (os antigos `docs/MIGRACAO_*.sql`, sem alteração de conteúdo), 014 (estado inicial das categorias), 015 (fase 2: `capa_changed_at` em `atas` e `contratos`), 016 (fase 3: `predicted_scope` e `scope_source` em `itens`, tabela `scope_labels`), 017 (fase 4: `checks` e `lines_changed_at` em `file_extractions`) e 018 (fase 5: conferência de preço e confiança em `item_matches`) | aplicadas pelo `init-db` |
 | `avulsos/fase3/` | `carrega_rotulos_escopo.py` (decisões → `scope_labels`), `despeja_rotulos.py`, `explora_regras.py` e `lista_rotulos.py` (medir regra candidata só no treino), `treina_offline.py` (ensaio do treino em arquivo, com a lista de erros do teste), `simula.py` (efeito do escopo nas linhas publicadas e na auditoria B, antes de regravar o banco), `explora_objeto.py` e `passam_no_treino.py` (regra do objeto da compra e exclusão, medidas no treino), `amostra_conferencia.py` e `confere_respostas.py` (conferência em lote por subagentes Sonnet, de todas as categorias), `amostra_classes.py` e `confere_classes.py` (o mesmo para o que segue em frente nas classes fora de viatura; `--regras` testa regra nova antes de reaplicar no banco), `recupera_amostra.py` (refaz chave e lotes a partir dos registros dos subagentes), consultas `.sql` | registro; `simula.py` é o que se roda antes de mudar regra de escopo |
 | `data/export/fase3/` | `rotulos.jsonl` (os rótulos com os campos do item), `erros_teste.txt`, `simulacao.json`, os registros da aplicação (`aplica*_*.log`, `medir_depois*.log`), `conferencia/` (lotes, chave, instruções e respostas dos subagentes de 2026-12-07; `piloto/` é o primeiro lote, antes de amarrar a regra do objeto ao bem), `conferencia_classes/` e `conferencia_classes2/` (as duas amostras das outras classes, com `erros.txt`) | ficam |
 | `avulsos/fase4/` | `recolhe.py` (recolhe lote já pago, sem enviar), `confere.py` (passa o conferidor), `plano_envio.py` (o que a etapa `pdfs` enviaria e quanto custa, sem enviar; `--montar` abre os arquivos), `amostra_marcas.py` (linhas marcadas, por marca), `teste_pequeno.py` (entrega 7: blocos em 3 PDFs longos e releitura dos documentos de A com erro; pago, só com `--rodar`), `sorteia_a2.py` (os 40 PDFs longos da fase 8), `explora.py` e consultas `.sql` | registro; `plano_envio.py` é o que se roda antes de liberar o teto |
 | `data/export/fase4/` | `medir_*.log`, `teste_pequeno.json`, `a2_lista.csv` (os 40 PDFs longos para a auditoria `A2` da fase 8) | ficam |
+| `avulsos/fase5/` | `ensaio.py` (roda a parte sem custo da `casar` e a `publicar` numa transação, mede e desfaz; `--base` com as regras antigas; `--gravar` confirma), `despeja_b.py` (linhas de B e C com os dois lados do casamento, em `data/export/fase5/`), `estuda_b.py`, `estuda_atributos.py`, `estuda_sinais.py`, `estuda_sem_fornecedor.py`, `ve.py`, `ve_c.py` e `sobra.py` (regra candidata contra o veredito da auditoria, sem banco), `tres_sinais.py` (preços não casados com fornecedor, preço e descrição batendo), consultas `.sql` | registro; `ensaio.py` é o que se roda antes de mudar regra de casamento ou de preço |
+| `data/export/fase5/` | `b_linhas.jsonl` e `c_linhas.jsonl`, os registros dos ensaios (`ensaio_base.log`, `ensaio_novo.log`, `ensaio_novo_b_que_sairam.txt`, `ensaio_novo_chaves.json`), `medir_*.log`, `tres_sinais_*.log` | ficam |
 | `avulsos/fase2/` | medições que decidiram a coleta incremental (`sonda_api.py`, `mede_atas.py`, `confere_igual.py`, consultas) | registro; `mede_atas.py` é o que a fase 8 repete em 30 dias |
 | `data/export/fase2/` | as páginas baixadas pela medição e o resultado (`medicao_atas.json`) | ficam |
 | `categories/` | definição de cada categoria | fonte única; ver `CONTRATOS.md`, seção 7 |
@@ -135,11 +139,11 @@ pacote decidiu, o resultado de cada remendo já está gravado na decisão
 | Fora por tipo que o piloto escreveu (trator, retroescavadeira...) | `decisoes.py` | **feito na fase 3**: `[exclusion]` de `viatura.toml` e de `arma_nao_letal.toml` (o item vai para `outros`); para as decisões gravadas, `scope_reason` continua pondo o texto na gaveta `fora_escopo:<tipo>` | — | 3 |
 | Sai o preço sem arquivo de ata ou contrato | `monta_pacote.py` | `decide`: motivo `sem_arquivo` | feito | 1 |
 | Recorte da fatia: taser pelo nome e munição não letal classificada como `municao` | `fatia_viatura_nao_letal.py`, `prepara.py` | `target_category`, lendo `[target]` de `arma_nao_letal.toml`; por item. Fase 3: `interest_pattern` e `from_categories` de `arma_fogo` e `outros` (lançador de 40 mm, projétil de borracha). Continua sendo regra de texto: virar classificação pede rótulo novo | categoria nova ou retreino | 7 |
-| Link do contrato casado só pela capa = arquivo principal dele | `monta_pacote.py` (`cover_link`) | `Context.cover_link` (`stage_db.publish_inputs`) | decisão 2 do painel (não publicar) | 5 |
-| Um documento por preço, por ordem fixa | `plaseg_export._best` | o mesmo `_best`, chamado por `resolve` | critério escrito de escolha | 5 |
+| Link do contrato casado só pela capa = arquivo principal dele | `monta_pacote.py` (`cover_link`) | `Context.cover_link` (`stage_db.publish_inputs`). **Fase 5**: o casamento pela capa só vale quando o objeto ou a lista do contrato descrevem o item (`match_rules.describes`); senão o preço fica retido com `documento_nao_descreve_item` (pergunta 2 do painel, padrão) | — | 5 |
+| Um documento por preço, por ordem fixa | `plaseg_export._best` | **feito na fase 5**: `publish_rules.best_link` (confiança, preço conferido e, como desempate, a ordem antiga). O `_best` ficou só no export antigo (`exportar-plaseg`) | — | 5 |
 | Decisão do retrabalho substitui a da descrição antiga | `monta_pacote.py` (linhas 47 em diante) | `package_keys` (chave `rework` antes da `base`) e `resolve` | uma decisão por `description_key` | 6 |
 | Enriquecida do passo 3 substitui a dos passos 2 e 2rw | `monta_pacote.py` (linha 179 em diante) | `carrega_decisoes.py` grava a do passo 3 na decisão (`enrichment_key`) | uma enriquecida por decisão | 6 |
-| Filtro de preço: fora se 20 vezes acima ou abaixo da mediana da classe, em classe com 5 preços ou mais | `monta_pacote.py` (`PRICE_FACTOR`, `MIN_CLASS`) | `price_band_removals`: motivo `preco_fora_da_faixa` | conferência de preço contra o PDF + faixa por tipo de comparação | 5 e 6 |
+| Filtro de preço: fora se 20 vezes acima ou abaixo da mediana da classe, em classe com 5 preços ou mais | `monta_pacote.py` (`PRICE_FACTOR`, `MIN_CLASS`) | `price_band_removals`: motivo `preco_fora_da_faixa`. **Fase 5**: a conferência contra o PDF entrou ao lado dele (`price_check` em toda ligação; faixa da categoria em `[matching]`); a mediana da classe continua | faixa por tipo de comparação | 6 |
 | Descrição específica = "PDF, senão PNCP" | `plaseg_export.specific_description` | a mesma função, chamada por `package_keys` | escolha entre as duas | 6 |
 | Código e escopo decididos por subagente numa conversa | CSVs `decisoes_*`, `enriquecida_*` → `package_reviews` | `description_decisions` (`decided_by = package_reviews`); descrição nova entra pela etapa automática, com confiança `baixa` | etapa 7 | 6 |
 
@@ -231,6 +235,26 @@ pacote decidiu, o resultado de cada remendo já está gravado na decisão
 - A página de um dia de atualização anda enquanto é lida (registro alterado de novo sai
   do dia). Por isso a retomada por página só vale no mesmo dia de calendário e cada dia é
   buscado de novo na cauda (`capas_rescan_days`).
+- Antes de mudar regra de casamento ou de preço, rode `avulsos/fase5/ensaio.py` (cerca de
+  100 s, nada gravado) e leia "Linhas de B que saíram": a regra que parece óbvia derruba
+  linha certa. Três armadilhas medidas em 2026-12-08: (1) trocar o documento escolhido
+  muda a chave da decisão e o preço volta para a fila do código (por isso `resolve` herda a
+  decisão de outro documento do mesmo preço); (2) o contrato junta dois itens gêmeos numa
+  linha com a quantidade somada, e "uma linha, um item" sem a exceção dos gêmeos tirava
+  linhas certas; (3) "um terço dos termos em comum" falha por arredondamento em
+  "Projétil não letal" (1 de 3 = 0,33): no documento sem fornecedor vale também um termo
+  do produto em comum.
+- No ensaio, as sessões dividem uma conexão e o `commit` só fecha um savepoint
+  (`join_transaction_mode="create_savepoint"`). Sem o registro da rodada (o ensaio não o
+  grava), as compras com leitura de PDF mais nova que a última rodada de casamento
+  continuam aparecendo como pendentes: é esperado.
+- O PNCP usa o nome da classe do catálogo como descrição do item ("Granada" para um
+  cartucho calibre 12): número, preço e quantidade batem e o texto não. A auditoria julgou
+  esses casos ora como certos, ora como errados. O casamento só os recusa quando o
+  documento não diz o fornecedor (`sem_fornecedor_nem_descricao`); descrever o produto
+  pelo PDF nesses casos é da fase 6.
+- Script com `\n` ou regex passado por heredoc ao Bash do Claude: a barra some em alguns
+  casos e em outros não. Texto com barra invertida se grava com a ferramenta de arquivo.
 - O resultado homologado (passo C) só é buscado para itens de interesse; o documento lista
   todos os itens do fornecedor. Essa assimetria é a origem de casamento errado por
   "preço igual" (ver `OBSTACULOS_CICLO_2026-11-29.md`, seção 1.1).

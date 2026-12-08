@@ -961,9 +961,12 @@ def medir() -> None:
         EXTRACTION_GOALS,
         GOAL_CALLS_PERCENT,
         GOALS,
+        MATCH_BASELINE,
+        MATCH_GOALS,
         collect,
         collection_report,
         extraction_measures,
+        match_measures,
         scope_measures,
     )
     from .publish import load_targets
@@ -977,6 +980,7 @@ def medir() -> None:
         coleta = collection_report(repo)
         leitura = extraction_measures(repo, context.config.extraction_max_attempts)
         escopo = scope_measures(repo, targets, category_files.load(), scope.categories, scope.min_interest)
+        casamento = match_measures(repo, category_files.price_bands())
     report = data["b"]
     rates = report.rates
     source_b = f"auditoria B, {report.kept} de {report.total} linhas (com peso)"
@@ -1096,6 +1100,46 @@ def medir() -> None:
         console.print(
             f"Escopo gravado em {_count(escopo['test_rows_with_scope'])} de {_count(escopo['test_rows'])} itens de teste: "
             "os demais contam como antes da fase 3 (rode `atualizar --so classificar`)."
+        )
+
+    table = Table(title="Casamento e preco (fase 5)")
+    for column, justify in (("Medida", "left"), ("Partida", "right"), ("Agora", "right"), ("Meta", "right"), ("De onde vem", "left")):
+        table.add_column(column, justify=justify)
+    for key, title in (("casamento_errado", "Casamento errado na entrega"), ("casamento_sem_base", "Casamento sem base na entrega")):
+        table.add_row(title, _percent(BASELINE[key]), _percent(rates[key]), _percent(MATCH_GOALS[key]), source_b)
+    table.add_row("Preco com problema na entrega", _percent(BASELINE["preco_errado"]), _percent(rates["preco_errado"]), _percent(GOALS["preco_errado"]), source_b)
+    for key, title, source in (
+        ("total_uncorrected", 'Linhas "total como unitario" publicadas sem correcao', "`export_rows`: conferencia diz total e o preco publicado e o do PNCP"),
+        ("rental_published", "Linhas de locacao (valor mensal no PDF) publicadas como compra", "`export_rows` com ligacao unica `mensal_x_n`"),
+        ("outside_band_unchecked", "Precos fora da faixa da categoria sem conferencia no PDF", "viatura: abaixo de 20 mil ou acima de 2 milhoes"),
+        ("not_winner_published", "Linhas de fornecedor nao vencedor", "`itens_resultados.is_winner`"),
+        ("shared_lines", "Linhas de PDF que sao a ligacao unica de dois itens", "`item_matches` ja conferidas"),
+    ):
+        table.add_row(title, f"{_count(MATCH_BASELINE[key])}", f"{_count(casamento[key])}", f"{_count(MATCH_GOALS[key])}", source)
+    table.add_row(
+        "Linhas publicadas com preco nao conferido e sem aviso",
+        "nao medido",
+        f"{_count(casamento['unchecked_without_warning'])}",
+        f"{_count(MATCH_GOALS['unchecked_without_warning'])}",
+        "`price_check` diferente de `igual` sem `unitario_corrigido_pelo_pdf` nem `sem_preco_no_pdf`",
+    )
+    right_weighted = 100.0 * report.removed_right_weight / report.essential_right_weight if report.essential_right_weight else None
+    table.add_row(
+        "Linhas certas da auditoria B que sairam da publicacao",
+        "0",
+        f"{_percent(right_weighted)} com peso; sem peso {_percent(right)} ({_count(report.removed_right)} de {_count(report.essential_right)})",
+        f"ate {_percent(GOALS['certas_derrubadas'])}",
+        "com peso = parte da entrega; sem peso = parte da amostra, que exagera os estratos fracos",
+    )
+    console.print(table)
+    label = lambda counts: ", ".join(f"{name} {_count(count)}" for name, count in sorted(counts.items(), key=lambda kv: -kv[1])) or "nada"  # noqa: E731
+    console.print(f"Conferencia de preco das linhas publicadas: {label(casamento['by_price_check'])}.")
+    console.print(f"Confianca das linhas publicadas: {label(casamento['by_confidence'])}. Avisos: {label(casamento['by_warning'])}.")
+    console.print(f"Retidos no casamento e no preco: {label(casamento['held'])}. Ligacoes que ficaram fracas, por motivo: {label(casamento['weak_reasons'])}.")
+    if casamento["ungraded_links"]:
+        console.print(
+            f"{_count(casamento['ungraded_links'])} ligacoes ainda sem conferencia de preco: sao de compras fora do recorte "
+            "de hoje (item fora do escopo ou de categoria nao ativa); a etapa `casar` confere as do recorte."
         )
 
     table = Table(title="Leitura dos PDFs (fase 4)")

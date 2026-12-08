@@ -14,8 +14,10 @@ fase 3 pôs em vigor o **escopo**: cada item ganha, além da classe, a natureza 
 marcado; cada classe diz no arquivo dela qual natureza quer (seção 11). A fase 4 pôs em
 vigor a **leitura conferida**: cada documento lido passa por uma conferência automática,
 que marca a linha suspeita sem apagar nada, e o documento que falhou ganha um caminho de
-recuperação (seção 12). O que continua como **proposta** são as colunas da fase 5 e o
-comando `categoria`.
+recuperação (seção 12). A fase 5 pôs em vigor o **casamento e o preço conferidos**: cada
+ligação entre um preço e um documento ganha a conferência do preço contra a linha do PDF,
+um nível de confiança e, quando fica fraca, o motivo; e a tabela final leva avisos novos
+(seção 13). O que continua como **proposta** é o comando `categoria`.
 Você não precisa ler o resto, a não ser que queira opinar em algum nome.
 
 ## Detalhe (para o agente)
@@ -41,7 +43,7 @@ Ordem fixa (`stages.STAGE_NAMES`). O nome é o que `atualizar --so` e `--ate` ac
 | 3 | `classificar` | `itens` | `itens.predicted_*` (categoria, interesse e, desde a fase 3, `predicted_scope` e `scope_source`) | `item_classifier.ItemClassifier.predict`; o escopo é de `scope_rules` e `scope_classifier` (seção 11) |
 | 4 | `precos` | API de detalhe | `itens_resultados`, `arquivos`, `detail_status` | `Detailer.run(steps="CAD", min_interest=limiar)` |
 | 5 | `pdfs` | `arquivos` | arquivos em disco, `file_extractions` (com `checks`, desde a fase 4) | `files.FileDownloader`, `ItemExtractor.submit_batches` e `collect_batches`, `ExtractionChecker` (seção 12) |
-| 6 | `casar` | `itens_resultados`, `file_extractions` | `item_matches`, `item_match_status` | `matching.ItemMatcher`; `ModelMatcher._submit` e `_collect` (sem esperar o lote) |
+| 6 | `casar` | `itens_resultados`, `file_extractions` | `item_matches` (com a conferência de preço e a confiança, desde a fase 5), `item_match_status`, `item_match_requests` | `matching.ItemMatcher`; `ModelMatcher._submit` e `_collect` (sem esperar o lote); `match_rules.grade` (seção 13) |
 | 7 | `codificar` | preços casados | `description_decisions` | decisões do pacote já carregadas + `publish_rules.automatic_decision` + `catalog.CatalogClassifier` (fila paga) |
 | 8 | `publicar` | tudo acima | `export_rows`, `price_status` | `publish_rules.decide_all` |
 
@@ -89,7 +91,10 @@ class Stage:
   extração de arquivo e, desde a fase 2, capa de ata ou de contrato que entrou ou mudou
   (`capa_changed_at`) e resultado buscado de novo (`itens_resultados.updated_at`) e,
   desde a fase 4, documento cujas linhas puladas pelo casamento mudaram
-  (`file_extractions.lines_changed_at`; seção 12).
+  (`file_extractions.lines_changed_at`; seção 12). Desde a fase 5 entra também a compra
+  do recorte com ligação ainda sem conferência de preço (`item_matches.price_check`
+  nulo: gravada antes da fase 5), e a compra que já tem resposta do modelo guardada é
+  refeita inteira, regras e resposta relida, sem custo (`CasarStage.rules`).
 
 Quem roda: `stages.run_pipeline(context, only, until)`; o banco das etapas é
 `stage_db.StageRepository` (o `DetailRepository` mais as consultas novas).
@@ -158,7 +163,11 @@ texto do arquivo ("1.234,56", "dd/mm/aaaa") é montado por `plaseg_export.export
 | Chave | chave do preço (pk), `category` |
 | Formato PLASEG (as 25 de `plaseg_export.COLUMNS`, em snake_case) | `codigo_catalogo`, `material_ou_servico`, `tipo`, `nome`, `descricao_base`, `descricao_especifica`, `orgao`, `cnpj_orgao`, `uf`, `numero_controle_pncp`, `sequencial_compra`, `sequencial_ata`, `ano`, `item`, `unidade`, `quantidade`, `valor_homologado`, `valor_estimado`, `fornecedor`, `data_resultado`, `origem`, `fim_vigencia`, `link_pdf`, `outros_pdfs`, `codigo_atribuido_por` (`package_reviews`, ou `modelo` / `mais proximo` quando o código é da etapa automática) |
 | Do pacote de 29/11 | `grupo_plaseg`, `tipo_item`, `confianca_codigo` (`alta`, `media`, `baixa`, `sem codigo`), `descricao_enriquecida` |
-| Novas | `match_method`, `valor_unitario_pdf`, `quantidade_pdf`, `warnings` (lista de avisos da seção 6), `documento_tipo`, `documento_id`, `sequencial_documento`, `extracted_index`, `description_key`, `run_id`, `published_at`; e, ainda vazias, `tipo_comparacao`, `marca` (fase 6), `match_confidence`, `price_check` (fase 5) |
+| Novas | `match_method`, `valor_unitario_pdf`, `quantidade_pdf`, `warnings` (lista de avisos da seção 6), `documento_tipo`, `documento_id`, `sequencial_documento`, `extracted_index`, `description_key`, `run_id`, `published_at`; desde a fase 5, `match_confidence` (`forte`, `media`) e `price_check` (os da ligação escolhida; seção 13); e, ainda vazias, `tipo_comparacao`, `marca` (fase 6) |
+
+Desde a fase 5, `valor_homologado` e `quantidade` da linha com o aviso
+`unitario_corrigido_pelo_pdf` são o unitário e a quantidade **da linha do PDF**, não os do
+PNCP (o PNCP trazia o total no lugar do unitário); nas demais continuam sendo os do PNCP.
 
 `exportar` (`plaseg_export.write_export`) despeja as 25 colunas do arquivo entregue em
 29/11, com os títulos e a ordem dele (`DELIVERY_COLUMNS`: as 24 do formato com a
@@ -273,13 +282,23 @@ lista de marcas), e **não** numa chave `flags` dentro de cada item, como estava
 a lista `items` continua sendo exatamente o que o modelo devolveu, e o conferidor pode ser
 refeito sem regravar a leitura.
 
-`proposto`:
+`em vigor desde a fase 5` (migração `018_conferencia_casamento.sql`; ORM em
+`models.ItemMatch`; só a etapa `casar` grava; detalhe na seção 13). Nulo = ligação gravada
+antes da fase 5 e ainda não refeita (só sobra em compra fora do recorte):
 
-| Tabela | Coluna | Valores | Fase |
-|---|---|---|---|
-| `item_matches` | `confidence` | `forte`, `media`, `fraca` | 5 |
-| `item_matches` | `price_check` | `igual`, `total_como_unitario`, `mensal_x_n`, `virgula_deslocada`, `diverge`, `sem_preco_no_pdf` | 5 |
-| `item_matches` | `quantity_check` | `igual`, `diferente`, `sem_quantidade` | 5 |
+| Tabela | Coluna | Valores |
+|---|---|---|
+| `item_matches` | `confidence` | `forte`, `media`, `fraca` (`match_rules.confidence`) |
+| `item_matches` | `price_check` | `igual`, `total_como_unitario`, `mensal_x_n`, `virgula_deslocada`, `diverge`, `sem_preco_no_pdf` (`price_rules.PRICE_CHECKS`) |
+| `item_matches` | `quantity_check` | `igual`, `diferente`, `sem_quantidade` |
+| `item_matches` | `weak_reason` | só na ligação que seria única e ficou fraca: `preco_diverge`, `atributo_diferente`, `sem_fornecedor_nem_descricao`, `objeto_generico`, `linha_de_outro_item` |
+| `item_matches` | `pdf_unit_price` | o unitário que a linha do PDF dá (o que se publica em `total_como_unitario`) |
+
+`item_matches.method` ganhou o valor `fornecedor+preco+gemeos` (no lugar de `+grupo`,
+quando os itens empatados são gêmeos; seção 13). `item_match_requests.status` ganhou
+`pulado` (`models.MATCH_REQUEST_SKIPPED`): registro sem pedido, com os preços em aberto que
+a etapa com modelo viu e não enviou porque nenhum documento pode confirmá-los
+(`request_map.offers`; `docs` vazio). Sai quando as regras da compra são refeitas.
 
 Interesse para as etapas 4 em diante (`em vigor desde a fase 3`) = `predicted_interest >=
 limiar` **e** a natureza do item é a que a categoria prevista quer (`scope_rules.accepts`;
@@ -291,26 +310,29 @@ seção 11.
 | `reason` | Etapa | Quando |
 |---|---|---|
 | `documento_cancelado` | 1 | a ata ligada ao preço passou a constar como cancelada no PNCP, e nenhum outro documento casou. Acrescentado na fase 2 |
-| `fora_escopo:<locacao\|servico\|seguro\|peca\|usado\|maquina\|outro\|aquisicao>` | 3, 4 ou 7 | etapa 3: a natureza do item (`predicted_scope`) não é a que a categoria quer; etapa 4: preço homologado abaixo do piso da categoria (`outro`); etapa 7: a porta final com o PDF (decisão `fora`). `aquisicao` só aparece em categoria de locação. Seção 11 |
+| `fora_escopo:<locacao\|servico\|seguro\|peca\|usado\|maquina\|outro\|aquisicao>` | 3, 4, 6 ou 7 | etapa 3: a natureza do item (`predicted_scope`) não é a que a categoria quer; etapa 4: preço homologado abaixo do piso da categoria (`outro`); etapa 6 (fase 5): `locacao`, quando alguma ligação do preço tem `price_check = mensal_x_n` e a categoria não quer locação; etapa 7: a porta final com o PDF (decisão `fora`). `aquisicao` só aparece em categoria de locação. Seções 11 e 13 |
 | `sem_preco_valido` | 4 | item sem resultado `Informado` com preço > 0 |
-| `nao_vencedor` | 4 | resultado de fornecedor que não venceu |
+| `nao_vencedor` | 4 | resultado válido de fornecedor que não é o vencedor do item (`itens_resultados.is_winner` falso). Em uso desde a fase 5 |
 | `sem_arquivo` | 4 | nenhum documento da compra com arquivo para ler |
 | `documento_ilegivel` | 5 | não é PDF, bloqueado, grande demais, sem conserto |
 | `documento_sem_itens` | 5 | só valor global, e a capa não basta |
 | `nao_casou` | 6 | documentos lidos e nenhuma linha compatível |
-| `casamento_fraco` | 6 | só ligação de confiança `fraca` |
-| `documento_nao_descreve_item` | 6 | casado só pela capa, sem descrição do item |
-| `preco_diverge` | 6 | `price_check` = `diverge` ou `virgula_deslocada` sem conserto |
+| `casamento_fraco` | 6 | só ligação de confiança `fraca` e nenhum dos dois motivos abaixo |
+| `documento_nao_descreve_item` | 6 | a ligação que seria única é com o contrato inteiro (capa ou valor global) e nem o objeto nem a lista dele descrevem o item (`weak_reason = objeto_generico`). Em uso desde a fase 5 |
+| `preco_diverge` | 6 | a linha achada traz outro preço, sem explicação (`weak_reason = preco_diverge`: `price_check` = `diverge` ou `virgula_deslocada`). Vale antes de `documento_nao_descreve_item`. Em uso desde a fase 5 |
 | `sem_descricao_de_produto` | 7 | nem PDF nem PNCP nomeiam o produto |
 | `sem_codigo` | 7 | nenhuma classe do catálogo serve |
-| `preco_fora_da_faixa` | 8 | filtro de preço do pacote de 29/11: preço zerado, preço por unidade de medida, ou 20 vezes acima ou abaixo da mediana da classe (classe com 5 preços ou mais). Acrescentado na fase 1; as fases 5 e 6 o trocam por conferência contra o PDF e faixa por tipo de comparação |
+| `preco_fora_da_faixa` | 8 | filtro de preço do pacote de 29/11: preço zerado, preço por unidade de medida, ou 20 vezes acima ou abaixo da mediana da classe (classe com 5 preços ou mais). Acrescentado na fase 1. Desde a fase 5 também: preço fora da faixa da categoria (`[matching].confirm_below` e `confirm_above`) que **não** foi conferido contra a linha do PDF (`price_check` diferente de `igual` e de `total_como_unitario`). A fase 6 troca a mediana por faixa por tipo de comparação |
 | `alarme_qualidade` | 8 | publicação segurada pelo alarme da fase 9 |
 
 Em uso desde a fase 1 (constantes em `publish_rules`): `fora_escopo:*`, `sem_arquivo`,
 `documento_ilegivel`, `nao_casou`, `casamento_fraco`, `sem_codigo`, `preco_fora_da_faixa`.
 Desde a fase 2: `documento_cancelado` (`stage = capas`; `publish_rules.resolve` tira a ata
 cancelada da escolha do documento, e o motivo só aparece quando não sobra outro).
-Os demais esperam a fase que os produz. Como a fase 1 preenche:
+Desde a fase 5: `nao_vencedor` (`stage = precos`), `documento_nao_descreve_item`,
+`preco_diverge` e `fora_escopo:locacao` com `stage = casar` (seção 13). Os demais
+(`sem_preco_valido`, `documento_sem_itens`, `sem_descricao_de_produto`, `alarme_qualidade`)
+esperam a fase que os produz. Como a fase 1 preenche:
 
 - `fora_escopo:<tipo>`: o tipo sai do texto livre da decisão por palavras-chave
   (`publish_rules.scope_reason`), nesta ordem: `seguro`, `locacao`, `usado`, `maquina`,
@@ -341,9 +363,20 @@ Os demais esperam a fase que os produz. Como a fase 1 preenche:
 
 `unitario_corrigido_pelo_pdf`, `vigencia_encerrada`, `unidade_incomum`, `bem_identificado`
 (placa, chassi), `codigo_generico`, `quantidade_diferente_do_pdf`, `sem_uf`,
-`contrato_derivado_de_ata`, `desconto_percentual`.
+`contrato_derivado_de_ata`, `desconto_percentual`, `sem_preco_no_pdf`.
 
-A fase 1 só preenche `sem_uf` e `contrato_derivado_de_ata`; os demais são das fases 5 e 6.
+A fase 1 preenche `sem_uf` e `contrato_derivado_de_ata`. A fase 5 preenche os demais, menos
+`codigo_generico` (fase 6), em `publish_rules._warnings`, nesta ordem na lista:
+
+| Aviso | Quando |
+|---|---|
+| `unitario_corrigido_pelo_pdf` | `price_check = total_como_unitario`: o preço e a quantidade publicados são os da linha do PDF |
+| `sem_preco_no_pdf` | `price_check = sem_preco_no_pdf`: a linha não traz preço, ou a ligação é com o contrato inteiro. Acrescentado na fase 5, para nenhuma linha sair com preço não conferido sem aviso |
+| `quantidade_diferente_do_pdf` | `quantity_check = diferente` |
+| `vigencia_encerrada` | o fim da vigência é anterior ao dia da publicação. É aviso, não saída; a linha muda sozinha quando a vigência acaba |
+| `unidade_incomum` | a unidade de medida do item não é "unidade" (un, und, unid, peça, veículo, cada): lote, kit, serviço, mês |
+| `bem_identificado` | a descrição do PNCP ou a específica cita placa, chassi ou renavam |
+| `desconto_percentual` | o critério de julgamento do item ou a unidade falam em desconto |
 
 ### 7. Arquivo de categoria (`categories/<nome>.toml`, `em vigor desde a fase 0`)
 
@@ -358,9 +391,11 @@ O que o código **já lê**: `name`, `order`, `[criterion]`, `[sieve]`, `[rule]`
 `cover_group` (fase 0); desde a fase 1, `[target]` (quem é item-alvo), `export_group`
 (coluna `grupo_plaseg` da decisão automática) e `[catalog].classes` (a família da
 categoria); desde a fase 3, `[exclusion]`, `[scope]` inteiro (`nature`,
-`min_estimated_price`, `starts`, `contains`) e `target.interest_pattern`. O que está
-gravado e **nenhum código lê ainda**: `secondary_groups`, `[matching]` (fase 5),
-`catalog.attributes`, `catalog.blocked_codes` e `[[comparison_types]]` (fase 6). Saíram
+`min_estimated_price`, `starts`, `contains`) e `target.interest_pattern`; desde a fase 5,
+`[matching]` (`must_agree`, `confirm_below`, `confirm_above`; campo desconhecido e
+atributo desconhecido são recusados). O que está gravado e **nenhum código lê ainda**:
+`secondary_groups`, `catalog.attributes`, `catalog.blocked_codes` e
+`[[comparison_types]]` (fase 6). Saíram
 do formato na fase 3: `scope.rental_units` (virou `[units]` de `_scope.toml`),
 `scope.service_field_excludes` (medido: o campo material/serviço do PNCP derrubaria 2,4%
 das compras de verdade; é só entrada do modelo) e `scope.out_terms` (virou `starts` e
@@ -413,8 +448,12 @@ outro = '\yplaca\W{0,3}[a-z]{3}\W?[0-9][a-z0-9][0-9]{2}\y'
 requires = 'polici|guarda'       # tem de aparecer na descrição do item OU no objeto da compra (texto sem acento)
 when = 'capacete'                # opcional: a exigência só vale para a descrição em que isto bate
 
-[matching]                       # atributos que têm de bater entre PNCP e PDF quando os dois trazem
-must_agree = []                  # em não letal: ["calibre", "agente", "ativo_inerte", "capacidade"]
+[matching]                       # fase 5: regras de casamento e de preço só da categoria (seção 13)
+must_agree = ["lugares"]         # atributos que têm de bater entre PNCP e PDF quando os dois os trazem
+                                 # (nomes de `attribute_rules.EXTRACTORS`); em não letal:
+                                 # ["calibre", "agente", "ativo_inerte", "capacidade"]
+confirm_below = 20000            # fora desta faixa o preço só é publicado se foi conferido
+confirm_above = 2000000          # contra a linha do PDF; sem os campos, não há faixa
 
 [catalog]
 classes = [                      # classes da família (hoje também em catalog_classes.category)
@@ -754,3 +793,94 @@ sem custo); envia o que cabe no teto; devolve a vez.
 
 **Medida** (`measure.extraction_measures`, tabela "Leitura dos PDFs" do `medir`): "sem
 marca" recalcula as marcas de todo documento lido e compara com `checks.lines`.
+
+### 13. Casamento e preço conferidos (`em vigor desde a fase 5`)
+
+Regras puras em `price_rules.py` (conferência de preço), `attribute_rules.py` (atributos
+que têm de bater) e `match_rules.py` (`grade`, `confidence`, `describes`, `twins`,
+`one_line_one_item`); execução em `matching.py` e `match_prompt.py` (etapa `casar`); o que
+a publicação faz com isso em `publish_rules.py` (`best_link`, `decide`, `_warnings`).
+
+**Conferência de preço** (`price_rules.check_price`): compara o unitário, a quantidade e o
+total do PNCP com `vu`, `qtd` e `vt` da linha do PDF. Tolerância de 0,5%, a mesma do
+casamento. A primeira que vale:
+
+| `price_check` | Quando |
+|---|---|
+| `mensal_x_n` | a própria linha diz que o valor é por mês: unitário × 12, 24, 36, 48 ou 60 = total ÷ quantidade ("3.000 × 1 = 36.000"); ou a unidade da linha (ou do item no PNCP) é mês ou diária e o preço do PNCP bate com algum valor dela. Vale antes de `igual`: preço "igual" numa linha medida em meses é o valor de uma locação |
+| `igual` | o unitário do PDF, ou total ÷ quantidade, é o do PNCP; ou o PDF pôs o total na coluna do unitário (mesma quantidade, maior que 1, e total igual) |
+| `total_como_unitario` | o "unitário" do PNCP é o total da linha (unitário × quantidade do PDF, quantidade maior que 1). Com a **mesma** quantidade dos dois lados o caso é ambíguo (a ata pode ter dividido o unitário pela quantidade): decide o preço estimado do item, o que estiver mais perto; sem estimado, `diverge` |
+| `mensal_x_n` | (de novo) a razão entre os dois preços é 12, 24, 36, 48 ou 60 |
+| `virgula_deslocada` | a razão é 100 ou 1.000 |
+| `diverge` | nada explica a diferença |
+| `sem_preco_no_pdf` | a linha não traz preço, ou a ligação é com o documento inteiro (capa). Ligação por lote (`fornecedor+lote`) conta como `igual`: a soma do lote já foi conferida |
+
+`quantity_check`: `igual`, `diferente` ou `sem_quantidade` (quantidade da linha contra a
+homologada).
+
+**Nota de cada ligação** (`match_rules.grade`, chamada para toda ligação das regras e do
+modelo). A ligação que seria única vira `fraco`, com o motivo em `weak_reason`:
+
+| `weak_reason` | Quando |
+|---|---|
+| `preco_diverge` | ligação com linha e `price_check` = `diverge` ou `virgula_deslocada`. Na prática é o método `fornecedor+numero` (que aceitava qualquer diferença) e a ligação do modelo por número ou descrição |
+| `atributo_diferente` | os dois textos afirmam coisas sem nada em comum sobre um atributo de `[matching].must_agree` da categoria prevista do item (`attribute_rules.conflicts`). Texto que não diz nada sobre o atributo nunca conflita |
+| `sem_fornecedor_nem_descricao` | nem a linha, nem o documento, nem a capa dizem o fornecedor, e a linha não tem descrição parecida nem um termo do produto em comum com o item (`match_rules._same_product`). É o "Granada" do PNCP ligado a "cartucho calibre 12" só por número e preço |
+| `objeto_generico` | ligação com o contrato inteiro (`contrato:soma`, `contrato:total_item`, `contrato:parcial`, `modelo:*+valor`) e o documento não descreve o item (`match_rules.describes`): o objeto da capa não tem nenhum termo do produto em comum com a descrição (tirados os termos de edital, `_GENERIC`, e o plural) e nenhuma linha da lista se parece com ela |
+| `linha_de_outro_item` | só na etapa com modelo: a linha já é a ligação única de outro item que não é gêmeo deste |
+
+Atributos (`attribute_rules.EXTRACTORS`): `calibre` ("calibre 12", "40x46 mm", "37/40
+mm"), `agente` (CS, OC), `ativo_inerte`, `capacidade` (gramas e ml), `lugares` (só a forma
+"15+1"). O tipo do produto (granada, projétil, lançador) foi medido e **não** entrou: o
+PNCP usa o nome da classe ("Granada") para o cartucho, e a auditoria julgou metade desses
+casos como certos.
+
+**Confiança** (`match_rules.confidence`): `forte` = método `fornecedor+preco` com `+numero`
+ou `+descricao`, preço `igual` e quantidade que não diverge (o método que não errou
+nenhuma em 180 na auditoria); `media` = as outras ligações únicas (quantidade diferente
+rebaixa a forte para média); `fraca` = toda ligação que não é única. Só `forte` e `media`
+publicam, que é o mesmo que "só a ligação única publica".
+
+**Uma linha, um item** (`match_rules.one_line_one_item`, `twins`, `_share_twins`). Uma linha
+de PDF só é a ligação única de um item. A exceção são os **itens gêmeos**: mesmo
+fornecedor, mesmo preço unitário e descrição parecida (0,6): é o mesmo produto em dois
+itens (cota principal e reservada), e o documento costuma trazê-los numa linha só. No
+empate de preço entre gêmeos cuja descrição se parece com a da linha, cada um fica ligado a
+ela (`fornecedor+preco+gemeos`, no lugar de `+grupo`). A etapa com modelo não toma linha
+que as regras deram a item não gêmeo (`db.unique_rule_lines`).
+
+**Conferência de preço na frente do modelo** (`match_prompt.can_confirm`). Só vai ao modelo
+o preço em aberto que algum documento da compra **pode** confirmar: uma linha com sinal
+objetivo (`_evidence`) que passa na nota, ou um contrato cujo valor global bate e que
+descreve o item. O resto ganha o registro `pulado` em `item_match_requests`, sem custo, e
+deixa de ficar "andando" (essa parte roda mesmo sem verba: `_submit(send=False)`). "Já
+visto pelo modelo" é por **preço**, não por compra (`db.open_match_offers`): o preço que
+ficou em aberto depois de respondido o pedido da compra (ligação rebaixada) vai num pedido
+novo, com número de parte novo; o pedido com erro reaproveita a parte e a contagem de
+tentativas.
+
+**Escolha do documento** (`publish_rules.best_link`), nesta ordem: confiança; preço
+(`igual`, depois explicado, depois sem preço); ata antes de contrato; com linha do PDF
+antes de só a capa; assinatura mais recente; número do documento. As quatro últimas são a
+ordem da entrega de 29/11, mantidas como desempate. Quando a escolha passa a apontar outro
+documento e a descrição nova não tem decisão, vale a decisão já tomada para outro
+documento **do mesmo preço** (`publish_rules.resolve`): trocar de documento não joga fora
+o código nem o escopo.
+
+**O que a publicação faz** (`publish_rules.decide`), nesta ordem, depois da porta de escopo:
+
+1. Resultado que não é o vencedor do item: `retido`, `nao_vencedor`, etapa `precos`.
+2. Preço sem ligação única: como antes; o só-fraco sai com `preco_diverge`,
+   `documento_nao_descreve_item` ou `casamento_fraco`, conforme os `weak_reason`.
+3. Alguma ligação única do preço tem `mensal_x_n` e a categoria não quer locação:
+   `retido`, `fora_escopo:locacao`, etapa `casar`. O item **não** é reclassificado em
+   `itens`: o motivo fica no preço.
+4. Decisão da descrição, código e arquivo, como antes.
+5. `total_como_unitario`: publica o unitário e a quantidade da linha do PDF, com o aviso
+   `unitario_corrigido_pelo_pdf`.
+6. Preço fora da faixa da categoria (`[matching]`) e não conferido contra o PDF:
+   `retido`, `preco_fora_da_faixa`.
+7. Avisos da seção 6.
+
+**Medida** (`measure.match_measures`, tabela "Casamento e preço (fase 5)" do `medir`;
+`GABARITO.md`, seção 4).

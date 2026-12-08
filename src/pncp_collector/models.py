@@ -571,6 +571,19 @@ class ItemMatch(Base, StampMixin):
     kind: Mapped[str] = mapped_column(String(10), index=True)
     #: etapa que criou a ligacao: regra | llm_texto | llm_pdf
     stage: Mapped[str] = mapped_column(String(12), index=True)
+    # Plano do pipeline, fase 5 (migracao 018; `match_rules.grade`). Nulo = ligacao gravada
+    # antes da fase 5 e ainda nao refeita.
+    #: forte | media | fraca. So forte e media publicam
+    confidence: Mapped[str | None] = mapped_column(String(8))
+    #: igual | total_como_unitario | mensal_x_n | virgula_deslocada | diverge | sem_preco_no_pdf
+    price_check: Mapped[str | None] = mapped_column(String(24))
+    #: igual | diferente | sem_quantidade
+    quantity_check: Mapped[str | None] = mapped_column(String(16))
+    #: so na ligacao fraca que seria unica: preco_diverge | atributo_diferente |
+    #: sem_fornecedor_nem_descricao | objeto_generico | linha_de_outro_item
+    weak_reason: Mapped[str | None] = mapped_column(String(32))
+    #: o unitario que a linha do PDF da
+    pdf_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
 
 
 class ItemMatchStatus(Base, StampMixin):
@@ -589,6 +602,12 @@ class ItemMatchStatus(Base, StampMixin):
     match_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+#: `item_match_requests.status` do registro sem pedido: precos em aberto que a etapa com
+#: modelo viu e NAO enviou, porque nenhum documento da compra pode confirma-los (fase 5 do
+#: plano). Sem ele o preco ficaria "andando" para sempre.
+MATCH_REQUEST_SKIPPED = "pulado"
+
+
 class ItemMatchRequest(Base, StampMixin):
     """Fase 7: pedido ao modelo para os precos em aberto de uma compra (`match_prompt`).
     Guarda o lote em que foi enviado, o que os apelidos do pedido querem dizer e a
@@ -600,7 +619,7 @@ class ItemMatchRequest(Base, StampMixin):
     #: compra com precos demais vai em mais de um pedido
     part: Mapped[int] = mapped_column(Integer, primary_key=True)
     stage: Mapped[str] = mapped_column(String(12), index=True)
-    #: enviado | ok | erro (os mesmos de ExtractionStatus)
+    #: enviado | ok | erro (os mesmos de ExtractionStatus) | pulado (MATCH_REQUEST_SKIPPED)
     status: Mapped[str] = mapped_column(String(12), index=True)
     error: Mapped[str | None] = mapped_column(Text)
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

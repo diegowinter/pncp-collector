@@ -19,7 +19,14 @@ Fase 3 do plano: o escopo (a natureza do item) e decidido na etapa `classificar`
 (`scope_rules`). Aqui ele so e LIDO: `scope_gate` para o preco cujo item nao e da natureza
 que a categoria quer, antes de qualquer gasto com PDF, e grava o motivo. As regras de
 unidade de locacao e de piso de preco, que a fase 1 aplicava na publicacao, sairam daqui.
-Regra nova de casamento ou de codigo e das fases 5 e 6.
+
+Fase 5 do plano: o casamento grava em cada ligacao a conferencia de preco e a confianca
+(`match_rules.grade`). Aqui elas sao LIDAS: o documento de cada preco e escolhido por
+criterio escrito (`best_link`); o preco que o PDF mostra ser valor mensal vira locacao; o
+total lancado como unitario e publicado com o unitario do PDF e aviso; o preco fora da
+faixa da categoria so sai se foi conferido contra o PDF; o resultado de fornecedor que nao
+venceu nao e publicado; e a ligacao fraca fica retida com o motivo dela. Regra nova de
+codigo e da fase 6.
 """
 
 from __future__ import annotations
@@ -33,17 +40,29 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from . import scope_rules
+from . import price_rules, scope_rules
 from .ids import parse_ata_key, parse_compra_key, parse_contrato_key
 from .item_rules import normalize_descricao
-from .match_rules import CASADO, FRACO, GRUPO, NO_DOCUMENT, PENDENTE
+from .match_rules import (
+    CASADO,
+    FORTE,
+    FRACO,
+    GRUPO,
+    MEDIA,
+    NO_DOCUMENT,
+    PENDENTE,
+    WHY_ATTRIBUTE,
+    WHY_LINE_TAKEN,
+    WHY_NO_SUPPLIER,
+    WHY_OBJECT,
+    WHY_PRICE,
+)
 from .models import PriceState
 from .plaseg_export import (
     BY_MODEL,
     BY_NEAREST,
     LOW_CONFIDENCE,
     OTHER_LINKS,
-    _best,
     clean_text,
     end_of_term,
     plain_upper,
@@ -69,10 +88,29 @@ NAO_CASOU = "nao_casou"
 CASAMENTO_FRACO = "casamento_fraco"
 SEM_CODIGO = "sem_codigo"
 PRECO_FORA_DA_FAIXA = "preco_fora_da_faixa"
+NAO_VENCEDOR = "nao_vencedor"  # fase 5
+DOCUMENTO_NAO_DESCREVE_ITEM = "documento_nao_descreve_item"  # fase 5
+PRECO_DIVERGE = "preco_diverge"  # fase 5
 
-# avisos na linha publicada (CONTRATOS.md, secao 6); os demais sao das fases 5 e 6
+# avisos na linha publicada (CONTRATOS.md, secao 6); `codigo_generico` e da fase 6
 WARN_SEM_UF = "sem_uf"
 WARN_DERIVADO = "contrato_derivado_de_ata"
+WARN_UNIT_FIXED = "unitario_corrigido_pelo_pdf"
+WARN_NO_PDF_PRICE = "sem_preco_no_pdf"
+WARN_QUANTITY = "quantidade_diferente_do_pdf"
+WARN_EXPIRED = "vigencia_encerrada"
+WARN_UNIT = "unidade_incomum"
+WARN_IDENTIFIED = "bem_identificado"
+WARN_DISCOUNT = "desconto_percentual"
+
+#: unidade de medida que e "uma unidade do bem" (texto sem acento, minusculo, sem pontuacao)
+_PLAIN_UNIT = re.compile(r"(1 )?(un|und|unid|unidade|unidades|uni|ud|pc|pca|peca|pecas|veiculo|veiculos|cada)")
+#: placa, chassi ou renavam na descricao: e um bem ja identificado (entregue ou usado)
+_IDENTIFIED = re.compile(r"\bplaca\b|\bchassi\b|\brenavam\b")
+
+# posicoes de uma ligacao em `Context.matches` (as 12 primeiras sao as da fase 1)
+M_DESC, M_URL, M_INDEX, M_METHOD, M_VU, M_QTD = 6, 7, 8, 9, 10, 11
+M_CONFIDENCE, M_PRICE_CHECK, M_QUANTITY_CHECK, M_PDF_UNIT = 12, 13, 14, 15
 
 #: nome do grupo na chave do pacote de 2026-11-29 (prepara.py), quando difere da categoria
 LEGACY_GROUP = {"arma_nao_letal": "nao_letal"}
@@ -335,6 +373,10 @@ class Price:
     #: None = item sem escopo gravado (previsao anterior a fase 3): passa
     scope: str | None = None
     scope_source: str | None = None
+    #: fase 5: o resultado e o vencedor do item? (`itens_resultados.is_winner`)
+    is_winner: bool = True
+    #: criterio de julgamento do item no PNCP ("Maior desconto" pede aviso)
+    criterio: str | None = None
 
     @property
     def key(self) -> tuple[str, int, int]:
@@ -347,7 +389,8 @@ class Context:
 
     Ligacao (`matches`): tupla (compra_key, numero_item, sequencial_resultado,
     documento_tipo, documento_id, sequencial_documento, descricao da linha do PDF, url do
-    arquivo, extracted_index, method, vu da linha, qtd da linha), na ordem de gravacao.
+    arquivo, extracted_index, method, vu da linha, qtd da linha, e desde a fase 5:
+    confidence, price_check, quantity_check, pdf_unit_price), na ordem de gravacao.
     Documento: (tipo, id, orgao, cnpj, uf, fim da vigencia, assinatura, derivado de ata,
     objeto). As sete primeiras posicoes das duas sao as de `plaseg_export`."""
 
@@ -369,6 +412,13 @@ class Context:
     #: `scope_rules.ScopeRules` (a natureza que cada categoria quer e o piso de preco);
     #: None desliga a porta de escopo
     scope_rules: Any | None = None
+    #: fase 5: preco -> motivos (`weak_reason`) das ligacoes que ficaram fracas
+    weak: Mapping[tuple[str, int, int], Sequence[str]] = field(default_factory=dict)
+    #: fase 5: categoria -> (abaixo de, acima de): fora da faixa o preco so sai conferido
+    #: contra a linha do PDF (`categories.price_bands`)
+    price_bands: Mapping[str, tuple[float | None, float | None]] = field(default_factory=dict)
+    #: o dia da publicacao, para o aviso de vigencia encerrada (None = sem o aviso)
+    today: date | None = None
 
 
 @dataclass
@@ -414,18 +464,72 @@ def _cancelled(document: Sequence[Any] | None) -> bool:
     return bool(document is not None and len(document) > 9 and document[9])
 
 
-def resolve(price: Price, ctx: Context) -> Resolved:
-    """Melhor documento (`plaseg_export._best`: ata antes de contrato, com linha do PDF
-    antes de so a capa, o mais recente) e a decisao da descricao: a do retrabalho, senao a
-    da descricao."""
+def _at(match: Sequence[Any], position: int) -> Any:
+    """Campo de uma ligacao; None na ligacao montada sem os campos da fase 5."""
+    return match[position] if len(match) > position else None
+
+
+_CONFIDENCE_RANK = {FORTE: 2, MEDIA: 1}
+_PRICE_RANK = {price_rules.IGUAL: 2, price_rules.TOTAL_COMO_UNITARIO: 1, price_rules.MENSAL_X_N: 1}
+
+
+def best_link(matches: Sequence[Any], documents: Mapping[tuple[str, str], Any]) -> Any | None:
+    """Das ligacoes unicas de um preco, a do documento que vai na linha. Criterio (fase 5
+    do plano), nesta ordem: confianca (forte antes de media); preco conferido contra a
+    linha do PDF (igual antes de explicado, e este antes de sem preco); ata antes de
+    contrato; com linha do PDF antes de so a capa; assinatura mais recente; e, no fim, o
+    numero do documento, so para a escolha ser sempre a mesma. As quatro ultimas sao a
+    ordem da entrega de 2026-11-29, mantida como desempate para as decisoes gravadas por
+    descricao continuarem valendo."""
+    ranked = ranked_links(matches, documents)
+    return ranked[0] if ranked else None
+
+
+def ranked_links(matches: Sequence[Any], documents: Mapping[tuple[str, str], Any]) -> list[Any]:
+    """As ligacoes de documento conhecido, da melhor para a pior (criterio de `best_link`)."""
+
+    def order(m: Any) -> tuple[Any, ...]:
+        return (
+            _CONFIDENCE_RANK.get(_at(m, M_CONFIDENCE), 1),
+            _PRICE_RANK.get(_at(m, M_PRICE_CHECK), 0),
+            m[3] == "ata",
+            m[M_DESC] is not None,
+            documents[(m[3], m[4])][6] or date.min,
+            m[4],
+        )
+
+    return sorted((m for m in matches if (m[3], m[4]) in documents), key=order, reverse=True)
+
+
+def _valid_links(price: Price, ctx: Context) -> list[Any]:
     linked = ctx.matches.get(price.key, [])
-    valid = [match for match in linked if not _cancelled(ctx.documents.get((match[3], match[4])))]
-    best = _best(valid, ctx.documents)
-    if best is None:
+    return [match for match in linked if not _cancelled(ctx.documents.get((match[3], match[4])))]
+
+
+def resolve(price: Price, ctx: Context) -> Resolved:
+    """Melhor documento (`best_link`) e a decisao da descricao: a do retrabalho, senao a
+    da descricao. A chave da decisao depende da linha do PDF; quando o criterio de escolha
+    passa a apontar outro documento do MESMO preco e a descricao nova ainda nao tem
+    decisao, vale a que ja foi tomada olhando outro documento dele (o item e o mesmo): a
+    troca de documento nao joga fora o codigo e o escopo ja decididos."""
+    linked = ctx.matches.get(price.key, [])
+    ranked = ranked_links(_valid_links(price, ctx), ctx.documents)
+    if not ranked:
         return Resolved(None, cancelled=bool(linked))
-    document = ctx.documents[(best[3], best[4])]
-    keys = package_keys(price.category, price.descricao, best[6], document[8] if len(document) > 8 else None)
-    return Resolved(best, keys, ctx.decisions.get(keys.rework) or ctx.decisions.get(keys.base))
+
+    def keys_of(link: Sequence[Any]) -> PackageKeys:
+        document = ctx.documents[(link[3], link[4])]
+        return package_keys(price.category, price.descricao, link[6], document[8] if len(document) > 8 else None)
+
+    best = ranked[0]
+    keys = keys_of(best)
+    decision = ctx.decisions.get(keys.rework) or ctx.decisions.get(keys.base)
+    for other in ranked[1:]:
+        if decision is not None:
+            break
+        sibling = keys_of(other)
+        decision = ctx.decisions.get(sibling.rework) or ctx.decisions.get(sibling.base)
+    return Resolved(best, keys, decision)
 
 
 def _retido(price: Price, stage: str, reason: str, detail: str | None = None, key: str | None = None) -> Outcome:
@@ -449,12 +553,36 @@ def _unmatched(price: Price, ctx: Context) -> Outcome:
     if price.key in ctx.open_for_model:
         return Outcome(price, CASAR, PriceState.ANDANDO, detail=f"regras: {reason or status}; aguarda o casamento com modelo")
     if status == FRACO:
-        return _retido(price, CASAR, CASAMENTO_FRACO, "so ligacao fraca (capa do contrato ou sem sinal do item)")
+        return _weak(price, ctx)
     if status == GRUPO:
         return _retido(price, CASAR, CASAMENTO_FRACO, "empate entre linhas de mesmo preco")
     if status == SEM_PAR:
         return _retido(price, CASAR, NAO_CASOU, "o modelo nao achou o preco nos documentos")
     return _retido(price, CASAR, NAO_CASOU, f"regras: {reason or status}")
+
+
+_WEAK_DETAIL = {
+    WHY_ATTRIBUTE: "a linha do PDF afirma outro atributo do produto (calibre, agente, lugares)",
+    WHY_NO_SUPPLIER: "documento sem fornecedor e linha com descricao diferente: numero e preco nao bastam",
+    WHY_LINE_TAKEN: "a linha do PDF ja e de outro item da compra",
+}
+
+
+def _weak(price: Price, ctx: Context) -> Outcome:
+    """Preco so com ligacao fraca: o motivo sai de por que cada ligacao ficou fraca
+    (`item_matches.weak_reason`). Linha achada com outro preco vale antes de contrato que
+    nao descreve o item; os demais sao `casamento_fraco`, com o detalhe."""
+    reasons = set(ctx.weak.get(price.key, ()))
+    if WHY_PRICE in reasons:
+        return _retido(price, CASAR, PRECO_DIVERGE, "a linha do PDF traz outro preco unitario, sem explicacao")
+    if WHY_OBJECT in reasons:
+        return _retido(
+            price, CASAR, DOCUMENTO_NAO_DESCREVE_ITEM, "contrato casado so pela capa: nem o objeto nem a lista descrevem o item"
+        )
+    for reason, detail in _WEAK_DETAIL.items():
+        if reason in reasons:
+            return _retido(price, CASAR, CASAMENTO_FRACO, detail)
+    return _retido(price, CASAR, CASAMENTO_FRACO, "so ligacao fraca (capa do contrato ou sem sinal do item)")
 
 
 def _fora_reason(decision: Decision) -> str:
@@ -508,6 +636,8 @@ def decide(price: Price, ctx: Context) -> Outcome:
     gate = scope_gate(price, ctx.scope_rules)
     if gate is not None:
         return _retido(price, *gate)
+    if not price.is_winner:
+        return _retido(price, PRECOS, NAO_VENCEDOR, "resultado valido de fornecedor que nao venceu o item")
     if price.match_status != CASADO:
         return _unmatched(price, ctx)
     found = resolve(price, ctx)
@@ -516,6 +646,9 @@ def decide(price: Price, ctx: Context) -> Outcome:
         return _retido(price, CAPAS, DOCUMENTO_CANCELADO, "a ata ligada ao preco foi cancelada no PNCP")
     if best is None:
         return _retido(price, CASAR, NAO_CASOU, "casado sem ligacao unica com documento")
+    if _monthly(price, ctx):
+        # o PDF mostra que o preco e um valor mensal vezes N meses: e locacao, nao compra
+        return _retido(price, CASAR, f"{FORA_ESCOPO}:{scope_rules.LOCACAO}", "a linha do PDF traz valor mensal: o preco do PNCP e o de N meses")
     if decision is None:
         return Outcome(
             price, CODIFICAR, PriceState.ANDANDO, detail="descricao nova: aguarda o codigo da etapa automatica", description_key=keys.base
@@ -535,7 +668,55 @@ def decide(price: Price, ctx: Context) -> Outcome:
     if not link:  # regra de Diego (2026-11-29): sem arquivo da ata ou do contrato, nao entra
         return _retido(price, PRECOS, SEM_ARQUIVO, "documento sem arquivo publicado no PNCP", key)
     row = build_row(price, ctx, best, link, decision, item, keys)
+    outside = _outside_band(row, ctx)
+    if outside:
+        return _retido(price, PUBLICAR, PRECO_FORA_DA_FAIXA, outside, key)
     return Outcome(price, PUBLICAR, PriceState.PUBLICADO, description_key=key, row=row, note=decision.note)
+
+
+def _monthly(price: Price, ctx: Context) -> bool:
+    """Alguma ligacao do preco diz que ele e valor mensal (`mensal_x_n`), numa categoria
+    que nao quer locacao?"""
+    rules = ctx.scope_rules
+    if rules is not None and scope_rules.accepts(rules.nature(price.category), scope_rules.LOCACAO):
+        return False
+    return any(_at(match, M_PRICE_CHECK) == price_rules.MENSAL_X_N for match in _valid_links(price, ctx))
+
+
+def _outside_band(row: Mapping[str, Any], ctx: Context) -> str | None:
+    """O porque, quando o preco esta fora da faixa da categoria e NAO foi conferido contra
+    a linha do PDF. Abaixo da faixa costuma ser valor mensal de locacao; acima, o total de
+    varias unidades. Conferido (igual, ou corrigido pelo unitario do PDF), sai."""
+    low, high = ctx.price_bands.get(row["category"], (None, None))
+    value = row["valor_homologado"]
+    if value is None or row["price_check"] in (price_rules.IGUAL, price_rules.TOTAL_COMO_UNITARIO):
+        return None
+    if low is not None and value < low:
+        return f"abaixo de {low:g} e sem preco na linha do PDF para conferir"
+    if high is not None and value > high:
+        return f"acima de {high:g} e sem preco na linha do PDF para conferir"
+    return None
+
+
+def _warnings(price: Price, ctx: Context, best: Sequence[Any], specific: str | None, uf: Any, derived: bool, term_end: date | None) -> list[str]:
+    """Avisos da linha publicada (CONTRATOS.md, secao 6), em ordem fixa."""
+    check = _at(best, M_PRICE_CHECK)
+    unit = re.sub(r"[^a-z0-9 ]", "", _plain(price.unidade)).strip()
+    return [
+        name
+        for name, on in (
+            (WARN_SEM_UF, not uf),
+            (WARN_DERIVADO, derived),
+            (WARN_UNIT_FIXED, check == price_rules.TOTAL_COMO_UNITARIO and _at(best, M_PDF_UNIT) is not None),
+            (WARN_NO_PDF_PRICE, check == price_rules.SEM_PRECO_NO_PDF),
+            (WARN_QUANTITY, _at(best, M_QUANTITY_CHECK) == price_rules.Q_DIFERENTE),
+            (WARN_EXPIRED, bool(ctx.today and term_end and term_end < ctx.today)),
+            (WARN_UNIT, bool(unit) and not _PLAIN_UNIT.fullmatch(unit)),
+            (WARN_IDENTIFIED, bool(_IDENTIFIED.search(_plain(f"{price.descricao or ''} {specific or ''}")))),
+            (WARN_DISCOUNT, "desconto" in _plain(f"{price.criterio or ''} {price.unidade or ''}")),
+        )
+        if on
+    ]
 
 
 def build_row(
@@ -561,8 +742,15 @@ def build_row(
     uf = uf or ctx.uf_by_cnpj.get(cnpj) or None
     automatic = decision.decided_by == BY_AUTOMATIC
     service = (decision.catalog_tipo or "material") == "servico"
-    warnings = [name for name, on in ((WARN_SEM_UF, not uf), (WARN_DERIVADO, derived)) if on]
+    specific = keys.specific if automatic else (decision.descricao_especifica or keys.specific)
+    vigencia = end_of_term(tipo, term_end, signed)
+    warnings = _warnings(price, ctx, best, specific, uf, derived, vigencia)
     extra = list(best[8:12]) + [None] * (4 - len(best[8:12]))
+    # Total lancado como unitario no PNCP: vai o unitario e a quantidade da linha do PDF
+    valor, quantidade = price.valor, price.quantidade
+    if WARN_UNIT_FIXED in warnings:
+        valor = _decimal(_at(best, M_PDF_UNIT))
+        quantidade = _decimal(extra[3]) or quantidade
     return {
         "compra_key": price.compra_key,
         "numero_item": price.numero_item,
@@ -574,7 +762,7 @@ def build_row(
         "nome": clean_text(item[1]) if item else "",
         "descricao_base": clean_text(item[0]) if item else "",
         # pacote: a descricao sobre a qual o revisor decidiu; automatica: PDF, senao PNCP
-        "descricao_especifica": keys.specific if automatic else (decision.descricao_especifica or keys.specific),
+        "descricao_especifica": specific,
         "orgao": clean_text(orgao),
         "cnpj_orgao": cnpj or "",
         "uf": uf,
@@ -584,13 +772,13 @@ def build_row(
         "ano": contrato.ano if contrato else compra.ano if compra else None,
         "item": price.numero_item,
         "unidade": clean_text(price.unidade),
-        "quantidade": price.quantidade,
-        "valor_homologado": price.valor,
+        "quantidade": quantidade,
+        "valor_homologado": valor,
         "valor_estimado": price.estimado,
         "fornecedor": clean_text(price.fornecedor),
         "data_resultado": price.data_resultado,
         "origem": "Ata" if tipo == "ata" else "Contrato",
-        "fim_vigencia": end_of_term(tipo, term_end, signed),
+        "fim_vigencia": vigencia,
         "link_pdf": link,
         "outros_pdfs": " | ".join(others[:OTHER_LINKS]),
         "codigo_atribuido_por": (decision.code_source or "") if automatic else BY_PACKAGE,
@@ -601,8 +789,8 @@ def build_row(
         "tipo_comparacao": None,
         "marca": None,
         "match_method": extra[1],
-        "match_confidence": None,
-        "price_check": None,
+        "match_confidence": _at(best, M_CONFIDENCE),
+        "price_check": _at(best, M_PRICE_CHECK),
         "valor_unitario_pdf": _decimal(extra[2]),
         "quantidade_pdf": _decimal(extra[3]),
         "warnings": warnings,

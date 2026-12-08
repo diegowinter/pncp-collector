@@ -13,7 +13,7 @@ import logging
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -22,12 +22,13 @@ from typing import Any
 from rich.console import Console
 from rich.table import Table
 
+from . import categories as category_files
 from .file_rules import extraction_cost_usd, output_cap
 from .files import REMOTE_PREFIX, ItemExtractor, _no_nul, _Stage
 from .gemini import GeminiError, generate_result
 from .match_prompt import MATCH_SCHEMA, NOT_THERE, SEM_PAR, STAGE_MODEL, MatchRequest, build_requests, parse_answer
 from .match_rules import CASADO, FRACO, GRUPO, PENDENTE, STAGE_RULES, match_compra
-from .models import ExtractionStatus
+from .models import MATCH_REQUEST_SKIPPED, ExtractionStatus
 from .pipeline import make_progress
 
 logger = logging.getLogger(__name__)
@@ -93,12 +94,13 @@ class ItemMatcher(_Stage):
     def _match_chunk(repo: Any, min_interest: float, keys: Sequence[str], stats: MatchStats) -> None:
         offers, documents = repo.match_inputs(min_interest, keys)
         totals = repo.compra_item_totals(keys)
+        must_agree = category_files.must_agree()
         matches: list[dict[str, Any]] = []
         statuses: list[dict[str, Any]] = []
         for key in keys:
             compra_offers = offers.get(key, [])
             compra_docs = documents.get(key, [])
-            result = match_compra(compra_offers, compra_docs, totals.get(key))
+            result = match_compra(compra_offers, compra_docs, totals.get(key), must_agree)
             category = {o.key: o.category or "sem categoria" for o in compra_offers}
             stats.compras += 1
             stats.offers += len(compra_offers)
@@ -106,20 +108,7 @@ class ItemMatcher(_Stage):
             stats.matches += len(result.matches)
             for match in result.matches:
                 stats.by_method[match.method] += 1
-                matches.append(
-                    {
-                        "compra_key": match.offer[0],
-                        "numero_item": match.offer[1],
-                        "sequencial_resultado": match.offer[2],
-                        "documento_tipo": match.document[0],
-                        "documento_id": match.document[1],
-                        "sequencial_documento": match.document[2],
-                        "extracted_index": match.extracted_index,
-                        "method": match.method,
-                        "kind": match.kind,
-                        "stage": STAGE_RULES,
-                    }
-                )
+                matches.append(_match_row(match, STAGE_RULES))
             for status in result.statuses:
                 stats.by_status[status.status] += 1
                 stats.by_category.setdefault(category[status.offer], Counter())[status.status] += 1
@@ -185,6 +174,8 @@ class ModelMatchStats:
     model: str = ""
     compras: int = 0  # com preco em aberto
     skipped: int = 0  # sem documento que diga algo aos precos em aberto
+    skipped_offers: int = 0  # precos que nenhum documento pode confirmar: registrados, nao enviados
+    planned: int = 0  # pedidos montados (enviados, ou a enviar quando houver verba)
     requests: int = 0
     answered: int = 0
     errors: int = 0
@@ -261,6 +252,8 @@ class ModelMatcher(_Stage):
                 repo.reset_model_matches(STAGE_MODEL, chunk)
                 ItemMatcher._match_chunk(repo, min_interest, chunk, MatchStats())
                 offers, documents = repo.match_inputs(min_interest, chunk)
+                must_agree = category_files.must_agree()
+                taken = repo.unique_rule_lines(chunk)
                 matches: list[dict[str, Any]] = []
                 confirmed: list[tuple[str, int, int]] = []
                 not_there: list[tuple[str, int, int]] = []
@@ -274,6 +267,8 @@ class ModelMatcher(_Stage):
                             request_map,
                             offers.get(compra_key, []),
                             documents.get(compra_key, []),
+                            must_agree,
+                            taken.get(compra_key),
                         )
                     except ValueError:
                         stats.errors += 1
@@ -300,28 +295,72 @@ class ModelMatcher(_Stage):
         compra_keys: Sequence[str] | None,
         limit: int | None,
         stats: ModelMatchStats,
+        send: bool = True,
     ) -> None:
-        open_by_compra = repo.open_match_offers(compra_keys, self.config.extraction_max_attempts)
+        """Monta os pedidos das compras com preco em aberto e os envia. O preco que nenhum
+        documento pode confirmar nao entra em pedido: ganha um registro `pulado`, sem
+        custo. Com `send=False` so faz essa parte sem custo (e conta em `stats.planned`
+        quantos pedidos seriam enviados): e o que a etapa roda mesmo sem verba."""
+        max_attempts = self.config.extraction_max_attempts
+        open_by_compra = repo.open_match_offers(compra_keys, max_attempts)
         keys = sorted(open_by_compra)[:limit] if limit is not None else sorted(open_by_compra)
         stats.compras = len(keys)
+        must_agree = category_files.must_agree()
         batch: list[tuple[MatchRequest, int]] = []
         size = 0
         for start in range(0, len(keys), COMPRAS_PER_BATCH):
             chunk = keys[start : start + COMPRAS_PER_BATCH]
             offers, documents = repo.match_inputs(min_interest, chunk)
-            attempts = repo.match_request_attempts(chunk)
+            stored = repo.match_request_rows(chunk)
+            skipped: list[dict[str, Any]] = []
             for key in chunk:
                 status = open_by_compra[key]
                 open_offers = [o for o in offers.get(key, []) if o.key in status]
                 stats.open_offers += len(open_offers)
-                requests = build_requests(key, open_offers, documents.get(key, []), status)
+                requests = build_requests(key, open_offers, documents.get(key, []), status, must_agree)
                 stats.skipped += 0 if requests else 1
-                for request in requests:
-                    batch.append((request, attempts.get((key, request.part), 0)))
+                # Parte de cada pedido: primeiro as dos pedidos com erro que ainda podem
+                # voltar (a contagem de tentativas continua), depois numeros novos.
+                rows = stored.get(key, [])
+                attempts = {part: tries for part, _, tries in rows}
+                retry = sorted(
+                    part
+                    for part, state, tries in rows
+                    if state == ExtractionStatus.ERRO and (max_attempts is None or tries < max_attempts)
+                )
+                free = (n for n in range(len(rows) + len(requests) + 2) if n not in attempts)
+                stats.planned += len(requests)
+                for request in requests if send else ():
+                    part = retry.pop(0) if retry else next(free)
+                    batch.append((replace(request, part=part), attempts.get(part, 0)))
                     size += len(request.prompt)
                     if len(batch) >= MAX_REQUESTS_PER_BATCH or size >= MAX_BATCH_CHARS:
                         self._send(client, repo, batch, stats)
                         batch, size = [], 0
+                if send:
+                    repo.delete_match_requests(key, retry)  # o que eles pediam foi nos pedidos acima
+                sent = {(o[0], o[1]) for request in requests for o in request.request_map["offers"]}
+                left = [(o.numero_item, o.sequencial_resultado) for o in open_offers]
+                # preco em aberto que nem entra mais no casamento (o item saiu do escopo)
+                known = {o.key for o in open_offers}
+                left += [(item, seq) for (_, item, seq) in status if (key, item, seq) not in known]
+                left = [pair for pair in left if pair not in sent]
+                if left:  # nenhum documento pode confirmar: fica registrado, sem custo
+                    skipped.append(
+                        {
+                            "compra_key": key,
+                            "part": next(free),
+                            "stage": STAGE_MODEL,
+                            "status": MATCH_REQUEST_SKIPPED,
+                            "error": None,
+                            "attempts": 0,
+                            "batch_name": None,
+                            "request_map": {"offers": [list(pair) for pair in left], "docs": []},
+                        }
+                    )
+                    stats.skipped_offers += len(left)
+            repo.upsert_match_requests(skipped)
+            repo.commit()
         if batch:
             self._send(client, repo, batch, stats)
 
@@ -384,6 +423,8 @@ class ModelMatcher(_Stage):
         for start in range(0, len(keys), COMPRAS_PER_BATCH):
             chunk = keys[start : start + COMPRAS_PER_BATCH]
             offers, documents = repo.match_inputs(min_interest, chunk)
+            must_agree = category_files.must_agree()
+            taken = repo.unique_rule_lines(chunk)
             rows: list[dict[str, Any]] = []
             matches: list[dict[str, Any]] = []
             confirmed: list[tuple[str, int, int]] = []
@@ -419,7 +460,13 @@ class ModelMatcher(_Stage):
                 stats.cost_usd += cost or 0.0
                 try:
                     answer = parse_answer(
-                        result.text, compra_key, request_map, offers.get(compra_key, []), documents.get(compra_key, [])
+                        result.text,
+                        compra_key,
+                        request_map,
+                        offers.get(compra_key, []),
+                        documents.get(compra_key, []),
+                        must_agree,
+                        taken.get(compra_key),
                     )
                 except ValueError as exc:
                     rows.append(row | {"status": ExtractionStatus.ERRO, "error": f"{exc} [{result.status}]"[:500]})
@@ -444,7 +491,7 @@ class ModelMatcher(_Stage):
                 logger.warning("nao apagou %s: %s", state.input_file, exc)
 
 
-def _match_row(match: Any) -> dict[str, Any]:
+def _match_row(match: Any, stage: str = STAGE_MODEL) -> dict[str, Any]:
     return {
         "compra_key": match.offer[0],
         "numero_item": match.offer[1],
@@ -455,8 +502,20 @@ def _match_row(match: Any) -> dict[str, Any]:
         "extracted_index": match.extracted_index,
         "method": match.method,
         "kind": match.kind,
-        "stage": STAGE_MODEL,
+        "stage": stage,
+        "confidence": match.confidence,
+        "price_check": match.price_check,
+        "quantity_check": match.quantity_check,
+        "weak_reason": match.weak_reason,
+        "pdf_unit_price": None if match.pdf_unit is None else _money(match.pdf_unit),
     }
+
+
+def _money(value: float) -> Decimal | None:
+    """As 4 casas da coluna; None para o numero que nao cabe nela."""
+    if value != value or abs(value) >= 1e14:
+        return None
+    return Decimal(f"{value:.4f}")
 
 
 def render_model_match_summary(console: Console, stats: ModelMatchStats) -> None:

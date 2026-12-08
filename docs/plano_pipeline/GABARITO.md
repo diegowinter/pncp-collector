@@ -203,6 +203,46 @@ Ao fim da fase 1 (2026-12-05), com 807 das 817 linhas de B publicadas e iguais: 
   mais de 10 páginas com preço publicado (20 atas e 20 contratos; metade com até 30
   páginas, metade acima), sorteio estável por `avulsos/fase4/sorteia_a2.py`.
 
+**Medidas do casamento e do preço** (fase 5; tabela "Casamento e preço (fase 5)" do
+`medir`, `measure.match_measures`; pontos de partida do levantamento de 05/12, seções 3 e
+5):
+
+- **Casamento errado, sem base e preço com problema**: as taxas ponderadas de B, sobre as
+  linhas que continuam publicadas e iguais. A linha publicada com o aviso
+  `unitario_corrigido_pelo_pdf` conta como **mudada** (caso 2): o preço dela deixou de
+  ser o do PNCP e o veredito antigo não vale.
+- **Linhas "total como unitário" publicadas sem correção**: `export_rows` com
+  `price_check = total_como_unitario` sem o aviso `unitario_corrigido_pelo_pdf`.
+- **Linhas de locação publicadas como compra**: `export_rows` (fora `camera_corporal`, que
+  aceita locação) cujo preço tem alguma ligação única com `price_check = mensal_x_n`.
+- **Preços fora da faixa sem conferência**: `export_rows` de categoria com faixa em
+  `[matching]` (hoje só `viatura`: abaixo de 20 mil ou acima de 2 milhões) e `price_check`
+  diferente de `igual` e de `total_como_unitario`.
+- **Linhas de fornecedor não vencedor**: `export_rows` ligado a `itens_resultados` com
+  `is_winner` falso.
+- **Linhas de PDF que são a ligação única de dois itens**: entre as ligações já
+  conferidas (`price_check` preenchido), linhas com ligação única de preços de
+  fornecedores diferentes (raiz do CNPJ) ou de preços que diferem em mais de 0,5%. Itens
+  gêmeos (mesmo fornecedor e preço) podem dividir a linha e não contam.
+- **Linhas publicadas com preço não conferido e sem aviso**: `price_check` diferente de
+  `igual` sem `unitario_corrigido_pelo_pdf` nem `sem_preco_no_pdf` (o "Pronto quando" da
+  fase).
+- **Linhas certas da auditoria B que saíram**: o `medir` imprime as duas contas. A conta
+  **com peso** (soma dos pesos das certas que saíram ÷ soma dos pesos das certas) estima a
+  parte da entrega; a **sem peso** é a parte da amostra, que exagera de propósito os
+  estratos fracos (modelo e sem fornecedor entram inteiros). A meta de 1% foi escrita
+  sobre a conta sem peso, e é ela que decide. A linha que saiu e está `andando` ou
+  `esperando` (espera o código da etapa paga ou a releitura do PDF) conta como saída até
+  voltar: ao anotar a medida, separar as retidas de vez das que esperam.
+- **Preços com três sinais batendo e não casados**: não sai do `medir`. É o script
+  `avulsos/fase5/tres_sinais.py` (preço-alvo dentro do escopo, não casado, com alguma
+  linha de mesmo fornecedor, mesmo preço e descrição parecida num documento lido da
+  compra).
+- **Ensaio** (`avulsos/fase5/ensaio.py`): roda a parte sem custo da `casar` e a `publicar`
+  dentro de uma transação, mede e desfaz. Com `--base` desliga as regras da fase 5: é o
+  que as regras antigas dariam no banco de hoje, e separa o efeito da fase do efeito de
+  o casamento não rodar desde a fase 4.
+
 ### 5. Reproduzir os números de 05/12
 
 Os scripts estão em `avulsos/auditoria/` desde a fase 0 (`q.py` é o auxiliar de consulta,

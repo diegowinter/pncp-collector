@@ -2,7 +2,8 @@
 so regras, e `matching.ModelMatcher`, modelo de texto em lote).
 
 Regras: so nas compras do recorte que precisam, isto e, com preco valido ainda sem
-situacao ou com extracao gravada depois da ultima rodada de casamento. A unidade de
+situacao, com extracao gravada depois da ultima rodada de casamento ou com ligacao ainda
+sem conferencia de preco (fase 5 do plano; `match_rules.grade`). A unidade de
 trabalho das regras e a compra inteira (todo preco de item de interesse dela), como
 sempre foi; quem filtra por item e a etapa `publicar`.
 
@@ -43,31 +44,57 @@ class CasarStage(Stage):
 
     def run(self, scope: Scope, budget: Budget) -> StageResult:
         result = StageResult()
-        factory = self.context.repository_factory
         with self.repo() as repo:
             state = self._state(repo, scope)
         result.details["pending_before"] = {"rules": len(state["rules"]), "open": state["open"], "waiting": state["waiting"]}
-        if state["rules"]:
-            stats = ItemMatcher(self.config, self.console, repository_factory=factory).run(
-                scope.min_interest, compra_keys=state["rules"]
-            )
-            result.processed += stats.compras
-            result.details["rules"] = {"compras": stats.compras, "offers": stats.offers, "by_status": dict(stats.by_status)}
+        self.rules(scope, state["rules"], result)
         self.context.targets.reset()
         self._model(scope, budget, result)
         return result
+
+    def rules(self, scope: Scope, compra_keys: list[str], result: StageResult) -> None:
+        """A parte sem custo: refaz as regras nas compras dadas. A compra que ja tem
+        resposta do modelo guardada e refeita inteira (regras e depois a resposta, lida de
+        novo sem pagar): assim a ligacao do modelo passa pela conferencia de agora e nao
+        fica com linha que as regras deram a outro item."""
+        if not compra_keys:
+            return
+        factory = self.context.repository_factory
+        with self.repo() as repo:
+            answered = repo.compras_with_answers(compra_keys)
+        plain = [key for key in compra_keys if key not in answered]
+        if plain:
+            stats = ItemMatcher(self.config, self.console, repository_factory=factory).run(scope.min_interest, compra_keys=plain)
+            result.processed += stats.compras
+            result.details["rules"] = {"compras": stats.compras, "offers": stats.offers, "by_status": dict(stats.by_status)}
+        if answered:
+            again = ModelMatcher(self.config, self.console, repository_factory=factory).reapply(
+                scope.min_interest, compra_keys=sorted(answered)
+            )
+            result.processed += again.compras
+            result.details["reapplied"] = {"compras": again.compras, "confirmed": again.confirmed, "not_there": again.not_there}
 
     def _model(self, scope: Scope, budget: Budget, result: StageResult) -> None:
         matcher = ModelMatcher(self.config, self.console, repository_factory=self.context.repository_factory)
         keys = self.compra_keys(scope)
         with self.repo() as repo:
             batches = repo.pending_match_batches()
+            # Sem custo, com ou sem verba: o preco que nenhum documento pode confirmar
+            # ganha o registro de pulado (e sai de "andando"), e contam-se os pedidos.
+            plan = ModelMatchStats(model=self.config.gemini_model)
+            matcher._submit(None, repo, scope.min_interest, keys, None, plan, send=False)
+            if plan.skipped_offers:
+                result.details["skipped_offers"] = plan.skipped_offers
             open_compras = len(repo.open_match_offers(keys, self.config.extraction_max_attempts))
             unit = repo.average_cost(ItemMatchRequest, DEFAULT_REQUEST_COST)
             affordable = budget.affordable(unit) if self.config.gemini_api_key else 0
             if open_compras and affordable <= 0:
                 result.stopped = STOPPED_BUDGET
-                result.details["not_sent"] = {"compras": open_compras, "estimated_usd": round(open_compras * unit, 2)}
+                result.details["not_sent"] = {
+                    "compras": open_compras,
+                    "requests": plan.planned,
+                    "estimated_usd": round(plan.planned * unit, 2),
+                }
             if batches or (open_compras and affordable > 0):
                 stats = ModelMatchStats(model=self.config.gemini_model)
                 with matcher.client_factory(self.config) as client:

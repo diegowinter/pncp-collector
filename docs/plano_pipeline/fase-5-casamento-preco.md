@@ -9,6 +9,8 @@ Meta: preço errado de 3,4% para 0,5%. Custo: centavos. A fase fecha com a medi�
 nas 817 linhas já conferidas; a conferência das linhas que mudaram fica para a
 conferência final (fase 8).
 Depende da sua resposta à pergunta 2 do painel (contrato que não descreve o item).
+**Situação (2026-12-08): pronta, falta a conferência final.** O resultado está no painel
+do `ESTADO.md`.
 
 ## Para começar (agente)
 

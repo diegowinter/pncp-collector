@@ -63,6 +63,13 @@ municao = 'elast[oô]mero|borracha|n[aã]o[ -]?leta|menos[ -]?leta|menor potenci
 arma_fogo = 'lan[cç]ador(es)?\y.*40 ?mm'
 outros = 'proj[eé]t(il|eis)\y.*(n[aã]o[ -]?leta|borracha|elast[oô]mero)|lan[cç]ador(es)?\y.*40 ?mm'
 
+[matching]
+# Fase 5 do plano. Atributos que tem de bater entre a descricao do PNCP e a linha do PDF
+# quando os dois os trazem (`attribute_rules`): o mesmo fornecedor vende produtos
+# vizinhos na mesma faixa de preco (calibre 12 e 37/40 mm, CS e OC, ativo e inerte de
+# treino, 50 g e 70 g). Vale tambem para a municao nao letal de `[target.from_categories]`.
+must_agree = ["calibre", "agente", "ativo_inerte", "capacidade"]
+
 [catalog]
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.

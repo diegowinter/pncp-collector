@@ -24,7 +24,16 @@ def contrato(n, supplier=FORD, items=(), subject="Pecas para o veiculo Onix"):
 
 OFFERS = [offer(18), offer(19, desc="Pivo veiculo")]
 DOCS = [
-    contrato(1, items=[{"desc": "Pecas conforme itens 18 e 19 do processo", "vt": 900.0}]),
+    # as linhas 1 e 2 (numero do item e descricao, sem preco) sao o que PODE confirmar os
+    # dois precos: sem elas o pedido nem seria enviado (`can_confirm`)
+    contrato(
+        1,
+        items=[
+            {"desc": "Pecas conforme itens 18 e 19 do processo", "vt": 900.0},
+            {"n": "18", "desc": "Bieleta veiculo", "qtd": 2.0},
+            {"n": "19", "desc": "Pivo veiculo", "qtd": 2.0},
+        ],
+    ),
     contrato(2, supplier=FIAT, items=[{"desc": "Bieleta veiculo", "vu": 50.0}]),
 ]
 STATUS = {o.key: FRACO for o in OFFERS}
@@ -124,6 +133,19 @@ class Repo:
     def match_request_attempts(self, keys):
         return {key: row["attempts"] for key, row in self.requests.items()}
 
+    def match_request_rows(self, keys):
+        out = {}
+        for (key, part), row in self.requests.items():
+            out.setdefault(key, []).append((part, row["status"], row["attempts"]))
+        return out
+
+    def delete_match_requests(self, compra_key, parts):
+        for part in parts:
+            self.requests.pop((compra_key, part), None)
+
+    def unique_rule_lines(self, keys):
+        return {}
+
     def upsert_match_requests(self, rows):
         for row in rows:
             key = (row["compra_key"], row["part"])
@@ -200,3 +222,74 @@ def test_etapa_envia_espera_e_grava(tmp_path):
     assert [(m["numero_item"], m["method"], m["kind"]) for m in repo.matches] == [(18, "modelo:media", WEAK)]
     assert repo.requests[(COMPRA, 0)]["status"] == ExtractionStatus.OK and client.deleted == ["files/1"]
     assert matcher.run(0.5, sleep=sleep).requests == 0 and naps == [3]  # nada em aberto: nao envia de novo
+
+
+# --- fase 5 do plano: a conferencia de preco na frente do modelo ---------------------
+
+
+def test_preco_que_nenhum_documento_pode_confirmar_nao_e_enviado():
+    from pncp_collector.match_prompt import can_confirm
+
+    vague = contrato(1, items=[{"desc": "Pecas conforme itens 18 e 19 do processo", "vt": 900.0}])
+    assert not can_confirm(OFFERS[0], [vague])
+    # linha do item com OUTRO preco: a resposta seria recusada pela conferencia de preco
+    other_price = contrato(1, items=[{"n": "18", "desc": "Bieleta veiculo", "vu": 71.0, "qtd": 2.0}])
+    assert not can_confirm(OFFERS[0], [other_price]) and build_requests(COMPRA, OFFERS, [other_price], STATUS) == []
+    # mesmo preco e descricao parecida, ou o valor global com objeto que descreve o item
+    assert can_confirm(OFFERS[0], [contrato(1, items=[{"desc": "Bieleta dianteira", "vu": 50.0}])])
+    by_value = Document("contrato", "c9", 1, None, (), FORD, 100.0, None, "Aquisicao de bieleta")
+    generic = Document("contrato", "c9", 1, None, (), FORD, 100.0, None, "Aquisicao de pecas")
+    assert can_confirm(OFFERS[0], [by_value]) and not can_confirm(OFFERS[0], [generic])
+    # so vai no pedido o preco que pode ser confirmado
+    (request,) = build_requests(COMPRA, OFFERS, [contrato(1, items=[{"n": "18", "desc": "Bieleta veiculo"}])], STATUS)
+    assert request.request_map["offers"] == [[18, 1]]
+
+
+def test_resposta_do_modelo_passa_pela_conferencia_de_preco_e_de_linha():
+    from pncp_collector.match_rules import WHY_LINE_TAKEN, WHY_OBJECT, WHY_PRICE
+
+    docs = [contrato(1, items=[{"n": "18", "desc": "Bieleta veiculo", "vu": 71.0}, {"n": "18", "desc": "Bieleta veiculo", "vu": 50.0}])]
+    request_map = {"offers": [[18, 1], [19, 1]], "docs": [["contrato", "c1", 1]]}
+
+    def parsed(rows, taken=None):
+        text = json.dumps({"casamentos": rows, "sem_par": []})
+        answer = parse_answer(text, COMPRA, request_map, OFFERS, docs, taken=taken)
+        return [(m.offer[1], m.extracted_index, m.kind, m.weak_reason, m.price_check) for m in answer.matches], answer.confirmed
+
+    # numero e descricao batem, mas o preco e outro: fica fraca, com o motivo
+    assert parsed([{"o": "o1", "d": "d1", "i": 0, "c": "alta"}]) == ([(18, 0, WEAK, WHY_PRICE, "diverge")], set())
+    assert parsed([{"o": "o1", "d": "d1", "i": 1, "c": "alta"}]) == ([(18, 1, UNIQUE, None, "igual")], {OFFERS[0].key})
+    # a linha que as regras ja deram a outro preco nao e tomada
+    taken = {(("contrato", "c1", 1), 1): {OFFERS[1].key}}
+    assert parsed([{"o": "o1", "d": "d1", "i": 1, "c": "alta"}], taken)[0] == [(18, 1, WEAK, WHY_LINE_TAKEN, "igual")]
+    # contrato inteiro pelo valor global: so com objeto que descreve o item
+    docs = [Document("contrato", "c1", 1, None, (), FORD, 100.0, None, "Aquisicao de pecas diversas")]
+    assert parsed([{"o": "o1", "d": "d1", "i": None, "c": "alta"}]) == ([(18, None, WEAK, WHY_OBJECT, "sem_preco_no_pdf")], set())
+
+
+def test_preco_sem_documento_que_confirme_fica_registrado_como_pulado(tmp_path):
+    from pncp_collector.models import MATCH_REQUEST_SKIPPED
+
+    class OnlyVague(Repo):
+        def match_inputs(self, min_interest, keys):
+            return {COMPRA: OFFERS}, {COMPRA: [contrato(1, items=[{"n": "18", "desc": "Bieleta veiculo"}])]}
+
+        def open_match_offers(self, compra_keys=None, max_attempts=None):
+            asked = {tuple(o) for row in self.requests.values() for o in row["request_map"]["offers"]}
+            left = {key: value for key, value in self.status.items() if (key[1], key[2]) not in asked}
+            return {COMPRA: left} if left else {}
+
+    repo, client = OnlyVague(), Gemini(json.dumps({"casamentos": [], "sem_par": []}))
+    client.done = True
+    matcher = ModelMatcher(
+        Settings(files_dir=str(tmp_path)),
+        Console(quiet=True),
+        repository_factory=lambda: _ctx(repo),
+        client_factory=lambda _config: _ctx(client),
+    )
+    stats = matcher.run(0.5, sleep=lambda seconds: None)
+    assert (stats.requests, stats.skipped_offers) == (1, 1)
+    # o preco 19 nao tinha como ser confirmado: ganhou um registro e nao volta a fila
+    skipped = repo.requests[(COMPRA, 1)]
+    assert skipped["status"] == MATCH_REQUEST_SKIPPED and skipped["request_map"]["offers"] == [[19, 1]]
+    assert repo.open_match_offers() == {} and matcher.run(0.5, sleep=lambda seconds: None).requests == 0

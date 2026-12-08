@@ -154,3 +154,25 @@ def test_categoria_nova_entra_so_com_o_arquivo(tmp_path):
     assert loaded["algema"].criterion == "Algema de aco. NAO ENTRA: Chave avulsa."
     assert "algema" in categories.sieve_pattern(folder).split("|")
     assert "algema" in categories.cover_groups(folder)["armamento"]["categorias"]
+
+
+def test_regras_de_casamento_da_categoria(tmp_path):
+    # fase 5: atributos que tem de bater (vale tambem para as categorias de onde a
+    # categoria traz itens-alvo) e a faixa fora da qual o preco so sai conferido
+    agree = categories.must_agree()
+    assert agree["viatura"] == ("lugares",)
+    assert agree["arma_nao_letal"] == agree["municao"] == ("calibre", "agente", "ativo_inerte", "capacidade")
+    assert "camera_corporal" not in agree
+    assert categories.price_bands() == {"viatura": (20000, 2000000)}
+    folder = _copia(tmp_path)
+    path = folder / "camera_corporal.toml"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original + "\n[matching]\nmust_agree = ['cor']\n", encoding="utf-8")
+    with pytest.raises(CategoryError, match=r"must_agree: atributos desconhecidos"):
+        categories.load(folder)
+    path.write_text(original + "\n[matching]\nconfirm_below = 'dez'\n", encoding="utf-8")
+    with pytest.raises(CategoryError, match=r"confirm_below: precisa ser numero"):
+        categories.load(folder)
+    path.write_text(original + "\n[matching]\noutra = 1\n", encoding="utf-8")
+    with pytest.raises(CategoryError, match=r"\[matching\]: campos desconhecidos"):
+        categories.load(folder)

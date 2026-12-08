@@ -29,8 +29,8 @@ def ata(items, supplier=FORD, n=1):
     return Document("ata", f"ata-{n}", 1, supplier, items)
 
 
-def contrato(items=(), supplier=FORD, value=None, n=1, seq=1):
-    return Document("contrato", f"contrato-{n}", seq, None, items, supplier, value)
+def contrato(items=(), supplier=FORD, value=None, n=1, seq=1, subject=None):
+    return Document("contrato", f"contrato-{n}", seq, None, items, supplier, value, None, subject)
 
 
 def line(desc="Veiculo pick-up cabine dupla", vu=100000.0, qtd=2.0, n=None, **extra):
@@ -84,7 +84,7 @@ def test_fornecedor_e_preco_sem_outro_sinal_fica_fraco():
 
 def test_contrato_com_linha_sem_sinal_ainda_casa_pela_capa():
     spray = offer(168, qty=5.0, unit=40.0, desc="Espargidor defensivo")
-    doc = contrato([line(desc="Argolas de acrilico", vu=40.0, qtd=1.0)], value=200.0)
+    doc = contrato([line(desc="Argolas de acrilico", vu=40.0, qtd=1.0)], value=200.0, subject="Aquisicao de espargidores")
     assert outcome([spray], [doc])[1] == [(168, "contrato-1", None, "contrato:soma")]
     doc = contrato([line(desc="Argolas de acrilico", vu=40.0, qtd=1.0)], value=777.0)
     assert outcome([spray], [doc]) == ({168: (FRACO, None)}, [(168, "contrato-1", 0, "fornecedor+preco:sem_sinal")])
@@ -105,15 +105,20 @@ def test_empate_de_preco_desempata_por_numero_quantidade_e_descricao():
 
 
 def test_empate_real_vira_grupo():
-    a, b = offer(1, desc="Veiculo sedan cota principal"), offer(2, desc="Veiculo sedan cota reservada")
-    status, matches = outcome([a, b], [ata([line(desc="Veiculo sedan", qtd=None)])])
+    a, b = offer(1, desc="Veiculo sedan"), offer(2, desc="Ambulancia furgao")
+    status, matches = outcome([a, b], [ata([line(desc="Conforme termo de referencia", qtd=None)])])
     assert status == {1: (GRUPO, None), 2: (GRUPO, None)}
     assert {m[3] for m in matches} == {"fornecedor+preco+grupo"}
 
 
 def test_preco_diferente_casa_por_numero_e_descricao_do_mesmo_fornecedor():
+    # fase 5 do plano: "fornecedor+numero" aceitava qualquer diferenca de preco. Agora o
+    # preco da linha tem de ser o do item ou ter explicacao; senao a ligacao fica fraca.
     status, matches = outcome([offer(7)], [ata([line(vu=104000.0, n="7")])])
-    assert matches == [(7, "ata-1", 0, "fornecedor+numero")] and status[7][0] == CASADO
+    assert matches == [(7, "ata-1", 0, "fornecedor+numero")] and status[7][0] == FRACO
+    for explained in (line(vu=None, n="7"), line(vu=50000.0, qtd=2.0, vt=100000.0, n="7"), line(vu=8333.33, qtd=1.0, n="7")):
+        status, matches = outcome([offer(7, qty=1.0)], [ata([explained])])
+        assert matches == [(7, "ata-1", 0, "fornecedor+numero")] and status[7][0] == CASADO
     assert outcome([offer(7)], [ata([line(desc="Granada", vu=104000.0, n="7")])])[1] == []
 
 
@@ -163,9 +168,99 @@ def test_contrato_com_lista_que_nao_casa_cai_na_capa():
 
 
 def test_ligacao_unica_em_um_documento_prevalece_sobre_grupo_em_outro():
-    a, b = offer(1, desc="Veiculo sedan cota principal"), offer(2, desc="Veiculo sedan cota reservada")
-    docs = [ata([line(desc="Veiculo sedan", qtd=None)]), contrato(value=200000.0, n=2)]
+    a, b = offer(1, desc="Veiculo sedan"), offer(2, desc="Ambulancia furgao")
+    docs = [ata([line(desc="Conforme termo de referencia", qtd=None)]), contrato(value=200000.0, n=2)]
     status, _ = outcome([a, b], docs)
     assert status[1][0] == GRUPO and status[2][0] == GRUPO  # contrato de 200 mil serve aos dois
     docs.append(contrato([line(desc="Veiculo sedan", n="2", qtd=None)], n=3))
     assert outcome([a, b], docs)[0][2][0] == CASADO
+
+
+# --- fase 5 do plano: conferencia de preco, confianca e motivos da ligacao fraca -------
+
+
+def graded(offers, documents, must_agree=None):
+    result = match_compra(offers, documents, must_agree=must_agree)
+    return [(m.method, m.kind, m.confidence, m.price_check, m.quantity_check, m.weak_reason) for m in result.matches]
+
+
+def test_toda_ligacao_sai_com_conferencia_de_preco_e_confianca():
+    from pncp_collector.match_rules import FORTE, MEDIA
+
+    strong = graded([offer(1)], [ata([line(n="1")])])
+    assert strong == [("fornecedor+preco+numero", "unico", FORTE, "igual", "igual", None)]
+    # quantidade diferente com preco igual rebaixa a confianca (documento parcial ou vizinho)
+    assert graded([offer(1)], [ata([line(n="1", qtd=7.0)])])[0][2:5] == (MEDIA, "igual", "diferente")
+    # sinal mais fraco que numero ou descricao: media
+    alone = graded([offer(1, desc="Ambulancia")], [ata([line(desc="Ford Ranger XL")])])
+    assert alone == [("fornecedor+preco+quantidade", "unico", MEDIA, "igual", "igual", None)]
+    # o total lancado como unitario no PNCP: a ligacao vale, e o unitario certo e o do PDF
+    total = match_compra([offer(4, qty=1.0, unit=300000.0)], [ata([line(n="4", vu=100000.0, qtd=3.0, vt=300000.0)])]).matches[0]
+    assert (total.price_check, total.pdf_unit, total.kind) == ("total_como_unitario", 100000.0, "unico")
+
+
+def test_linha_de_outro_preco_ou_de_outro_atributo_fica_fraca_com_motivo():
+    from pncp_collector.match_rules import WHY_ATTRIBUTE, WHY_NO_SUPPLIER, WHY_PRICE
+
+    assert graded([offer(7)], [ata([line(vu=104000.0, n="7")])])[0][1:] == ("fraco", "fraca", "diverge", "igual", WHY_PRICE)
+    assert graded([offer(7)], [ata([line(vu=1000.0, n="7")])])[0][3:] == ("virgula_deslocada", "igual", WHY_PRICE)
+    # micro-onibus de 20+1 lugares contra linha de 17+1: numero e preco batem, e outro item
+    bus = offer(3, desc="Minibus teto alto 20+1 lugares")
+    other = ata([line(desc="Minibus teto alto 17+1 lugares", n="3")])
+    assert graded([bus], [other], {None: ("lugares",)})[0][1] == "unico"  # sem categoria, a regra nao vale
+    bus = Offer(COMPRA, 3, 1, FORD, 2.0, 100000.0, 200000.0, "Minibus teto alto 20+1 lugares", "viatura")
+    assert graded([bus], [other], {"viatura": ("lugares",)})[0][1:] == ("fraco", "fraca", "igual", "igual", WHY_ATTRIBUTE)
+    # documento sem fornecedor: numero e preco iguais nao bastam sem a descricao
+    grenade = offer(5, desc="Granada")
+    no_supplier = ata([line(desc="Calibre 12 - cartucho jato direto", n="5")], supplier=None)
+    assert graded([grenade], [no_supplier])[0] == ("preco+numero", "fraco", "fraca", "igual", "igual", WHY_NO_SUPPLIER)
+    assert graded([grenade], [ata([line(desc="Granada de efeito moral", n="5")], supplier=None)])[0][1] == "unico"
+
+
+def test_contrato_pela_capa_so_vale_se_o_documento_descreve_o_item():
+    from pncp_collector.match_rules import WHY_OBJECT, describes
+
+    van = offer(1, qty=1.0, unit=290000.0, desc="Veiculo van")
+    generic = contrato(value=290000.0, subject="Aquisicao de veiculos novos zero quilometro")
+    assert graded([van], [generic]) == [("contrato:soma", "fraco", "fraca", "sem_preco_no_pdf", "sem_quantidade", WHY_OBJECT)]
+    assert match_compra([van], [generic]).statuses[0].status == FRACO
+    specific = contrato(value=290000.0, subject="Aquisicao de 3 vans para a Secretaria de Saude")
+    assert graded([van], [specific])[0][:4] == ("contrato:soma", "unico", "media", "sem_preco_no_pdf")
+    # tambem vale a lista: uma linha do documento parecida com o item
+    listed = contrato([line(desc="Veiculo tipo van 16 lugares", vu=None, qtd=None)], value=290000.0, subject="Fornecimento de veiculo")
+    assert describes(listed, van) and not describes(generic, van)
+
+
+def test_itens_gemeos_dividem_a_linha_e_itens_diferentes_nao():
+    # cota principal e cota reservada do mesmo sedan: mesmo fornecedor, mesmo preco, mesma
+    # descricao. O documento traz uma linha so, com a quantidade somada: e dos dois.
+    a, b = offer(1, desc="Veiculo sedan cota principal"), offer(2, desc="Veiculo sedan cota reservada")
+    result = match_compra([a, b], [ata([line(desc="Veiculo sedan", qtd=4.0)])])
+    assert [(m.offer[1], m.extracted_index, m.method, m.kind, m.confidence) for m in result.matches] == [
+        (1, 0, "fornecedor+preco+gemeos", "unico", "media"),
+        (2, 0, "fornecedor+preco+gemeos", "unico", "media"),
+    ]
+    assert {s.status for s in result.statuses} == {CASADO}
+    # mesmo preco, produtos diferentes: a linha nao e dos dois, e o empate continua
+    c = offer(3, desc="Ambulancia furgao")
+    assert {s.status for s in match_compra([a, c], [ata([line(desc="Conforme termo de referencia")])]).statuses} == {GRUPO}
+
+
+def test_uma_linha_so_e_a_ligacao_unica_de_um_item_salvo_gemeos():
+    from pncp_collector.match_rules import WHY_LINE_TAKEN, Match, one_line_one_item, twins
+
+    doc = ("ata", "ata-1", 1)
+    sedan, twin, van = offer(1, desc="Veiculo sedan 1.0 flex"), offer(2, desc="Veiculo sedan 1.0 flex"), offer(3, desc="Veiculo van 16 lugares")
+    offers = {o.key: o for o in (sedan, twin, van)}
+    assert twins(sedan, twin) and not twins(sedan, van) and not twins(sedan, offer(4, supplier=FIAT, desc="Veiculo sedan 1.0 flex"))
+    first = Match(sedan.key, doc, 0, "modelo:alta+descricao", price_check="igual")
+    second = Match(van.key, doc, 0, "modelo:alta+preco", price_check="igual")
+    third = Match(twin.key, doc, 0, "modelo:alta+descricao", price_check="igual")
+    # entra primeiro a de melhor base (a do preco); o item diferente que disputa a linha perde
+    kept = one_line_one_item([first, second], {}, offers)
+    assert [(m.offer[1], m.kind, m.weak_reason) for m in kept] == [(1, "fraco", WHY_LINE_TAKEN), (3, "unico", None)]
+    # gemeos dividem a linha
+    assert [m.kind for m in one_line_one_item([first, third], {}, offers)] == ["unico", "unico"]
+    # linha que as regras ja deram a outro item
+    assert [m.kind for m in one_line_one_item([first, third], {(doc, 0): {van.key}}, offers)] == ["fraco", "fraco"]
+    assert [m.kind for m in one_line_one_item([third], {(doc, 0): {sedan.key}}, offers)] == ["unico"]

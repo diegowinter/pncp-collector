@@ -5,7 +5,21 @@ a memória técnica das sessões.
 
 ## 1. Painel do Diego
 
-**Hoje:** fase 4 pronta, falta a conferência final (2026-12-08). Todo documento lido do
+**Hoje:** fase 5 pronta, falta a conferência final (2026-12-08). O sistema agora compara
+o preço e a quantidade do PNCP com o que está escrito no PDF antes de publicar, e cada
+linha da tabela final diz se o preço foi conferido e com que confiança. O caminhão de
+R$ 11 milhões saiu com o preço de uma unidade (35 linhas corrigidas pelo PDF, com aviso);
+aluguel mensal não sai mais como compra; preço ligado a um PDF que mostra outro valor fica
+guardado com o motivo; e contrato que não descreve o item não é entregue (sua pergunta 2,
+resposta padrão). Nas 817 linhas conferidas: preço com problema foi de 2,8% para 1,0%
+(meta 0,5%), casamento errado de 0,6% para 0,4% (meta 0,2%). Saíram 94 linhas que tinham
+problema apontado. A tabela final foi de 8.990 para 8.647 linhas. Gasto: US$ 0,02.
+**Dois pontos abaixo do plano na fase 5:** as três metas de erro melhoraram mas não
+chegaram ao alvo (o que sobra é descrição vaga dos dois lados e potência ou câmbio do
+veículo, que é assunto da fase 6); e saíram 10 linhas que estavam certas, de 660 (1,5%;
+o limite era 1%). Seis delas sairiam mesmo sem as regras novas, por causa da fase 4, e
+cinco das dez voltam quando as etapas pagas rodarem.
+**Fase 4** (2026-12-08): todo documento lido do
 PDF agora passa por uma conferência automática, sem custo: ela marca a linha com conta que
 não fecha, a linha que não é item (texto de empenho, total) e a linha repetida, sem apagar
 nada. Dos 29 mil documentos lidos, 1.980 têm alguma linha marcada; nenhuma linha "não é
@@ -74,9 +88,10 @@ foram enviados para leitura: gasto de cerca de US$ 3,90 até aqui. A resposta vo
 uma medição curta. A conferência com calma (rodada completa, linhas conferidas uma a uma)
 ficou toda numa fase nova, a 8. A operação diária passou a ser a fase 9. Os números de
 qualidade (85%, 97% e os outros) só ficam confirmados na fase 8.
-**Próximo passo:** fase 5 (ligação com o documento e preço conferidos), numa sessão nova.
+**Próximo passo:** fase 6 (código do catálogo e descrição), numa sessão nova. Ela depende
+da sua resposta à pergunta 1.
 O `atualizar` inteiro, com as etapas pagas, ficou para a fase final, por decisão sua: até
-lá, cerca de 2.400 preços esperam a leitura do PDF ou o código do catálogo, e há 3.056
+lá, cerca de 2.000 preços esperam a leitura do PDF ou o código do catálogo, e há 3.056
 PDFs novos por baixar e ler (cerca de US$ 6).
 **Backup:** há um backup válido do banco de 2026-12-05 em `data/backup/` (1,83 GB, no
 disco C). O disco externo corrompeu três tentativas de gravação: não confie nele até
@@ -89,7 +104,7 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 | 2 | Baixa só o que é novo no PNCP | pronta, falta conferência final. Atraso recuperado em 2026-12-06 |
 | 3 | Para de confundir compra com seguro, locação e peça | pronta, falta conferência final. Não letal (79%, meta 90%) e PDFs evitados (35%, meta 40%) ficaram abaixo |
 | 4 | Leitura dos PDFs conferida | pronta, falta conferência final. A releitura enviada em 08/12 volta em até 24 h; atas sem fornecedor ficam em cerca de 95 (meta menos de 50) |
-| 5 | Ligação com o documento e preço conferidos | não começou |
+| 5 | Ligação com o documento e preço conferidos | pronta, falta conferência final. As três metas de erro melhoraram sem chegar ao alvo; 10 linhas certas saíram (1,5%, limite 1%) |
 | 6 | Código do catálogo e descrição sem trabalho manual | não começou |
 | 7 | Categoria nova por comando | não começou |
 | 8 | Conferência final: roda tudo e confere com calma; confirma as metas | não começou |
@@ -109,6 +124,9 @@ opção marcada como padrão.
    fica o da etapa atual, com aviso de confiança baixa. *Padrão: decide-se na fase 6.*
 2. **Preço ligado a um contrato que não descreve o item (882 linhas hoje): entrego?**
    a) Não entrego, guardo com o motivo (recomendo). b) Entrego com aviso. *Padrão: a.*
+   *Aplicado o padrão na fase 5: 355 preços guardados. O contrato cujo objeto descreve o
+   item ("aquisição de pick-up cabine dupla") continua sendo entregue, com aviso de que
+   o PDF não traz o preço. Se quiser a opção b, é só dizer.*
 3. **Quem valida a lista de tipos para comparar preço (sedan, picape, van...)?**
    a) Você. b) Prof. Pedro. Eu proponho a lista na fase 6. *Padrão: a.*
 4. **Contrato derivado de ata: descartar ou só marcar?**
@@ -137,6 +155,7 @@ opção marcada como padrão.
 | 2026-12-07 | Segunda rodada da fase 3: testar a regra pelo título da compra, com amostras maiores e de outras classes conferidas por subagentes Sonnet, e reaplicar no banco |
 | 2026-12-07 | Ajustar agora as outras classes (todas), e não nas fases finais: a base inteira vai ser rodada de novo de qualquer jeito |
 | 2026-12-07 | Celular comum (smartphone de qualquer setor do órgão) entra na classe de comunicação |
+| 2026-12-08 | Fase 5: gravar no banco o casamento e a publicação com as regras novas (tabela final de 8.990 para 8.640 linhas) e fazer o teste pago de centavos (19 pedidos, US$ 0,01) |
 | 2026-12-07 | Fase 4: gasto de cerca de US$ 2 (máximo US$ 3,50) liberado para o teste pequeno e a releitura dos documentos que falharam ou foram reprovados. Os PDFs novos, ainda não baixados, continuam para a fase final |
 
 ## 2. Diário técnico (para o agente)
@@ -155,6 +174,123 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
+
+### 2026-12-08, fase 5, sessão casamento e preço conferidos
+- Entregue (commit `feat(casar): ...` de encerramento): as nove entregas.
+  1. Conferência de preço em toda ligação (`price_rules.check_price`): `igual`,
+     `total_como_unitario`, `mensal_x_n`, `virgula_deslocada`, `diverge`,
+     `sem_preco_no_pdf`, mais `quantity_check`. Gravada em `item_matches` (migração 018)
+     por `match_rules.grade`, para as regras e para o modelo. Na `publicar`: total como
+     unitário sai com o unitário e a quantidade do PDF e o aviso
+     `unitario_corrigido_pelo_pdf`; mensal × N vira `retido`, `fora_escopo:locacao`, etapa
+     `casar`; `diverge` e `virgula_deslocada` deixam a ligação fraca (`preco_diverge`).
+  2. Limite em "fornecedor + número": é o `weak_reason = preco_diverge` (vale para toda
+     ligação com linha, não só para esse método).
+  3. Quantidade diferente com preço igual rebaixa `forte` para `media` e gera o aviso
+     `quantidade_diferente_do_pdf`.
+  4. Confiança por ligação (`forte`, `media`, `fraca`) em `item_matches.confidence` e em
+     `export_rows.match_confidence`.
+  5. Casamento pela capa só com documento que descreve o item (`match_rules.describes`);
+     senão `documento_nao_descreve_item` (pergunta 2 do painel, padrão).
+  6. Atributos que têm de bater (`attribute_rules`; `[matching].must_agree` em
+     `arma_nao_letal.toml` e `viatura.toml`).
+  7. Uma linha, um item, com a exceção dos itens gêmeos (`twins`, `_share_twins`,
+     `one_line_one_item`); escolha do documento por critério escrito (`best_link`).
+  8. Resgate: empate entre gêmeos vira ligação (`fornecedor+preco+gemeos`); "já visto pelo
+     modelo" passou a ser por preço; só vai ao modelo o que algum documento pode confirmar
+     (`can_confirm`), e o resto fica registrado como `pulado` (pendência (c) da fase 1).
+  9. Avisos novos (`vigencia_encerrada`, `unidade_incomum`, `desconto_percentual`,
+     `bem_identificado`, `sem_preco_no_pdf`), corte de não vencedor (`nao_vencedor`) e
+     faixa de preço da categoria (`[matching].confirm_below` e `confirm_above`).
+  Também: tabela "Casamento e preço (fase 5)" no `medir`; `avulsos/fase5/ensaio.py`.
+- Medido (`medir` em `data/export/fase5/medir_antes.log` e `medir_depois.log`; ensaios em
+  `ensaio_base.log` e `ensaio_novo.log`; rodadas 341 a 344 de `collection_runs`):
+  - B, sobre as linhas que continuam iguais (792 → 630 de 817): casamento errado 0,58%
+    → 0,39% (meta 0,2%); sem base 1,40% → 0,87% (meta 0,3%); preço com problema 2,83%
+    → 1,03% (meta 0,5%); certas no essencial 94,6% → 97,0%; sem apontamento 67,4% →
+    69,6%. **As três metas não foram alcançadas na medição curta.** O que sobra é texto
+    vago dos dois lados (duas linhas de peso 30 fazem 0,7 ponto do "sem base"), preço
+    "suspeito" e atributo de veículo (potência, câmbio), que é da fase 6.
+  - Linhas de B: saíram com apontamento 21 → 94; a conferir 3 → 83 (35 com o preço
+    corrigido pelo PDF na tabela inteira; o resto trocou de documento); certas que saíram
+    1 → 10 de 660 = 1,5% sem peso, 1,3% com peso (**limite 1%, passado**). Com as regras
+    antigas no banco de hoje sairiam 6 (ensaio `--base`): é o efeito de a `casar` não
+    rodar desde a fase 4 (linha `nao_e_item` pulada, releitura). Das 10: 5 retidas de vez
+    (`preco_fora_da_faixa` 2, `nao_vencedor` 1, `nao_casou` 1, `fora_escopo:outro` 1) e
+    5 esperando etapa paga ou releitura (`codificar` 3, `pdfs` 2). Lista em
+    `data/export/fase5/ensaio_novo_b_que_sairam.txt`.
+  - Total como unitário sem correção 30 → 0 (35 linhas corrigidas); locação publicada
+    como compra 32 → 0 (17 preços retidos em `casar`); fora da faixa sem conferência 186
+    → 154 antes → 0; não vencedor 18 → 6 antes → 0 (21 preços retidos); linha de PDF de
+    dois itens diferentes 184 → 0; publicadas com preço não conferido e sem aviso: 0.
+  - Três sinais batendo e não casados (`tres_sinais.py`): 136 (05/12) → 62 antes → 37
+    (**meta 0, não alcançada**): 22 `fraco`, 9 "não consta", 6 `sem_preco_igual`. São
+    empates entre itens quase iguais em que a linha foi dada a outro item.
+  - `export_rows` 8.990 → 8.640 (saíram 401, entraram 51, 166 trocaram de documento ou
+    de linha). Publicadas: `igual` 7.836, `sem_preco_no_pdf` 769, `total_como_unitario`
+    35; `forte` 7.183, `media` 1.457.
+  - Retidos novos: `documento_nao_descreve_item` 355, `preco_diverge` 61,
+    `nao_vencedor` 21, `fora_escopo:locacao` (etapa `casar`) 17; `nao_casou` 705 → 988
+    (os pulados deixaram de ficar `andando`: `casar andando` 278 → 14).
+  - Ligações fracas por motivo (preços): `objeto_generico` 1.113, `preco_diverge` 262,
+    `sem_fornecedor_nem_descricao` 35, `atributo_diferente` 14, `linha_de_outro_item` 4.
+  - Parte paga: lote de 05/12 recolhido (251 pedidos, custo real US$ 0,076, já contado
+    em 05/12); 1.514 preços pulados sem custo; 19 pedidos enviados (US$ 0,013 estimado),
+    recolhidos na mesma sessão (rodada 346): 19 respondidos, 13 preços confirmados, 5
+    "não consta", custo real US$ 0,020. Depois deles a tabela final ficou com 8.647 linhas.
+  - Auditoria C (40 contratos pela capa), pelo critério `describes`: dos 33 confirmados
+    passam cerca de 29; dos 7 ruins ficam retidos 5.
+  - Testes: 426 → 452.
+- Desvios do plano:
+  - `mensal_x_n` não "volta para a etapa 3": o item não é reclassificado em `itens`
+    (mexeria na previsão); o preço fica retido com `fora_escopo:locacao` na etapa `casar`.
+  - "Uma linha, um item" tem exceção: itens gêmeos dividem a linha. Sem ela saíam 9
+    linhas certas de B (contrato que soma dois itens numa linha).
+  - Escolha do documento: confiança e preço na frente, e a ordem antiga (ata, com linha,
+    mais recente) como desempate, no lugar de "o mais recente". E `resolve` herda a
+    decisão de outro documento do mesmo preço: sem isso, 134 linhas voltavam para a fila
+    do código.
+  - `sem_preco_no_pdf` continua publicando (com aviso): reter tiraria 33 linhas certas
+    de 38 em B.
+  - Tipo do produto (granada × projétil) não entrou nos atributos: a auditoria julgou o
+    mesmo padrão ora certo, ora errado. Documento sem fornecedor exige um termo do
+    produto em comum, não "descrição parecida" (20 → 10 certas perdidas).
+  - Tolerância de preço continua 0,5%; diferença de 2% a 6% ("lance final") é `diverge`.
+  - As metas de erro por método fraco dependem do modelo só no que `can_confirm` deixa
+    passar: o reenvio dos "643 com preço diferente" não foi feito, porque a conferência de
+    preço recusaria a resposta.
+- Contratos alterados: resumo; seção 1 (`casar`); seção 3 (`export_rows`); seção 4
+  (cinco colunas de `item_matches` em vigor; `pulado`; `fornecedor+preco+gemeos`); seção 5
+  (`nao_vencedor`, `documento_nao_descreve_item`, `preco_diverge`, `fora_escopo:locacao`
+  na etapa 6, `preco_fora_da_faixa` pela faixa); seção 6 (avisos; `sem_preco_no_pdf`
+  novo); seção 7 (`[matching]`); seção 13 nova.
+- Fica para a conferência final:
+  - Casos 2 e 4 de B: as 83 "a conferir" (`medir`) e as 10 certas que saíram.
+  - As 35 linhas com `unitario_corrigido_pelo_pdf`: `select * from export_rows where
+    warnings ? 'unitario_corrigido_pelo_pdf'`.
+  - Amostra dos retidos novos: `select * from price_status where reason in
+    ('preco_diverge', 'documento_nao_descreve_item', 'nao_vencedor')` e os
+    `fora_escopo:locacao` com `stage = 'casar'`; e dos 988 `nao_casou` (inclui os
+    pulados e os "não consta").
+  - Contagem de cada `price_check` e de cada `weak_reason`: linhas 53 a 57 do
+    `medir_depois.log`.
+  - As 769 publicadas `sem_preco_no_pdf` (preço não conferido, com aviso).
+  - Os 37 com três sinais: `data/export/fase5/tres_sinais_depois.log`.
+  - As 13 ligações confirmadas pelo modelo no teste pago: as dos 19 pedidos
+    respondidos por último em `item_match_requests` (rodada 346 de `collection_runs`).
+- Pendências para a próxima sessão:
+  - (a) `atualizar` inteiro com as etapas pagas continua para a fase final: 956 preços
+    esperam código (`codificar andando`), 1.072 esperam PDF.
+  - (b) Backup: o válido é de 05/12, anterior às fases 3 a 5.
+  - (c) A fase 6 começa por `fase-6-codigo-descricao.md`, "Para começar". Ela herda:
+    descrição pelo PDF quando o PNCP só traz o nome da classe ("Granada"), atributos de
+    veículo no conferidor de código, e a troca da mediana por faixa por tipo.
+  - (d) 40.483 ligações sem conferência são de compras fora do recorte (não publicam).
+- Armadilhas novas: estão no `MAPA_DO_CODIGO.md`, seção 5 (ensaio antes de mudar regra;
+  troca de documento muda a chave da decisão; gêmeos; 1 de 3 = 0,33; nome de classe como
+  descrição; barra invertida em heredoc).
+  - O gasto do dia estava em US$ 4,97 de 5 antes do teste: o teto do dia quase barrou
+    os 19 pedidos.
 
 ### 2026-12-07 e 08, fase 4, sessão leitura conferida e recuperação
 - Entregue (commit `feat(pdfs): ...` de encerramento): as oito entregas.

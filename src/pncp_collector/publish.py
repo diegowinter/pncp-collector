@@ -6,6 +6,7 @@ contexto para decidir o destino de cada um. Usado pelas etapas `pdfs`, `casar`,
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
 from typing import Any
 
 from . import categories as category_files
@@ -50,6 +51,8 @@ def load_targets(
                 material_ou_servico=row[13],
                 scope=row[14] if len(row) > 14 else None,
                 scope_source=row[15] if len(row) > 15 else None,
+                is_winner=bool(row[16]) if len(row) > 16 and row[16] is not None else True,
+                criterio=row[17] if len(row) > 17 else None,
             )
         )
     return prices
@@ -68,6 +71,9 @@ def load_context(repo: Any, categories: Mapping[str, Any], prices: Sequence[Pric
     cover_link: dict[str, str] = {}
     for doc_id, url in inputs["cover_links"]:
         cover_link.setdefault(doc_id, url)
+    weak: dict[tuple[str, int, int], list[str]] = {}
+    for *key, reason in inputs.get("weak", ()):
+        weak.setdefault(tuple(key), []).append(reason)
     decisions = {row.description_key: decision_from_row(row) for row in repo.description_decisions()}
     codes = {(d.catalog_tipo or "material", d.item_code) for d in decisions.values() if d.item_code}
     compra_keys = sorted({p.compra_key for p in prices})
@@ -91,4 +97,7 @@ def load_context(repo: Any, categories: Mapping[str, Any], prices: Sequence[Pric
         listed_files=frozenset(listed),
         open_for_model=frozenset(key for offers in open_offers.values() for key in offers),
         scope_rules=rules,
+        weak=weak,
+        price_bands=category_files.price_bands(),
+        today=date.today(),
     )

@@ -38,15 +38,34 @@ Ordem das regras, do sinal mais forte ao mais fraco. O nome da que decidiu vai e
 Cada oferta sai `casado` (ao menos uma ligacao unica), `grupo` (so empates), `fraco`
 (so pela capa do contrato) ou `pendente` com o motivo. Grupo, fraco e pendente seguem
 para a etapa com modelo.
+
+Plano do pipeline, fase 5: toda ligacao passa por `grade`, que confere o preco e a
+quantidade do PNCP contra a linha do PDF (`price_rules`) e da a confianca (`forte`,
+`media`, `fraca`). A ligacao unica vira fraca, com o motivo em `Match.weak_reason`, quando:
+
+  preco_diverge                 o preco da linha e outro e nada o explica (era o caso de
+                                "fornecedor+numero", que aceitava qualquer diferenca)
+  atributo_diferente            os dois textos afirmam coisas diferentes sobre um atributo
+                                que a categoria manda bater (calibre, agente, 15+1 lugares)
+  sem_fornecedor_nem_descricao  o documento nao diz o fornecedor e a linha nao tem nem um
+                                termo do produto em comum com o item ("Granada" contra
+                                "cartucho calibre 12"): numero e preco sozinhos nao bastam
+  objeto_generico               casado pela capa do contrato, e nem o objeto nem a lista do
+                                documento descrevem o item
+  linha_de_outro_item           (etapa com modelo) a linha ja e de outro item, que nao e
+                                gemeo deste (`twins`)
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
+
+from . import attribute_rules
+from .price_rules import DIVERGE, IGUAL, Q_DIFERENTE, SEM_PRECO_NO_PDF, VIRGULA_DESLOCADA, PriceCheck, check_price
 
 CASADO = "casado"
 GRUPO = "grupo"
@@ -61,6 +80,21 @@ WEAK = "fraco"
 #: sufixo do metodo da ligacao fraca em que so fornecedor e preco batem (`_confirmation`)
 UNCONFIRMED = ":sem_sinal"
 
+# Confianca de uma ligacao (`Match.confidence`). So `forte` e `media` publicam.
+FORTE = "forte"
+MEDIA = "media"
+FRACA = "fraca"
+
+# Por que uma ligacao que seria unica ficou fraca (`Match.weak_reason`).
+WHY_PRICE = "preco_diverge"
+WHY_ATTRIBUTE = "atributo_diferente"
+WHY_NO_SUPPLIER = "sem_fornecedor_nem_descricao"
+WHY_OBJECT = "objeto_generico"
+WHY_LINE_TAKEN = "linha_de_outro_item"
+
+#: sufixo do metodo quando a linha e de itens gemeos (`_share_twins`), no lugar de "+grupo"
+TWINS = "+gemeos"
+
 NO_FILE = 0  # `sequencial_documento` de contrato casado so pela capa, sem arquivo lido
 
 STAGE_RULES = "regra"
@@ -74,6 +108,7 @@ PRICE_TOLERANCE = 0.005  # 0,5%: arredondamento de 4 para 2 casas e afins
 MIN_PARTIAL_PRICE = 100.0  # abaixo disso, "valor do contrato = preco x quantidade inteira" e acaso
 MIN_SIMILARITY = 0.34 # descricoes "parecidas": um terco dos termos do lado menor
 SIMILARITY_MARGIN = 0.2  # desempate por descricao so vale com folga para o segundo
+TWIN_SIMILARITY = 0.6  # itens gemeos: a maior parte dos termos em comum ("bieleta veiculo" e "pivo veiculo" nao sao)
 
 _STOPWORDS = frozenset(
     "com para por sem que das dos nas nos uma uns tipo marca modelo item lote conforme "
@@ -93,7 +128,9 @@ class Offer:
     unit_price: float | None
     total: float | None
     description: str | None = None
-    category: str | None = None  # so para o resumo
+    category: str | None = None  # categoria prevista: resumo e atributos que tem de bater
+    estimated: float | None = None  # preco unitario estimado (desempata total x unitario)
+    unit: str | None = None  # unidade de medida do item no PNCP
 
     @property
     def key(self) -> tuple[str, int, int]:
@@ -116,6 +153,8 @@ class Document:
     #: posicoes de `items` que o conferidor da leitura marcou como "nao e item" ou linha
     #: repetida (`extraction_rules.ignored_indexes`): nenhuma regra casa com elas
     ignored: frozenset[int] = frozenset()
+    #: posicao em `items` -> marcas do conferidor da leitura (`checks.lines`)
+    flags: Mapping[int, Sequence[str]] = field(default_factory=dict)
 
     @property
     def key(self) -> tuple[str, str, int]:
@@ -129,6 +168,14 @@ class Match:
     extracted_index: int | None  # posicao do item em `Document.items`; None = documento inteiro
     method: str
     kind: str = UNIQUE
+    # fase 5 do plano (`grade`): conferencia de preco e de quantidade, confianca e, na
+    # ligacao que ficou fraca, o motivo
+    price_check: str | None = None
+    quantity_check: str | None = None
+    confidence: str | None = None
+    weak_reason: str | None = None
+    #: unitario que a linha do PDF da (o que se publica em `total_como_unitario`)
+    pdf_unit: float | None = None
 
 
 @dataclass(frozen=True)
@@ -197,6 +244,154 @@ def _unit_price(item: dict[str, Any]) -> float | None:
     return None
 
 
+# --- conferencia e confianca de uma ligacao (fase 5 do plano) ---------------------
+
+#: palavras do objeto de um contrato que nao dizem que produto e
+_GENERIC = frozenset(
+    "veiculo viatura automotor automovel aquisicao fornecimento contratacao compra registro preco empresa "
+    "novo nova zero quilometro municipio municipal prefeitura secretaria fundo atender atendimento necessidade "
+    "demanda ano fabricacao minimo minima capacidade equipamento material produto servico diverso objeto futura "
+    "eventual publica publico saude educacao transporte destinado uso especializada presente termo contrato "
+    "pregao eletronico processo licitacao recurso convenio "
+    # nomes de familia, que o lancador e o projetil (ou a granada) trazem igual
+    "nao letal menos menor potencial ofensivo calibre tipo".split()
+)
+
+
+def _stem(token: str) -> str:
+    """Plural simples: "caminhoes" e "caminhao", "vans" e "van"."""
+    if token.endswith("oes"):
+        return token[:-3] + "ao"
+    if token.endswith(("res", "ses", "zes")) and len(token) > 5:  # espargidores, motores
+        return token[:-2]
+    if token.endswith("is") and len(token) > 4:
+        return token[:-2] + "l"
+    return token[:-1] if token.endswith("s") and len(token) > 3 else token
+
+
+def specific_tokens(text: str | None) -> frozenset[str]:
+    """Termos que dizem QUE produto e: sem numero solto e sem palavra de edital."""
+    return frozenset(t for t in (_stem(t) for t in tokens(text)) if not t.isdigit() and t not in _GENERIC)
+
+
+def describes(doc: Document, offer: Offer) -> bool:
+    """O documento descreve o item? Vale o objeto da capa com ao menos um termo do
+    produto em comum ("pick-up cabine dupla", nao "aquisicao de veiculo"), ou uma linha
+    da lista de itens parecida com a descricao."""
+    if specific_tokens(doc.subject) & specific_tokens(offer.description):
+        return True
+    return any(
+        similarity(item.get("desc"), offer.description) >= MIN_SIMILARITY
+        for index, item in enumerate(doc.items)
+        if index not in doc.ignored
+    )
+
+
+def _same_product(a: str | None, b: str | None) -> bool:
+    """Os dois textos falam do mesmo produto: descricao parecida, ou ao menos um termo do
+    produto em comum ("Projetil nao letal" e "CALIBRE 12 - PROJETIL DE BORRACHA")."""
+    return similarity(a, b) >= MIN_SIMILARITY or bool(specific_tokens(a) & specific_tokens(b))
+
+
+def confidence(method: str, kind: str, price_check: str | None, quantity_check: str | None) -> str:
+    """`forte`: fornecedor, preco igual e numero ou descricao, com a quantidade sem
+    discordar (o metodo que nao errou nenhuma em 180 na auditoria de 2026-12-05).
+    `media`: as outras ligacoes unicas. `fraca`: o que nao e ligacao unica."""
+    if kind != UNIQUE:
+        return FRACA
+    main = method.startswith("fornecedor+preco") and ("+numero" in method or "+descricao" in method)
+    if main and price_check == IGUAL and quantity_check != Q_DIFERENTE:
+        return FORTE
+    return MEDIA
+
+
+def by_cover(method: str) -> bool:
+    """Ligacao com o documento inteiro pela capa ou pelo valor global (sem linha)."""
+    return method.startswith("contrato:") or method.endswith("+valor")
+
+
+def grade(match: Match, offer: Offer, doc: Document, must_agree: Sequence[str] = ()) -> Match:
+    """Confere o preco e a quantidade da ligacao e da a confianca. A ligacao unica sem
+    base vira fraca, com o motivo (ver o comeco do modulo)."""
+    index = match.extracted_index
+    line = doc.items[index] if index is not None else None
+    if line is not None:
+        check = check_price(offer.unit_price, offer.quantity, offer.total, line, doc.flags.get(index, ()), offer.unit, offer.estimated)
+    elif "lote" in match.method:  # a soma do lote ja foi conferida com o preco do item
+        check = PriceCheck(IGUAL)
+    else:
+        check = PriceCheck(SEM_PRECO_NO_PDF)
+    kind, why = match.kind, match.weak_reason
+    if kind == UNIQUE:
+        if line is None:
+            why = WHY_OBJECT if by_cover(match.method) and not describes(doc, offer) else None
+        elif check.check in (DIVERGE, VIRGULA_DESLOCADA):
+            why = WHY_PRICE
+        elif attribute_rules.conflicts(offer.description, line.get("desc"), must_agree):
+            why = WHY_ATTRIBUTE
+        elif not (line.get("forn") or doc.supplier or doc.pncp_supplier) and not _same_product(line.get("desc"), offer.description):
+            why = WHY_NO_SUPPLIER
+        if why:
+            kind = WEAK
+    return replace(
+        match,
+        kind=kind,
+        weak_reason=why,
+        price_check=check.check,
+        quantity_check=check.quantity,
+        pdf_unit=check.pdf_unit,
+        confidence=confidence(match.method, kind, check.check, check.quantity),
+    )
+
+
+def twins(a: Offer, b: Offer) -> bool:
+    """Itens gemeos: mesmo fornecedor, mesmo preco unitario e descricao parecida. E o
+    mesmo produto comprado em dois itens (cota principal e reservada, dois lotes iguais), e
+    o documento costuma traze-los numa linha so, com a quantidade somada."""
+    return (
+        same_supplier(a.supplier, b.supplier)
+        and close(a.unit_price, b.unit_price)
+        and similarity(a.description, b.description) >= TWIN_SIMILARITY
+    )
+
+
+Slot = tuple[tuple[str, str, int], int]
+
+
+def one_line_one_item(
+    matches: Sequence[Match],
+    taken: Mapping[Slot, Collection[tuple[str, int, int]]],
+    offers: Mapping[tuple[str, int, int], Offer],
+) -> list[Match]:
+    """Uma linha de PDF so pode ser a ligacao unica de UM item; a excecao sao os itens
+    gemeos (`twins`), que sao o mesmo produto. `taken`: (documento, linha) -> precos a que
+    as regras ja ligaram a linha. Das ligacoes novas (as do modelo) para uma mesma linha,
+    entra primeiro a de melhor base (preco igual, depois numero, depois a ordem em que
+    vieram); a que disputa a linha com um item que nao e gemeo vira fraca, com o motivo
+    `linha_de_outro_item`."""
+
+    def rank(match: Match) -> tuple[bool, bool, bool]:
+        return (match.price_check == IGUAL, "+preco" in match.method, "+numero" in match.method)
+
+    holders: dict[Slot, list[tuple[str, int, int]]] = {slot: list(keys) for slot, keys in taken.items()}
+    refused: set[int] = set()
+    candidates = [m for m in matches if m.kind == UNIQUE and m.extracted_index is not None]
+    for match in sorted(candidates, key=rank, reverse=True):
+        held = holders.setdefault((match.document, match.extracted_index), [])
+        mine = offers.get(match.offer)
+        others = [key for key in held if key != match.offer]
+        if all(mine is not None and key in offers and twins(mine, offers[key]) for key in others):
+            held.append(match.offer)
+        else:
+            refused.add(id(match))
+    return [
+        replace(m, kind=WEAK, weak_reason=WHY_LINE_TAKEN, confidence=FRACA) if id(m) in refused else m for m in matches
+    ]
+
+
+Grader = Callable[[Match, Document], Match]
+
+
 # --- documento com lista de itens -----------------------------------------------
 
 
@@ -245,7 +440,31 @@ def _confirmation(item: dict[str, Any], offer: Offer, single_item: bool) -> str 
     return None
 
 
-def _match_listed(doc: Document, offers: Sequence[Offer], single_item: bool = False) -> list[Match]:
+def _share_twins(doc: Document, offers: Sequence[Offer], matches: list[Match]) -> list[Match]:
+    """Empate de preco entre itens GEMEOS (`twins`) cuja descricao se parece com a da
+    linha: nao ha o que desempatar, a linha e do mesmo produto para todos. Cada um fica
+    ligado a ela (fornecedor, preco e descricao batem). Empate entre itens que nao sao
+    gemeos continua empate."""
+    by_key = {o.key: o for o in offers}
+    tied: dict[int, list[tuple[str, int, int]]] = {}
+    for match in matches:
+        if match.kind == GROUP and match.extracted_index is not None:
+            tied.setdefault(match.extracted_index, []).append(match.offer)
+    shared = set()
+    for index, keys in tied.items():
+        group = [by_key[key] for key in keys]
+        alike = all(similarity(doc.items[index].get("desc"), o.description) >= MIN_SIMILARITY for o in group)
+        if alike and all(twins(a, b) for n, a in enumerate(group) for b in group[n + 1 :]):
+            shared.add(index)
+    return [
+        replace(m, method=m.method.replace("+grupo", TWINS), kind=UNIQUE) if m.kind == GROUP and m.extracted_index in shared else m
+        for m in matches
+    ]
+
+
+def _match_listed(
+    doc: Document, offers: Sequence[Offer], single_item: bool = False, grader: Grader | None = None
+) -> list[Match]:
     out: list[Match] = []
     for index, item in enumerate(doc.items):
         if index in doc.ignored:
@@ -292,8 +511,12 @@ def _match_listed(doc: Document, offers: Sequence[Offer], single_item: bool = Fa
             same = [o for o in pool if o.numero_item == number]
             if len(same) == 1 and similarity(item.get("desc"), same[0].description) >= MIN_SIMILARITY:
                 out.append(Match(same[0].key, doc.key, index, "fornecedor+numero"))
+    out = _share_twins(doc, offers, out)
+    if grader is not None:
+        out = [grader(m, doc) for m in out]
     matched = {m.offer for m in out if m.kind != WEAK}
-    out.extend(m for m in _match_lots(doc, offers) if m.offer not in matched)
+    lots = [m for m in _match_lots(doc, offers) if m.offer not in matched]
+    out.extend(grader(m, doc) for m in lots) if grader is not None else out.extend(lots)
     return out
 
 
@@ -363,17 +586,29 @@ def _is_partial(value: float | None, offer: Offer) -> bool:
 
 
 def match_compra(
-    offers: Sequence[Offer], documents: Sequence[Document], total_items: int | None = None
+    offers: Sequence[Offer],
+    documents: Sequence[Document],
+    total_items: int | None = None,
+    must_agree: Mapping[str, Sequence[str]] | None = None,
 ) -> CompraResult:
     """Casa as ofertas de UMA compra com os documentos dela. `total_items` e quantos
-    itens a compra tem ao todo (de interesse ou nao); com um so, preco e fornecedor bastam."""
+    itens a compra tem ao todo (de interesse ou nao); com um so, preco e fornecedor bastam.
+    `must_agree`: categoria prevista do item -> atributos que tem de bater entre a
+    descricao do PNCP e a linha do PDF (`categories.must_agree`)."""
     result = CompraResult()
+    by_key = {o.key: o for o in offers}
+    attributes = must_agree or {}
+
+    def grader(match: Match, doc: Document) -> Match:
+        offer = by_key[match.offer]
+        return grade(match, offer, doc, attributes.get(offer.category or "", ()))
+
     for doc in documents:
-        found = _match_listed(doc, offers, single_item=total_items == 1) if doc.items else []
+        found = _match_listed(doc, offers, single_item=total_items == 1, grader=grader) if doc.items else []
         if doc.documento_tipo == "contrato" and all(m.kind == WEAK for m in found):
             # nada firme pela lista: vale a capa. Ligacao firme da capa substitui a fraca
             # da lista; a fraca da capa so entra para quem a lista nao citou.
-            cover = _match_by_cover(doc, offers)
+            cover = [grader(m, doc) for m in _match_by_cover(doc, offers)]
             sure = {m.offer for m in cover if m.kind != WEAK}
             listed = {m.offer for m in found}
             found = [m for m in found if m.offer not in sure] + [

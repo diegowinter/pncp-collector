@@ -86,6 +86,10 @@ class BReport:
     removed_with_issue: int = 0
     removed_right: int = 0
     essential_right: int = 0
+    #: as mesmas duas contagens com o peso do estrato: a amostra exagera de proposito os
+    #: estratos pequenos e piores, entao a conta sem peso descreve a amostra, nao a entrega
+    removed_right_weight: float = 0.0
+    essential_right_weight: float = 0.0
     rates: dict[str, float | None] = field(default_factory=dict)
 
 
@@ -110,12 +114,18 @@ def b_rates(verdicts: Sequence[Verdict]) -> dict[str, float | None]:
     }
 
 
+#: aviso da linha cujo preco publicado deixou de ser o do PNCP (fase 5 do plano): o
+#: veredito antigo de preco nao vale mais para ela
+PRICE_CHANGED = "unitario_corrigido_pelo_pdf"
+
+
 def _same_line(verdict: Verdict, row: Mapping[str, Any]) -> bool:
     code = row.get("codigo_catalogo")
     return (
         verdict.documento_id == row.get("documento_id")
         and verdict.extracted_index == row.get("extracted_index")
         and (verdict.codigo or "") == (str(code) if code else "")
+        and PRICE_CHANGED not in (row.get("warnings") or ())
     )
 
 
@@ -127,10 +137,12 @@ def b_report(verdicts: Sequence[Verdict], published: Mapping[tuple[str, int, int
     for verdict in verdicts:
         right = verdict.ok(ESSENTIAL)
         report.essential_right += right
+        report.essential_right_weight += verdict.weight if right else 0.0
         row = published.get(verdict.key)
         if row is None:
             if right:
                 report.removed_right += 1
+                report.removed_right_weight += verdict.weight
             else:
                 report.removed_with_issue += 1
         elif _same_line(verdict, row):
@@ -382,6 +394,114 @@ def extraction_measures(repo: Any, max_attempts: int | None) -> dict[str, Any]:
     }
 
 
+#: pontos de partida do casamento e do preco (fase 5 do plano), medidos em 2026-12-05
+#: (docs/PONTOS_DE_FALHA_2026-12-05.md, secoes 3 e 5), e as metas da fase
+MATCH_BASELINE = {
+    "total_uncorrected": 30,
+    "rental_published": 32,
+    "outside_band_unchecked": 186,
+    "not_winner_published": 18,
+    "shared_lines": 184,
+    "three_signals_unmatched": 136,
+}
+MATCH_GOALS = {
+    "casamento_errado": 0.2,
+    "casamento_sem_base": 0.3,
+    "total_uncorrected": 0,
+    "rental_published": 0,
+    "outside_band_unchecked": 0,
+    "not_winner_published": 0,
+    "shared_lines": 0,
+    "unchecked_without_warning": 0,
+}
+
+
+def match_measures(repo: Any, bands: Mapping[str, tuple[float | None, float | None]]) -> dict[str, Any]:
+    """As medidas da fase 5 (casamento e preco), lidas de `export_rows` e de
+    `item_matches`. As tres taxas da auditoria B (casamento errado, sem base, preco com
+    problema) saem de `collect`; aqui estao as contagens por consulta."""
+    from sqlalchemy import text
+
+    session = repo.session
+    scalar = lambda sql, **params: session.execute(text(sql), params).scalar() or 0  # noqa: E731
+    outside = 0
+    for category, (low, high) in bands.items():
+        outside += scalar(
+            """
+            select count(*) from export_rows
+             where category = :category and coalesce(price_check, '') not in ('igual', 'total_como_unitario')
+               and ((cast(:low as numeric) is not null and valor_homologado < :low)
+                    or (cast(:high as numeric) is not null and valor_homologado > :high))
+            """,
+            category=category,
+            low=low,
+            high=high,
+        )
+    by = lambda sql: dict(session.execute(text(sql)).all())  # noqa: E731
+    return {
+        "published": scalar("select count(*) from export_rows"),
+        "by_price_check": by("select coalesce(price_check, 'sem conferencia'), count(*) from export_rows group by 1"),
+        "by_confidence": by("select coalesce(match_confidence, 'sem conferencia'), count(*) from export_rows group by 1"),
+        "by_warning": by(
+            "select w, count(*) from export_rows, jsonb_array_elements_text(coalesce(warnings, '[]'::jsonb)) w group by 1"
+        ),
+        "held": by(
+            """
+            select reason, count(*) from price_status
+             where status = 'retido' and (stage = 'casar' or reason in ('nao_vencedor', 'preco_fora_da_faixa'))
+             group by 1
+            """
+        ),
+        "weak_reasons": by(
+            "select weak_reason, count(distinct (compra_key, numero_item, sequencial_resultado)) from item_matches "
+            "where weak_reason is not null group by 1"
+        ),
+        "ungraded_links": scalar("select count(*) from item_matches where price_check is null"),
+        # total lancado como unitario, publicado com o valor do PNCP
+        "total_uncorrected": scalar(
+            "select count(*) from export_rows where price_check = 'total_como_unitario' "
+            "and not coalesce(warnings, '[]'::jsonb) ? 'unitario_corrigido_pelo_pdf'"
+        ),
+        # preco publicado que alguma ligacao unica diz ser valor mensal x N
+        "rental_published": scalar(
+            """
+            select count(*) from export_rows x
+             where exists (select 1 from item_matches m
+                            where m.compra_key = x.compra_key and m.numero_item = x.numero_item
+                              and m.sequencial_resultado = x.sequencial_resultado
+                              and m.kind = 'unico' and m.price_check = 'mensal_x_n')
+               and x.category <> 'camera_corporal'
+            """
+        ),
+        "outside_band_unchecked": outside,
+        "not_winner_published": scalar(
+            "select count(*) from export_rows x join itens_resultados r using (compra_key, numero_item, sequencial_resultado) "
+            "where not r.is_winner"
+        ),
+        # linha de PDF que e a ligacao unica de dois itens DIFERENTES (outro fornecedor ou
+        # outro preco: itens gemeos podem dividir a linha), entre as ligacoes ja conferidas
+        "shared_lines": scalar(
+            """
+            select count(*) from (
+                select 1 from item_matches m
+                  join itens_resultados r using (compra_key, numero_item, sequencial_resultado)
+                 where m.kind = 'unico' and m.extracted_index is not null and m.price_check is not null
+                 group by m.documento_tipo, m.documento_id, m.sequencial_documento, m.extracted_index
+                having count(distinct left(r.ni_fornecedor, 8)) > 1
+                    or max(r.valor_unitario_homologado) > 1.005 * min(r.valor_unitario_homologado)) t
+            """
+        ),
+        # "Pronto quando" da fase: nenhuma linha publicada com preco nao conferido sem aviso
+        "unchecked_without_warning": scalar(
+            """
+            select count(*) from export_rows
+             where price_check is distinct from 'igual'
+               and not coalesce(warnings, '[]'::jsonb) ?| array['unitario_corrigido_pelo_pdf', 'sem_preco_no_pdf']
+            """
+        ),
+    }
+
+
 def collect(repo: Any, targets: Sequence[Any]) -> dict[str, Any]:
     """Le do banco o que o `medir` imprime. `targets`: os precos-alvo de agora."""
     session = repo.session
@@ -408,11 +528,16 @@ def collect(repo: Any, targets: Sequence[Any]) -> dict[str, Any]:
         )
     ]
     published = {
-        (row[0], row[1], row[2]): {"documento_id": row[3], "extracted_index": row[4], "codigo_catalogo": row[5]}
+        (row[0], row[1], row[2]): {
+            "documento_id": row[3],
+            "extracted_index": row[4],
+            "codigo_catalogo": row[5],
+            "warnings": row[6],
+        }
         for row in session.execute(
             text(
-                "select compra_key, numero_item, sequencial_resultado, documento_id, extracted_index, codigo_catalogo "
-                "from export_rows"
+                "select compra_key, numero_item, sequencial_resultado, documento_id, extracted_index, codigo_catalogo, "
+                "warnings from export_rows"
             )
         )
     }

@@ -58,6 +58,7 @@ from .models import (
     ItemLabel,
     ItemMatch,
     ItemMatchRequest,
+    MATCH_REQUEST_SKIPPED,
     ItemMatchStatus,
     ItemResultado,
     ItemsStatus,
@@ -1253,6 +1254,8 @@ class DetailRepository:
                 ItemResultado.valor_total_homologado,
                 Item.descricao,
                 Item.predicted_category,
+                Item.valor_unitario_estimado,
+                Item.unidade_medida,
             )
             .join(
                 Item,
@@ -1267,7 +1270,10 @@ class DetailRepository:
         )
         for row in self.session.execute(query):
             offers.setdefault(row[0], []).append(
-                Offer(row[0], row[1], row[2], row[3], number(row[4]), number(row[5]), number(row[6]), row[7], row[8])
+                Offer(
+                    row[0], row[1], row[2], row[3], number(row[4]), number(row[5]), number(row[6]), row[7], row[8],
+                    number(row[9]), row[10],
+                )  # fmt: skip
             )
         documents: dict[str, list[Document]] = {}
         read: set[str] = set()
@@ -1307,6 +1313,7 @@ class DetailRepository:
                         number(row[5]),
                         row[8],
                         ignored=ignored_indexes(row[9]),
+                        flags={int(index): tuple(flags) for index, flags in (row[9] or {}).items() if str(index).isdigit()},
                     )
                 )
                 if is_contract:
@@ -1330,14 +1337,20 @@ class DetailRepository:
     def open_match_offers(
         self, compra_keys: Sequence[str] | None = None, max_attempts: int | None = None
     ) -> dict[str, dict[tuple[str, int, int], str]]:
-        """Precos que as regras deixaram em aberto e que tem documento para o modelo
-        olhar -> situacao de cada um, por compra. Fica de fora a compra ja enviada ou
-        respondida (a que deu erro volta, ate `max_attempts`)."""
-        done = select(ItemMatchRequest.compra_key).where(
-            ItemMatchRequest.status != ExtractionStatus.ERRO
-            if max_attempts is None
-            else (ItemMatchRequest.status != ExtractionStatus.ERRO) | (ItemMatchRequest.attempts >= max_attempts)
+        """Precos que as regras deixaram em aberto e que o modelo ainda nao viu ->
+        situacao de cada um, por compra. "Ja viu" e por PRECO, nao por compra (fase 5 do
+        plano): o preco que esta num pedido enviado, respondido ou pulado nao volta; o que
+        ficou em aberto depois (uma ligacao que a conferencia de preco rebaixou) vai. O
+        pedido com erro volta ate `max_attempts`."""
+        wanted = set(compra_keys) if compra_keys is not None else None
+        asked: dict[str, set[tuple[int, int]]] = {}
+        requests = select(
+            ItemMatchRequest.compra_key, ItemMatchRequest.status, ItemMatchRequest.attempts, ItemMatchRequest.request_map
         )
+        for key, status, attempts, request_map in self.session.execute(requests):
+            if status == ExtractionStatus.ERRO and (max_attempts is None or (attempts or 0) < max_attempts):
+                continue
+            asked.setdefault(key, set()).update((o[0], o[1]) for o in (request_map or {}).get("offers") or ())
         query = select(
             ItemMatchStatus.compra_key,
             ItemMatchStatus.numero_item,
@@ -1347,13 +1360,60 @@ class DetailRepository:
             ItemMatchStatus.stage == STAGE_RULES,
             ItemMatchStatus.status.in_((GRUPO, FRACO))
             | ((ItemMatchStatus.status == PENDENTE) & (ItemMatchStatus.reason != NO_DOCUMENT)),
-            ItemMatchStatus.compra_key.not_in(done),
         )
-        wanted = set(compra_keys) if compra_keys is not None else None
         out: dict[str, dict[tuple[str, int, int], str]] = {}
         for key, item, seq, status in self.session.execute(query):
-            if wanted is None or key in wanted:
+            if (wanted is None or key in wanted) and (item, seq) not in asked.get(key, ()):
                 out.setdefault(key, {})[(key, item, seq)] = status
+        return out
+
+    def match_request_rows(self, compra_keys: Sequence[str]) -> dict[str, list[tuple[int, str, int]]]:
+        """compra -> (parte, situacao, tentativas) dos pedidos ja gravados."""
+        query = select(
+            ItemMatchRequest.compra_key, ItemMatchRequest.part, ItemMatchRequest.status, ItemMatchRequest.attempts
+        ).where(ItemMatchRequest.compra_key.in_(list(compra_keys)))
+        out: dict[str, list[tuple[int, str, int]]] = {}
+        for key, part, status, attempts in self.session.execute(query):
+            out.setdefault(key, []).append((part, status, attempts or 0))
+        return out
+
+    def delete_match_requests(self, compra_key: str, parts: Sequence[int]) -> None:
+        if parts:
+            self.session.execute(
+                delete(ItemMatchRequest).where(
+                    ItemMatchRequest.compra_key == compra_key, ItemMatchRequest.part.in_(list(parts))
+                )
+            )
+
+    def compras_with_answers(self, compra_keys: Sequence[str]) -> set[str]:
+        """Das compras dadas, as que tem resposta do modelo guardada."""
+        wanted = set(compra_keys)
+        query = select(ItemMatchRequest.compra_key).where(ItemMatchRequest.raw.is_not(None)).distinct()
+        return {key for key in self.session.scalars(query) if key in wanted}
+
+    def unique_rule_lines(
+        self, compra_keys: Sequence[str]
+    ) -> dict[str, dict[tuple[tuple[str, str, int], int], set[tuple[str, int, int]]]]:
+        """compra -> (documento, linha) -> precos a que as REGRAS ligaram a linha como
+        unica (mais de um so entre itens gemeos). A etapa com modelo nao pode tomar essas
+        linhas para um item que nao seja gemeo deles."""
+        query = select(
+            ItemMatch.compra_key,
+            ItemMatch.numero_item,
+            ItemMatch.sequencial_resultado,
+            ItemMatch.documento_tipo,
+            ItemMatch.documento_id,
+            ItemMatch.sequencial_documento,
+            ItemMatch.extracted_index,
+        ).where(
+            ItemMatch.compra_key.in_(list(compra_keys)),
+            ItemMatch.stage == STAGE_RULES,
+            ItemMatch.kind == "unico",
+            ItemMatch.extracted_index.is_not(None),
+        )
+        out: dict[str, dict[tuple[tuple[str, str, int], int], set[tuple[str, int, int]]]] = {}
+        for row in self.session.execute(query):
+            out.setdefault(row[0], {}).setdefault(((row[3], row[4], row[5]), row[6]), set()).add((row[0], row[1], row[2]))
         return out
 
     def answered_match_requests(
@@ -1407,7 +1467,7 @@ class DetailRepository:
     ) -> None:
         """Grava as ligacoes do modelo. Preco confirmado vira `casado`; preco que o modelo
         diz nao constar so muda se as regras tambem nao tinham achado nada (`pendente`)."""
-        size = MAX_BIND_PARAMS // 12
+        size = MAX_BIND_PARAMS // len(ItemMatch.__table__.columns)
         for start in range(0, len(matches), size):
             self.session.execute(insert(ItemMatch).values(list(matches[start : start + size])))
 
@@ -1433,8 +1493,14 @@ class DetailRepository:
         self, compra_keys: Sequence[str], matches: Sequence[dict[str, Any]], statuses: Sequence[dict[str, Any]]
     ) -> None:
         """Regrava o que as REGRAS decidiram nestas compras. O que uma etapa com modelo
-        ja decidiu (outro `stage`) fica como esta."""
+        ja decidiu (outro `stage`) fica como esta. O registro de preco PULADO pela etapa
+        com modelo sai: com as regras refeitas (documento novo), o preco e visto de novo."""
         keys = list(compra_keys)
+        self.session.execute(
+            delete(ItemMatchRequest).where(
+                ItemMatchRequest.compra_key.in_(keys), ItemMatchRequest.status == MATCH_REQUEST_SKIPPED
+            )
+        )
         self.session.execute(
             delete(ItemMatch).where(ItemMatch.compra_key.in_(keys), ItemMatch.stage == STAGE_RULES)
         )
@@ -1444,7 +1510,7 @@ class DetailRepository:
             )
         )
         for model, rows in ((ItemMatch, matches), (ItemMatchStatus, statuses)):
-            size = MAX_BIND_PARAMS // 12
+            size = MAX_BIND_PARAMS // len(model.__table__.columns)
             for start in range(0, len(rows), size):
                 statement = insert(model).values(list(rows[start : start + size]))
                 self.session.execute(statement.on_conflict_do_nothing())

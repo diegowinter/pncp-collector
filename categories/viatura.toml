@@ -63,6 +63,17 @@ servico = '(servicos? de |contratacao de )?(transporte|frete|fretamento)\y'
 # compra do veiculo novo. Medido no treino: 1 compra em 3.367 itens.
 outro = '\yplaca\W{0,3}[a-z]{3}\W?[0-9][a-z0-9][0-9]{2}\y'
 
+[matching]
+# Fase 5 do plano. Atributos que tem de bater entre a descricao do PNCP e a linha do PDF
+# quando os dois os trazem (`attribute_rules`): micro-onibus de 15+1 contra 20+1 lugares
+# e item vizinho do mesmo fornecedor.
+must_agree = ["lugares"]
+# Fora desta faixa o preco so e publicado se foi conferido contra a linha do PDF: abaixo
+# costuma ser valor mensal de locacao; acima, o total de varias unidades lancado como
+# unitario (medido em 2026-12-05: 140 e 46 linhas da entrega).
+confirm_below = 20000
+confirm_above = 2000000
+
 [catalog]
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.

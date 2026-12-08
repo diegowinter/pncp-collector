@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from . import scope_rules
+from . import attribute_rules, scope_rules
 
 __all__ = [
     "Category",
@@ -212,6 +212,16 @@ def _parse(path: Path) -> Category:
                 re.compile(pattern.replace(r"\y", r"\b"))
             except re.error as exc:
                 raise fail(f"regex invalida {pattern!r}: {exc}") from exc
+    matching = dict(data.get("matching") or {})
+    unknown = set(matching) - {"must_agree", "confirm_below", "confirm_above"}
+    if unknown:
+        raise fail(f"[matching]: campos desconhecidos: {sorted(unknown)}")
+    unknown = set(matching.get("must_agree") or ()) - set(attribute_rules.EXTRACTORS)
+    if unknown:
+        raise fail(f"[matching].must_agree: atributos desconhecidos: {sorted(unknown)}")
+    for key in ("confirm_below", "confirm_above"):
+        if key in matching and (isinstance(matching[key], bool) or not isinstance(matching[key], (int, float))):
+            raise fail(f"[matching].{key}: precisa ser numero")
     catalog = dict(data.get("catalog") or {})
     for row in catalog.get("classes") or ():
         if not isinstance(row, dict) or not {"tipo", "class_code"} <= set(row):
@@ -231,7 +241,7 @@ def _parse(path: Path) -> Category:
         exclusion=exclusion,
         scope=scope,
         target=target,
-        matching=dict(data.get("matching") or {}),
+        matching=matching,
         catalog=catalog,
         comparison_types=tuple(data.get("comparison_types") or ()),
         config_hash=hashlib.md5(raw).hexdigest(),
@@ -295,6 +305,31 @@ def catalog_class_rows(directory: Path | str | None = None) -> list[dict[str, An
         for c in load(directory).values()
         for row in c.catalog.get("classes") or ()
     ]
+
+
+def must_agree(directory: Path | str | None = None) -> dict[str, tuple[str, ...]]:
+    """Categoria PREVISTA do item -> atributos que tem de bater entre a descricao do PNCP
+    e a linha do PDF (`[matching].must_agree`; fase 5 do plano). Vale para a categoria e
+    para as categorias de onde ela traz itens-alvo (`target.from_categories`: a municao
+    nao letal que o classificador poe em `municao`)."""
+    out: dict[str, tuple[str, ...]] = {}
+    for name, category in load(directory).items():
+        names = tuple(category.matching.get("must_agree") or ())
+        if not names:
+            continue
+        for source in (name, *((category.target or {}).get("from_categories") or {})):
+            out[source] = tuple(dict.fromkeys((*out.get(source, ()), *names)))
+    return out
+
+
+def price_bands(directory: Path | str | None = None) -> dict[str, tuple[float | None, float | None]]:
+    """Categoria -> (`confirm_below`, `confirm_above`): fora dessa faixa o preco so e
+    publicado se foi conferido contra a linha do PDF (`[matching]`; fase 5 do plano)."""
+    return {
+        name: (category.matching.get("confirm_below"), category.matching.get("confirm_above"))
+        for name, category in load(directory).items()
+        if "confirm_below" in category.matching or "confirm_above" in category.matching
+    }
 
 
 def scope(directory: Path | str | None = None) -> scope_rules.ScopeRules:
