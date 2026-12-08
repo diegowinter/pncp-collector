@@ -130,3 +130,16 @@ def test_regras_vazias_nao_conferem_nada():
     family = Family([], Rules())
     assert family.choose("qualquer coisa", 123).how == UNCHECKED
     assert family.choose("qualquer coisa").how == NONE
+
+
+def test_subdivisao_do_tipo_vale_so_para_comparar_preco():
+    refine = lambda kind, *texts: code_rules.refined(kind, texts, VIATURA.types)  # noqa: E731
+    assert refine("picape_cabine_dupla", "Pick-up cabine dupla 4x4, motor diesel") == "picape_cabine_dupla_diesel"
+    assert refine("picape_cabine_dupla", "Pick-up cabine dupla, bicombustível") == "picape_cabine_dupla_flex"
+    assert refine("picape_cabine_dupla", "Pick-up cabine dupla", "Caminhonete a diesel") == "picape_cabine_dupla_diesel"  # o PNCP diz
+    assert refine("picape_cabine_dupla", "Pick-up cabine dupla") == "picape_cabine_dupla"
+    assert refine("van_passageiros", "Van teto alto 15+1 lugares") == "van_passageiros_ate_16_lugares"
+    assert refine("van_passageiros", "Minibus 20 passageiros mais motorista") == "van_passageiros_acima_16_lugares"
+    assert refine("sedan", "Sedan diesel") == "sedan" and refine(None, "x") is None
+    # o conferidor compara o tipo SEM a subdivisao: codigo de picape sem combustivel serve a picape diesel
+    assert code_rules.check_code("Pick-up cabine dupla diesel 4x4", PICKUP, VIATURA) == []

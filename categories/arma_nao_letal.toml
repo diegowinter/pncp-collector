@@ -88,7 +88,7 @@ classes = [
 attributes = ["tipo", "calibre", "agente", "forma", "ativo_inerte", "capacidade"]
 comparison_fallback = "nao_letal_outro"
 
-# Tipos de comparacao (ver `viatura.toml`). PROPOSTA de 2026-12-08, a validar.
+# Tipos de comparacao (ver `viatura.toml`). Validados pelo Diego em 2026-12-08.
 [[comparison_types]]
 name = "cartucho_dispositivo_eletrico"
 label = "Cartucho de dardos para dispositivo elétrico"

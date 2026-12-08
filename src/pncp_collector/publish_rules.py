@@ -35,7 +35,7 @@ import hashlib
 import re
 import statistics
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -873,6 +873,9 @@ def _checked_code(price: Price, ctx: Context, decision: Decision, item: Sequence
     if family is None:
         return _Code(code, item)
     choice = family.choose(specific, code, (price.descricao,))
+    # a subdivisao do tipo (diesel ou flex, ate 16 lugares ou mais) so vale para comparar
+    # preco: a conferencia do codigo, acima, olhou o tipo sem ela
+    choice = replace(choice, kind=code_rules.refined(choice.kind, (specific, price.descricao), family.rules.types))
     if choice.how == code_rules.GENERIC:
         generic = choice.item
         return _Code(

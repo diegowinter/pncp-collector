@@ -275,6 +275,29 @@ def fixed_old_year(description: str | None, newest_old: int) -> int | None:
 
 
 @dataclass(frozen=True)
+class Variant:
+    """Subdivisao de um tipo de comparacao: "picape cabine dupla" em diesel e flex, "van"
+    em ate 16 lugares e acima. `attribute` e um nome de `ATTRIBUTES`; vale quando o texto
+    afirma algum valor de `any`, ou (atributo de numero) o maior valor lido fica entre
+    `min` e `max`."""
+
+    suffix: str
+    attribute: str
+    any: frozenset[str] = frozenset()
+    min: float | None = None
+    max: float | None = None
+
+    def fits(self, text: str) -> bool:
+        values = ATTRIBUTES[self.attribute].extract(text)
+        if not values:
+            return False
+        if self.any:
+            return bool(values & self.any)
+        top = max(values)
+        return (self.min is None or top >= self.min) and (self.max is None or top <= self.max)
+
+
+@dataclass(frozen=True)
 class ComparisonType:
     """Um tipo de `[[comparison_types]]`. Vale o primeiro, na ordem do arquivo, em que
     `pattern` bate na descricao (sem acento) e `unless` nao bate; `classes` sao as
@@ -289,6 +312,9 @@ class ComparisonType:
     #: familia do tipo ("picape" para as picapes). O tipo de nome igual ao da familia e o
     #: generico dela e combina com qualquer outro da familia
     group: str | None = None
+    #: subdivisoes do tipo so para COMPARAR PRECO (o conferidor de codigo olha o tipo sem
+    #: elas): a primeira cujo atributo a descricao afirma dentro do pedido da o sufixo
+    variants: tuple[Variant, ...] = ()
 
     @property
     def family(self) -> str:
@@ -311,6 +337,10 @@ def compile_types(rows: Sequence[Mapping[str, Any]]) -> tuple[ComparisonType, ..
                 below_cc=row.get("below_cc"),
                 above_cc=row.get("above_cc"),
                 group=row.get("group"),
+                variants=tuple(
+                    Variant(v["suffix"], v["attribute"], frozenset(v.get("any") or ()), v.get("min"), v.get("max"))
+                    for v in row.get("variants") or ()
+                ),
             )
         )
     return tuple(out)
@@ -363,6 +393,23 @@ def type_from_class(class_code: int | None, types: Sequence[ComparisonType]) -> 
 
 
 TYPE_WINDOW = 400
+
+
+def refined(kind: str | None, texts: Sequence[str | None], types: Sequence[ComparisonType]) -> str | None:
+    """O tipo com a subdivisao dele ("picape_cabine_dupla" -> "picape_cabine_dupla_diesel"):
+    a primeira variante que algum texto confirma, olhando os textos na ordem (a
+    especifica antes do PNCP). Sem variante confirmada, o tipo como veio."""
+    known = next((k for k in types if k.name == kind), None)
+    if known is None or not known.variants:
+        return kind
+    for text in texts:
+        flat = plain(text)
+        if not flat:
+            continue
+        for variant in known.variants:
+            if variant.fits(flat):
+                return f"{kind}_{variant.suffix}"
+    return kind
 
 
 def comparison_type(texts: Sequence[str | None], class_code: int | None, types: Sequence[ComparisonType], fallback: str | None = None) -> str | None:
@@ -581,409 +628,6 @@ class Family:
 
 
 # --- trava da descricao enriquecida ---------------------------------------------------
-
-_NUMBER = re.compile(r"\d{2,3}(?:[.,]\d)?")
-
-
-def item_fields(description: str | None) -> dict[str, str]:
-    """"AUTOMOVEL, TIPO MOTOR: 1.0L , QUANTIDADE PORTAS: 3" -> {"tipo motor": "1.0l", ...}.
-    Texto ja sem acento e em minusculas. A chave repetida fica com os valores juntos."""
-    text = plain(description)
-    marks = list(_KEY.finditer(text))
-    fields: dict[str, str] = {}
-    for position, mark in enumerate(marks):
-        end = marks[position + 1].start() if position + 1 < len(marks) else len(text)
-        value = text[mark.end() : end].strip(" ,")
-        key = mark.group(1).strip()
-        fields[key] = f"{fields[key]} / {value}" if key in fields else value
-    return fields
-
-
-def is_generic(description: str | None, class_name: str | None = None) -> bool:
-    """O item generico da classe: "NOME: AUTOMOVEL", ou so o nome dela."""
-    fields = item_fields(description)
-    if set(fields) == {"nome"}:
-        return True
-    return not fields and bool(class_name) and plain(description) == plain(class_name)
-
-
-def item_claims(description: str | None, names: Iterable[str]) -> dict[str, frozenset[Any]]:
-    """O que o item do catalogo afirma. Le o texto livre como o da descricao e, alem
-    disso, o numero solto dos campos que o catalogo nomeia ("POTENCIA: 85")."""
-    text = plain(description)
-    fields = item_fields(description)
-    claims: dict[str, frozenset[Any]] = {}
-    for name in names:
-        if name in ATTRIBUTES:
-            claims[name] = ATTRIBUTES[name].extract(text)
-    if "potencia" in claims and not claims["potencia"]:
-        for key, value in fields.items():
-            if key.startswith("potencia") and " cc" not in value:
-                found = _BARE_NUMBER.search(value)
-                if found:
-                    claims["potencia"] = frozenset({float(found.group().replace(",", "."))})
-    if "portas" in claims and not claims["portas"]:
-        value = fields.get("quantidade portas", "")
-        found = _FIRST_INT.search(value)
-        if found and len(re.findall(r"\d+", value)) == 1 and 2 <= int(found.group(1)) <= 5:
-            claims["portas"] = frozenset({"2" if int(found.group(1)) <= 3 else "4"})
-    if "lugares" in claims and not claims["lugares"]:
-        for key, value in fields.items():
-            if "passageiro" in key or key in ("quantidade lugares", "capacidade pessoas", "lotacao"):
-                found = _FIRST_INT.search(value)
-                if found and 1 < int(found.group(1)) <= 130:
-                    claims["lugares"] = frozenset({float(found.group(1))})
-    if "cambio" in claims and not claims["cambio"]:
-        for key, value in fields.items():
-            if "cambio" in key or key == "transmissao":
-                kinds = _GEAR_KIND.findall(value)
-                claims["cambio"] = frozenset("manual" if k in ("manual", "mecanic") else "automatico" for k in kinds)
-    if "cilindrada" in claims and not claims["cilindrada"]:
-        motor = re.search(r"\b(\d[.,]\d)\b", fields.get("tipo motor", ""))
-        if motor:
-            claims["cilindrada"] = frozenset({float(motor.group(1).replace(",", ".")) * 1000})
-    return claims
-
-
-MINIMUM_SLACK = 0.05
-_MINIMUM_KEYS = {"potencia": "potencia", "cilindrada": "cilindrada"}
-
-
-def item_minimums(description: str | None) -> frozenset[str]:
-    """Atributos que o item do catalogo da como MINIMO ("POTENCIA: MINIMA 65 CV"): ai a
-    descricao so contradiz se ficar abaixo dele. Um carro de 75 cv atende "minimo 65"."""
-    found = set()
-    for key, value in item_fields(description).items():
-        for name, start in _MINIMUM_KEYS.items():
-            if key.startswith(start) and ("minim" in key or "minim" in value or "superior" in value):
-                found.add(name)
-    return frozenset(found)
-
-
-def fixed_old_year(description: str | None, newest_old: int) -> int | None:
-    """Ano de fabricacao que o item do catalogo fixa, se for `newest_old` ou anterior
-    ("ANO/MODELO: 2005"). O codigo serve para um carro daquele ano, nao para o zero km."""
-    for key, value in item_fields(description).items():
-        if key.startswith("ano") or key == "fabricacao":
-            years = [int(y) for y in _YEAR.findall(value)]
-            if years and max(years) <= newest_old:
-                return max(years)
-    return None
-
-
-# --- tipo de comparacao ---------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class ComparisonType:
-    """Um tipo de `[[comparison_types]]`. Vale o primeiro, na ordem do arquivo, em que
-    `pattern` bate na descricao (sem acento) e `unless` nao bate; `classes` sao as
-    classes do catalogo que, sozinhas, ja dizem o tipo (quando o texto nao diz)."""
-
-    name: str
-    pattern: re.Pattern[str] | None = None
-    unless: re.Pattern[str] | None = None
-    classes: tuple[int, ...] = ()  # a primeira e a do codigo generico do tipo
-    below_cc: float | None = None  # so vale se a cilindrada lida for ate este valor
-    above_cc: float | None = None  # ou acima deste
-    #: familia do tipo ("picape" para as picapes). O tipo de nome igual ao da familia e o
-    #: generico dela e combina com qualquer outro da familia
-    group: str | None = None
-
-    @property
-    def family(self) -> str:
-        return self.group or self.name
-
-    @property
-    def first_class(self) -> int | None:
-        return self.classes[0] if self.classes else None
-
-
-def compile_types(rows: Sequence[Mapping[str, Any]]) -> tuple[ComparisonType, ...]:
-    out = []
-    for row in rows:
-        out.append(
-            ComparisonType(
-                name=row["name"],
-                pattern=_compile(row.get("pattern")),
-                unless=_compile(row.get("unless")),
-                classes=tuple(row.get("classes") or ()),
-                below_cc=row.get("below_cc"),
-                above_cc=row.get("above_cc"),
-                group=row.get("group"),
-            )
-        )
-    return tuple(out)
-
-
-def _compile(pattern: str | None) -> re.Pattern[str] | None:
-    # os arquivos de categoria usam a sintaxe do Postgres: `\y` e fronteira de palavra
-    return re.compile(pattern.replace(r"\y", r"\b")) if pattern else None
-
-
-def types_agree(a: str | None, b: str | None, types: Sequence[ComparisonType]) -> bool:
-    """Dois tipos combinam se sao o mesmo, ou da mesma familia sendo um deles o generico
-    dela ("picape" com "picape_cabine_dupla"). Tipo ausente combina com tudo."""
-    if not a or not b or a == b:
-        return True
-    family = {kind.name: kind.family for kind in types}
-    if family.get(a, a) != family.get(b, b):
-        return False
-    return a == family.get(a, a) or b == family.get(b, b)
-
-
-def _cc_fits(kind: ComparisonType, text: str) -> bool:
-    if kind.below_cc is None and kind.above_cc is None:
-        return True
-    values = _displacement(text)
-    if not values:
-        return False
-    value = min(values)
-    if kind.below_cc is not None and value > kind.below_cc:
-        return False
-    return kind.above_cc is None or value > kind.above_cc
-
-
-def type_from_text(text: str | None, types: Sequence[ComparisonType]) -> str | None:
-    """O tipo que o TEXTO afirma (so o comeco dele: o resto lista acessorios)."""
-    flat = plain(text)[:TYPE_WINDOW]
-    for kind in types:
-        if kind.pattern is not None and kind.pattern.search(flat) and not (kind.unless and kind.unless.search(flat)) and _cc_fits(kind, plain(text)):
-            return kind.name
-    return None
-
-
-def type_from_class(class_code: int | None, types: Sequence[ComparisonType]) -> str | None:
-    if class_code is None:
-        return None
-    for kind in types:
-        if class_code in kind.classes:
-            return kind.name
-    return None
-
-
-TYPE_WINDOW = 400
-
-
-def comparison_type(texts: Sequence[str | None], class_code: int | None, types: Sequence[ComparisonType], fallback: str | None = None) -> str | None:
-    """Tipo de comparacao de uma descricao: o primeiro texto que afirma um tipo (a
-    especifica antes do PNCP), senao o da classe do codigo, senao `fallback`."""
-    for text in texts:
-        found = type_from_text(text, types)
-        if found:
-            return found
-    return type_from_class(class_code, types) or fallback
-
-
-# --- a conferencia --------------------------------------------------------------------
-
-OLD_AFTER_YEARS = 3
-
-
-def old_year_limit(this_year: int) -> int:
-    """O ano mais novo que ainda conta como "antigo" quando o catalogo o fixa."""
-    return this_year - OLD_AFTER_YEARS
-
-
-@dataclass(frozen=True)
-class CatalogItem:
-    code: int
-    class_code: int
-    class_name: str
-    description: str
-    tipo: str = "material"
-    context: str = ""  # o contexto da classe (grupo do catalogo), para a linha publicada
-
-
-@dataclass(frozen=True)
-class Rules:
-    """O que a categoria manda conferir: `[catalog]` e `[[comparison_types]]` do arquivo
-    dela, mais o ano a partir do qual o catalogo "fixa ano antigo"."""
-
-    names: tuple[str, ...] = ()
-    types: tuple[ComparisonType, ...] = ()
-    fallback: str | None = None
-    blocked: frozenset[int] = frozenset()
-    newest_old_year: int | None = None
-
-
-@dataclass(frozen=True)
-class Profile:
-    """Um item do catalogo ja lido: o que afirma, o tipo dele, se e o generico da classe."""
-
-    item: CatalogItem
-    claims: Mapping[str, frozenset[Any]]
-    kind: str | None
-    old_year: int | None
-    generic: bool
-    minimums: frozenset[str] = frozenset()
-
-
-def _after_name(item_description: str | None, class_name: str) -> str:
-    text = item_description or ""
-    return text[len(class_name) :].lstrip(" ,") if plain(text).startswith(plain(class_name)) else text
-
-
-def profile(item: CatalogItem, rules: Rules) -> Profile:
-    text = f"{item.class_name}, {_after_name(item.description, item.class_name)}" if item.class_name else item.description
-    return Profile(
-        item=item,
-        claims=item_claims(item.description, rules.names),
-        kind=type_from_text(text, rules.types) or type_from_class(item.class_code, rules.types),
-        old_year=fixed_old_year(item.description, rules.newest_old_year) if rules.newest_old_year is not None else None,
-        generic=is_generic(item.description, item.class_name),
-        minimums=item_minimums(item.description),
-    )
-
-
-@dataclass(frozen=True)
-class Reading:
-    """Uma descricao ja lida: o texto sem acento, o que afirma e o tipo que afirma."""
-
-    text: str
-    claims: Mapping[str, frozenset[Any]]
-    kind: str | None
-
-
-def read(description: str | None, rules: Rules) -> Reading:
-    text = plain(description)
-    claims = {name: ATTRIBUTES[name].extract(text) for name in rules.names if name in ATTRIBUTES}
-    return Reading(text, claims, type_from_text(description, rules.types))
-
-
-def _also(reading: Reading, offered: str | None, types: Sequence[ComparisonType]) -> bool:
-    """A descricao tambem afirma o tipo do codigo ("tipo hatch ou seda")?"""
-    flat = reading.text[:TYPE_WINDOW]
-    return any(k.name == offered and k.pattern is not None and k.pattern.search(flat) and not (k.unless and k.unless.search(flat)) for k in types)
-
-
-def clashes(reading: Reading, candidate: Profile, rules: Rules) -> list[str]:
-    """Atributos em que o item do catalogo contradiz a descricao, na ordem de
-    `rules.names`. Lista vazia = o codigo pode valer."""
-    out = []
-    for name in rules.names:
-        if name == YEAR:
-            if candidate.old_year is not None and str(candidate.old_year) not in reading.text:
-                out.append(YEAR)
-        elif name == TYPE:
-            if not types_agree(reading.kind, candidate.kind, rules.types) and not _also(reading, candidate.kind, rules.types):
-                out.append(TYPE)
-        else:
-            mine, theirs = reading.claims.get(name) or frozenset(), candidate.claims.get(name) or frozenset()
-            if mine and theirs and not _agree(name, mine, theirs, candidate):
-                out.append(name)
-    return out
-
-
-def _agree(name: str, mine: frozenset[Any], theirs: frozenset[Any], candidate: Profile) -> bool:
-    if name in candidate.minimums:
-        return max(mine) >= min(theirs) * (1 - MINIMUM_SLACK)
-    return ATTRIBUTES[name].agree(mine, theirs)
-
-
-def agreements(reading: Reading, candidate: Profile) -> int:
-    """Em quantos atributos os dois lados afirmam e combinam."""
-    total = 0
-    for name, theirs in candidate.claims.items():
-        mine = reading.claims.get(name) or frozenset()
-        if mine and theirs and _agree(name, mine, theirs, candidate):
-            total += 1
-    return total
-
-
-def check_code(description: str | None, item: CatalogItem, rules: Rules) -> list[str]:
-    """A conferencia de um codigo so: o que o item contradiz na descricao."""
-    return clashes(read(description, rules), profile(item, rules), rules)
-
-
-# --- escolha do codigo ----------------------------------------------------------------
-
-KEPT, GENERIC, NONE, UNCHECKED = "mantido", "generico", "sem_codigo", "nao_conferido"
-
-
-@dataclass(frozen=True)
-class CodeChoice:
-    """O codigo que vale para uma descricao e como se chegou a ele.
-
-    how: `mantido` (o codigo proposto passou na conferencia), `generico` (o generico da
-    classe do tipo), `sem_codigo` (nao ha generico para o tipo) ou `nao_conferido` (o
-    codigo proposto nao e da familia: fica como esta, `item` vazio). `dropped`: o que
-    derrubou o codigo proposto.
-
-    Nao ha escolha de outro codigo especifico por regra: medido em 2026-12-08, o item
-    "sem contradicao e com mais atributos confirmados" dava "veiculo transporte animal"
-    a uma ambulancia e carro eletrico a um hibrido. Codigo especifico novo e do modelo
-    (`code_prompt`), e passa por esta mesma conferencia."""
-
-    item: CatalogItem | None
-    how: str
-    kind: str | None
-    dropped: tuple[str, ...] = ()
-    agreed: int = 0
-
-
-class Family:
-    """Os itens do catalogo da familia de uma categoria, ja lidos, para conferir e
-    escolher codigo. Montado uma vez por rodada."""
-
-    def __init__(self, items: Iterable[CatalogItem], rules: Rules) -> None:
-        self.rules = rules
-        self.profiles = {item.code: profile(item, rules) for item in items}
-        self._generic: dict[int, Profile] = {}
-        for candidate in sorted(self.profiles.values(), key=lambda p: p.item.code):
-            if candidate.generic:
-                self._generic.setdefault(candidate.item.class_code, candidate)
-
-    def generic_for(self, kind: str | None, class_code: int | None = None) -> Profile | None:
-        """O generico do tipo: o da primeira classe do tipo que tem item generico; sem
-        ela, o do tipo generico da familia ("sedan" usa o de "automovel"); sem tipo, o
-        da classe do codigo proposto."""
-        by_name = {known.name: known for known in self.rules.types}
-        known = by_name.get(kind or "")
-        for candidate in (known, by_name.get(known.family) if known else None):
-            for code in candidate.classes if candidate else ():
-                if code in self._generic:
-                    return self._generic[code]
-        return self._generic.get(class_code) if class_code is not None else None
-
-    def check(self, description: str | None, code: int | None) -> list[str] | None:
-        """Contradicoes do codigo com a descricao; None se o codigo nao e da familia."""
-        candidate = self.profiles.get(code) if code is not None else None
-        return None if candidate is None else clashes(read(description, self.rules), candidate, self.rules)
-
-    def kind_of(self, texts: Sequence[str | None], class_code: int | None = None) -> str | None:
-        return comparison_type(texts, class_code, self.rules.types, self.rules.fallback)
-
-    def choose(self, description: str | None, proposed: int | None = None, texts: Sequence[str | None] = ()) -> CodeChoice:
-        """O codigo de uma descricao. `proposed`: o que o pacote, o modelo ou a etapa
-        automatica apontaram. `texts`: outros textos do mesmo item (o do PNCP) que so
-        servem para dizer o tipo quando a descricao nao diz."""
-        reading = read(description, self.rules)
-        current = self.profiles.get(proposed) if proposed is not None else None
-        kind = reading.kind
-        for text in texts:
-            kind = kind or type_from_text(text, self.rules.types)
-        kind = kind or (current.kind if current else None) or self.rules.fallback
-        if proposed is not None and current is None:
-            # codigo de fora da familia (ou categoria sem familia): nao ha o que conferir
-            return CodeChoice(None, UNCHECKED, kind)
-        dropped: tuple[str, ...] = ()
-        if current is not None:
-            dropped = tuple(clashes(reading, current, self.rules))
-            if current.item.code in self.rules.blocked:
-                dropped = dropped or ("bloqueado",)
-            if not dropped:
-                return CodeChoice(current.item, KEPT, kind, agreed=agreements(reading, current))
-        generic = self.generic_for(kind, current.item.class_code if current else None)
-        if generic is not None:
-            return CodeChoice(generic.item, GENERIC, kind, dropped)
-        return CodeChoice(None, NONE, kind, dropped)
-
-
-# --- trava da descricao enriquecida ---------------------------------------------------
-
-_CUT = re.compile(r"(\.\.\.|…|[,;:(\-/]|\b(?:de|da|do|com|e|para|em|a|o|ou|no|na|por)|\"\s*,?)\s*$")
-
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 #: atributos de palavra (nao de numero) que a enriquecida nao pode afirmar sozinha

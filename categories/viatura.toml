@@ -132,7 +132,8 @@ comparison_fallback = "veiculo_outro"
 # dizer, ja indicam o tipo; a primeira e a classe do codigo generico do tipo. `group`:
 # a familia; o tipo de nome igual ao da familia e o generico dela. Regex em sintaxe do
 # Postgres (`\y` = fronteira de palavra). PROPOSTA de 2026-12-08, a validar (pergunta 3
-# do painel do ESTADO.md).
+# do painel do ESTADO.md). VALIDADA pelo Diego em 2026-12-08, com duas mudancas: van
+# separada por lugares e picape separada por combustivel (`variants`).
 [[comparison_types]]
 name = "ambulancia"
 label = "Ambulância"
@@ -253,6 +254,12 @@ classes = [647, 4358, 13344, 16426]
 [[comparison_types]]
 name = "van_passageiros"
 label = "Van de passageiros"
+# decidido pelo Diego em 2026-12-08: a van de ate 16 lugares (15+1) e a maior (minibus de
+# 17+1, 20+1) nao se comparam; sem os lugares na descricao fica so "van_passageiros"
+variants = [
+    { suffix = "ate_16_lugares", label = "até 16 lugares", attribute = "lugares", max = 16 },
+    { suffix = "acima_16_lugares", label = "acima de 16 lugares", attribute = "lugares", min = 17 },
+]
 pattern = '\yvans?\y|minivan|mini ?-?bus'
 unless = 'furgao|vans? (de|para) carga|transporte de cargas?'
 classes = [14411]
@@ -272,18 +279,32 @@ pattern = '\ysuv\y|sport utility|utilitario esportivo'
 [[comparison_types]]
 name = "picape_cabine_dupla"
 label = "Picape cabine dupla"
+# decidido pelo Diego em 2026-12-08: picape a diesel (media, quase sempre 4x4) e picape
+# flex (compacta, 4x2) nao se comparam; sem o combustivel na descricao fica sem sufixo
+variants = [
+    { suffix = "diesel", label = "diesel", attribute = "combustivel", any = ["diesel"] },
+    { suffix = "flex", label = "flex ou gasolina", attribute = "combustivel", any = ["flex", "gasolina", "alcool"] },
+]
 group = "picape"
 pattern = '(pick ?-? ?up|picape|caminhonete|camionete|camioneta).{0,300}(cabine?s? dupla|\ycd\y)|(cabine?s? dupla).{0,300}(pick ?-? ?up|picape|caminhonete|camionete)|utilitario.{0,80}cabine?s? dupla'
 
 [[comparison_types]]
 name = "picape_cabine_simples"
 label = "Picape cabine simples"
+variants = [
+    { suffix = "diesel", label = "diesel", attribute = "combustivel", any = ["diesel"] },
+    { suffix = "flex", label = "flex ou gasolina", attribute = "combustivel", any = ["flex", "gasolina", "alcool"] },
+]
 group = "picape"
 pattern = '(pick ?-? ?up|picape|caminhonete|camionete|camioneta).{0,300}(cabine?s? simples|\ycs\y)|(cabine?s? simples).{0,300}(pick ?-? ?up|picape|caminhonete|camionete)'
 
 [[comparison_types]]
 name = "picape"
 label = "Picape (cabine não informada)"
+variants = [
+    { suffix = "diesel", label = "diesel", attribute = "combustivel", any = ["diesel"] },
+    { suffix = "flex", label = "flex ou gasolina", attribute = "combustivel", any = ["flex", "gasolina", "alcool"] },
+]
 pattern = 'pick ?-? ?up|picape|caminhonete|camionete|camioneta'
 classes = [14419, 4370]
 

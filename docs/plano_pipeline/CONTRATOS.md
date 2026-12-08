@@ -482,6 +482,10 @@ unless = ''                      # se bate, o tipo não vale
 classes = [14419]                # classes do catálogo que já dizem o tipo; a primeira dá o código genérico
 below_cc = 170                   # opcionais (moto): o tipo só vale com a cilindrada lida até este valor
 above_cc = 400                   # ou acima deste
+variants = [                     # opcional: subdivisões só para comparar preço (seção 14)
+    { suffix = "diesel", label = "diesel", attribute = "combustivel", any = ["diesel"] },   # atributo de palavra
+    { suffix = "ate_16_lugares", attribute = "lugares", max = 16 },                        # atributo de número: min, max
+]
 ```
 
 Carga por `categories.load()` (devolve `Category` na ordem de `order`). Os dicionários do
@@ -949,9 +953,13 @@ continuam vazias). Assim a regra editada no arquivo da categoria vale na rodada 
 - **Tipo de comparação** (`code_rules.comparison_type`): o primeiro tipo, na ordem do
   arquivo, cujo `pattern` bate nos 400 primeiros caracteres da descrição específica; se
   ela não diz, o texto do PNCP; se nenhum diz, o tipo da classe do código; senão
-  `comparison_fallback`. Listas de 2026-12-08, **propostas e ainda não validadas**
-  (pergunta 3 do painel): 29 tipos em `viatura.toml`, 14 em `arma_nao_letal.toml`, 1 em
-  `camera_corporal.toml`.
+  `comparison_fallback`. Listas validadas pelo Diego em 2026-12-08: 29 tipos em
+  `viatura.toml`, 14 em `arma_nao_letal.toml`, 1 em `camera_corporal.toml`.
+- **Subdivisão do tipo** (`variants` do tipo; `code_rules.refined`): só para comparar
+  preço. `export_rows.tipo_comparacao` = tipo + `_` + sufixo da primeira variante que a
+  descrição específica (senão o texto do PNCP) confirma: `picape_cabine_dupla_diesel`,
+  `van_passageiros_ate_16_lugares`. Sem variante confirmada, o tipo sem sufixo. O
+  conferidor de código compara o tipo **sem** a subdivisão.
 - **Um código por descrição** (`one_code_per_description`): linhas da mesma categoria com
   a mesma descrição específica (normalizada) saem com o código de maior confiança (depois
   o mais frequente, depois o menor). É por linha publicada; a chave da decisão não mudou.

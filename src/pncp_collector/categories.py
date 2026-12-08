@@ -235,7 +235,7 @@ def _parse(path: Path) -> Category:
     if any(isinstance(code, bool) or not isinstance(code, int) for code in catalog.get("blocked_codes") or ()):
         raise fail("[catalog].blocked_codes: so codigos (numeros inteiros)")
     type_rows = tuple(data.get("comparison_types") or ())
-    type_fields = {"name", "pattern", "unless", "classes", "below_cc", "above_cc", "group", "label"}
+    type_fields = {"name", "pattern", "unless", "classes", "below_cc", "above_cc", "group", "label", "variants"}
     names = [row.get("name") for row in type_rows if isinstance(row, dict)]
     if len(names) != len(type_rows) or not all(names) or len(set(names)) != len(names):
         raise fail("[[comparison_types]]: cada tipo precisa de `name`, sem repetir")
@@ -244,6 +244,11 @@ def _parse(path: Path) -> Category:
             raise fail(f"[[comparison_types]] {row['name']}: campos desconhecidos: {sorted(set(row) - type_fields)}")
         if not row.get("pattern") and not row.get("classes") and row["name"] != catalog.get("comparison_fallback"):
             raise fail(f"[[comparison_types]] {row['name']}: precisa de `pattern` ou de `classes`")
+        for variant in row.get("variants") or ():
+            if set(variant) - {"suffix", "attribute", "any", "min", "max", "label"} or not variant.get("suffix"):
+                raise fail(f"[[comparison_types]] {row['name']}: variante precisa de `suffix` e so aceita attribute, any, min, max, label")
+            if variant.get("attribute") not in code_rules.ATTRIBUTES:
+                raise fail(f"[[comparison_types]] {row['name']}: variante com atributo desconhecido: {variant.get('attribute')}")
     try:
         code_rules.compile_types(type_rows)
     except re.error as exc:

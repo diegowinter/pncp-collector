@@ -5,7 +5,11 @@ a memória técnica das sessões.
 
 ## 1. Painel do Diego
 
-**Hoje:** fase 6 em andamento (2026-12-08). A parte sem custo está feita e aplicada na
+**Hoje:** fase 6 pronta com ressalva, falta a conferência final (2026-12-08). Você validou
+a lista de tipos de comparação, com duas mudanças: a van foi separada em até 16 lugares e
+acima de 16, e a picape em diesel e flex. Ficaram duas partes para a fase final, as duas
+sem custo: escolher a melhor descrição entre a do PDF e a do PNCP, e atualizar o catálogo
+federal. O que foi feito, aplicado na
 tabela final: o sistema confere o código do catálogo contra a descrição (potência, câmbio,
 combustível, lugares, tração, tipo de veículo) e, quando o código diz uma coisa e a
 descrição outra, troca pelo código genérico do tipo, com aviso. Nas 817 linhas conferidas,
@@ -105,8 +109,7 @@ foram enviados para leitura: gasto de cerca de US$ 3,90 até aqui. A resposta vo
 uma medição curta. A conferência com calma (rodada completa, linhas conferidas uma a uma)
 ficou toda numa fase nova, a 8. A operação diária passou a ser a fase 9. Os números de
 qualidade (85%, 97% e os outros) só ficam confirmados na fase 8.
-**Próximo passo:** segunda sessão da fase 6, sem custo: escolher a melhor descrição entre
-a do PDF e a do PNCP, atualizar o catálogo federal e fechar a fase.
+**Próximo passo:** fase 7 (categoria nova por comando), numa sessão nova.
 O `atualizar` inteiro, com as etapas pagas, ficou para a fase final, por decisão sua: até
 lá, cerca de 2.000 preços esperam a leitura do PDF ou o código do catálogo, e há 3.056
 PDFs novos por baixar e ler (cerca de US$ 6).
@@ -122,7 +125,7 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 | 3 | Para de confundir compra com seguro, locação e peça | pronta, falta conferência final. Não letal (79%, meta 90%) e PDFs evitados (35%, meta 40%) ficaram abaixo |
 | 4 | Leitura dos PDFs conferida | pronta, falta conferência final. A releitura enviada em 08/12 volta em até 24 h; atas sem fornecedor ficam em cerca de 95 (meta menos de 50) |
 | 5 | Ligação com o documento e preço conferidos | pronta, falta conferência final. As três metas de erro melhoraram sem chegar ao alvo; 11 linhas certas saíram (1,7%, limite 1%) |
-| 6 | Código do catálogo e descrição sem trabalho manual | em andamento. Feito: conferidor do código, código genérico com aviso, tipo de comparação, trava da enriquecida. Modelo pago para escolher código: medido e recusado (pergunta 1, b). Falta: escolha da descrição entre PDF e PNCP, catálogo atualizado |
+| 6 | Código do catálogo e descrição sem trabalho manual | pronta com ressalva, falta conferência final. Feito: conferidor do código, código genérico com aviso, tipo de comparação (lista validada), trava da enriquecida. Modelo pago para escolher código: medido e recusado. Ressalva: a escolha da descrição entre PDF e PNCP e a atualização do catálogo ficaram para a fase final; código contraditório em 7,7% (meta 5%) |
 | 7 | Categoria nova por comando | não começou |
 | 8 | Conferência final: roda tudo e confere com calma; confirma as metas | não começou |
 | 9 | Roda sozinho todo dia | não começou |
@@ -159,9 +162,9 @@ opção marcada como padrão.
    o PDF não traz o preço. Se quiser a opção b, é só dizer.*
 3. **Quem valida a lista de tipos para comparar preço (sedan, picape, van...)?**
    a) Você. b) Prof. Pedro. Eu proponho a lista na fase 6. *Padrão: a.*
-   *A lista proposta está em `fase-6-codigo-descricao.md`, seção "Tipos de comparação
-   propostos", com quantas linhas caem em cada tipo. Já está em uso; mudar é editar o
-   arquivo da categoria e publicar de novo, sem custo.*
+   **Respondido em 2026-12-08: a, e a lista foi validada por você**, com a van separada
+   por lugares e a picape por combustível. A lista está em `fase-6-codigo-descricao.md`.
+   Mudar depois é editar o arquivo da categoria e publicar de novo, sem custo.
 4. **Contrato derivado de ata: descartar ou só marcar?**
    Pendência antiga. *Padrão: só marcar, como hoje.*
 5. **As duas primeiras metas do plano mudam de ponto de partida, não de alvo: tudo bem?**
@@ -190,6 +193,8 @@ opção marcada como padrão.
 | 2026-12-07 | Celular comum (smartphone de qualquer setor do órgão) entra na classe de comunicação |
 | 2026-12-08 | Fase 5: gravar no banco o casamento e a publicação com as regras novas (tabela final de 8.990 para 8.640 linhas) e fazer o teste pago de centavos (19 pedidos, US$ 0,01) |
 | 2026-12-08 | Rodar a etapa do código do catálogo antes da fase final (cerca de US$ 0,55), com o teto do dia em US$ 6 só nesse dia. Feito: US$ 0,33; teto de volta a US$ 5 |
+| 2026-12-08 | Pergunta 3 respondida: o Diego validou a lista de tipos de comparação (viatura, não letal, câmera), com a van separada em até 16 e acima de 16 lugares e a picape em diesel e flex; caminhão de carga não se separa por tamanho e viatura caracterizada não é tipo próprio |
+| 2026-12-08 | Fechar a fase 6 com o que está feito; a escolha da descrição entre PDF e PNCP e a atualização do catálogo vão para a fase final |
 | 2026-12-08 | Pergunta 1 respondida: **não** usar modelo pago novo para escolher o código do catálogo (medidos dois modelos, US$ 2,07 no total: nenhum supera o código atual com o conferidor). O código fica o de hoje; a linha genérica continua genérica, marcada, e o preço se compara pelo tipo. A etapa automática que já existia (classe do catálogo para descrição nova) continua como está |
 | 2026-12-08 | Teto de gasto do dia sobe de US$ 5 para US$ 8 e fica assim (o do mês continua US$ 20) |
 | 2026-12-08 | Fase 6, pergunta 1, primeiro passo: medir o modelo pago em cerca de 500 descrições, por cerca de US$ 0,40 (não enviar acima de US$ 1). Ligar o modelo na rotina continua a decidir, depois da medição |
@@ -269,6 +274,20 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
     `avulsos/fase6/calibra.py perdidas`.
   - As 516 linhas que perderam a enriquecida e os tipos (lista em
     `fase-6-codigo-descricao.md`; contagem por tipo no fim do `medir`).
+- Fechamento (mesma conversa, commit `feat(publicar): separa ...`): tipos validados pelo
+  Diego; `variants` em `[[comparison_types]]` (`code_rules.Variant`, `refined`): a
+  subdivisão vale só para comparar preço, o conferidor olha o tipo sem ela. Publicado:
+  2.307 linhas mudaram só de tipo (`medir_depois2.log`); van até 16 lugares 914, acima
+  207, sem lugares 196; picape cabine dupla diesel 398, flex 349, sem combustível 135;
+  cabine simples flex 148, diesel 40, sem 49; cabine não informada flex 145, diesel 106,
+  sem 163. As outras medidas não mudaram. Conserto: `code_rules.py` tinha 400 linhas
+  repetidas por um remendo errado (as definições de baixo valiam; comportamento igual).
+  Testes 474. Gasto da fase: US$ 2,07 (as duas medições).
+  **Ressalva da fase, para a fase 8:** entrega 2 (escolher a específica entre PDF e
+  PNCP; cuidado: `package_keys` usa `specific_description` e não pode mudar, a escolha
+  nova tem de ser só para a linha publicada) e entrega 9 (baixar o CATMAT novo e conferir
+  os códigos publicados); a chave única por descrição não foi feita (as decisões seguem
+  com as chaves do pacote; "um código por descrição" é garantido na linha publicada).
 - Pendências para a próxima sessão:
   - (a0) **Medição recolhida em 2026-12-08** (`data/export/fase6/medicao/recolhe.log`;
     `avulsos/fase6/mede_resgate.py`). Gemini 3.5 flash-lite em lote, catálogo da família
