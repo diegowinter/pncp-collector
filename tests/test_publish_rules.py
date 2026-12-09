@@ -282,6 +282,8 @@ def test_fora_da_etapa_automatica_nao_le_maquina_nem_peca_no_nome_da_classe():
         ("servico", "classe de servico do catalogo: SEGUROS DE VEICULOS", "fora_escopo:seguro"),
         ("servico", "classe de servico do catalogo: LOCACAO DE VEICULOS", "fora_escopo:locacao"),
         ("material", "classe do catalogo de outra familia: PNEU PARA MAQUINA", "fora_escopo:outro"),
+        # fase 8: classe de servico de outra familia (categoria de servico) e `outro`, nao `servico`
+        ("servico", "classe do catalogo de outra familia: SERVICOS DE CONSULTORIA", "fora_escopo:outro"),
     ):
         out = decide(p, context([p], [decision(key, catalog_tipo=tipo, note=note, **auto)]))
         assert (out.status, out.reason, out.detail) == (PriceState.RETIDO, reason, note)
@@ -467,3 +469,24 @@ def test_filtro_de_preco_so_vale_em_classe_com_cinco_precos_e_tira_zerado_e_unid
     assert outcomes[2].detail == "preco zerado"
     noted = decide_all(prices[:1], context(prices[:1], [decision(key, note="preço por unidade de medida (g)")], matches=matches))
     assert noted[0].reason == "preco_fora_da_faixa" and "unidade de medida" in noted[0].detail
+
+
+def test_virgula_deslocada_vale_o_lado_mais_perto_do_estimado():
+    """Fase 8: F130 (PNCP 421.971.650, PDF e estimado 421.971,65) fica com o PDF; F133
+    (PDF 1.612 lido de "161.200,00", PNCP e estimado perto de 161 mil) fica com o PNCP."""
+    from decimal import Decimal as D
+
+    from pncp_collector.publish_rules import M_PDF_UNIT, M_PRICE_CHECK, Price, comma_pdf_wins
+
+    def best(pdf_unit, check="virgula_deslocada"):
+        row = [None] * 16
+        row[M_PRICE_CHECK], row[M_PDF_UNIT] = check, pdf_unit
+        return row
+
+    def offer(valor, estimado):
+        return Price("c", 1, 1, "viatura", valor=D(valor), estimado=D(estimado) if estimado else None)
+
+    assert comma_pdf_wins(offer("421971650", "421971.65"), best(421971.65))
+    assert not comma_pdf_wins(offer("161200", "254530"), best(1612.0))
+    assert not comma_pdf_wins(offer("161200", None), best(1612.0))  # sem estimado: o do PNCP
+    assert not comma_pdf_wins(offer("421971650", "421971.65"), best(421971.65, check="diverge"))

@@ -32,6 +32,8 @@ classes = [
 [exclusion]
 # Nao e protecao balistica mesmo quando o modelo a escolhe (conferencia de 2026-12-07).
 starts = '(cinto|touca|tipo: arabe|lanterna)'
+# fase 8 (2026-12-09): o que a conferencia dos pilotos achou entrando sem ser da categoria
+contains = 'motocicl|motoqueiro|barretina|cerimonial|capacetes? (de |para )?(ciclis|bicicleta|bike|equita|escalada|alpinis|obra|eletricista|bombeiro civil)'
 
 [scope]
 # So a compra do bem; acessorio avulso fica marcado no item (fase 3).

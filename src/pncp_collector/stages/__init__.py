@@ -128,7 +128,9 @@ def run_pipeline(
             except BaseException as exc:
                 stopped = STOPPED_INTERRUPTED if isinstance(exc, KeyboardInterrupt) else f"erro: {type(exc).__name__}"
                 with context.repository_factory() as repo:
-                    repo.finish_run(stage.run_id, StageResult(stopped=stopped).as_dict() | {"pending_before": outcome.pending})
+                    # o gasto ja gravado lote a lote (note_run_cost) nao pode sumir no fechamento
+                    spent = repo.run_cost(stage.run_id)
+                    repo.finish_run(stage.run_id, StageResult(stopped=stopped, cost_usd=spent).as_dict() | {"pending_before": outcome.pending})
                 raise
             with context.repository_factory() as repo:
                 repo.finish_run(stage.run_id, outcome.result.as_dict() | {"pending_before": outcome.pending})

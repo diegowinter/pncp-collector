@@ -87,9 +87,11 @@ _CATEGORY_RULES = {c: tuple(_compile(p) for p in ps) for c, ps in CATEGORY_RULES
 
 
 def rule_category(descricao: str, objeto: str | None = None) -> str | None:
-    """A categoria que a regra por texto da a este item, ou None."""
+    """A categoria que a regra por texto da a este item, ou None. A exclusao por texto
+    da categoria (`[exclusion]`) vale aqui tambem: sem isso, "Camera Video tipo: cftv"
+    em compra cujo objeto citava camera corporal entrava pela descricao generica (fase 8)."""
     for category, (include, exclude, generic) in _CATEGORY_RULES.items():
-        if exclude.search(descricao):
+        if exclude.search(descricao) or excluded(category, descricao):
             continue
         if include.search(descricao):
             return category

@@ -144,6 +144,21 @@ def test_item_julgado_por_lote_casa_pela_soma_das_linhas():
     assert outcome([lot], [ata(lines)])[1] == [(3, "ata-1", None, "fornecedor+lote")]
 
 
+def test_lote_pelo_numero_com_ponto_e_lote_de_uma_linha_fica_ligado_a_ela():
+    # fase 8, F088: "GRUPO 02", 1 LOTE de R$ 240.000; a ata traz "2.1", 10 x R$ 24.000
+    from pncp_collector.match_rules import lot_number
+
+    assert lot_number({"n": "2.1"}) == 2 and lot_number({"n": "2"}) is None and lot_number({"lote": "3", "n": "7"}) == 3
+    lot = offer(2, qty=1.0, unit=240000.0, desc="GRUPO 02 - AMPLA CONCORRENCIA")
+    # a ata nao diz o fornecedor na capa; as linhas dizem
+    lines = [line(desc="Veiculo", vu=24000.0, qtd=10.0, vt=240000.0, n="2.1", forn=FORD),
+             line(desc="Outro", vu=24934.0, qtd=3.0, vt=74802.0, n="3.1", forn=FORD)]
+    found = match_compra([lot], [ata(lines, supplier=None)]).matches
+    assert [(m.offer[1], m.extracted_index, m.method, m.price_check) for m in found] == [
+        (2, 0, "fornecedor+lote", "total_como_unitario")
+    ]
+
+
 def test_contrato_sem_itens_casa_pelo_valor_global_da_capa():
     a, b = offer(1), offer(2, qty=3.0, unit=70000.0, desc="Motocicleta")  # totais 200 mil e 210 mil
     assert outcome([a, b], [contrato(value=410000.0)])[1] == [
@@ -200,9 +215,13 @@ def test_toda_ligacao_sai_com_conferencia_de_preco_e_confianca():
 
 
 def test_linha_de_outro_preco_ou_de_outro_atributo_fica_fraca_com_motivo():
-    from pncp_collector.match_rules import WHY_ATTRIBUTE, WHY_NO_SUPPLIER, WHY_PRICE
+    from pncp_collector.match_rules import MEDIA, WHY_ATTRIBUTE, WHY_NO_SUPPLIER, WHY_PRICE
 
     assert graded([offer(7)], [ata([line(vu=104000.0, n="7")])])[0][1:] == ("fraco", "fraca", "diverge", "igual", WHY_PRICE)
+    # fase 8: com fornecedor, numero e preco estimado para desempatar, a virgula deslocada
+    # nao derruba (media); sem estimado, continua fraca
+    estimated = Offer(COMPRA, 7, 1, FORD, 2.0, 100000.0, 200000.0, "Veiculo pick-up cabine dupla", estimated=110000.0)
+    assert graded([estimated], [ata([line(vu=1000.0, n="7")])])[0] == ("fornecedor+numero", "unico", MEDIA, "virgula_deslocada", "igual", None)
     assert graded([offer(7)], [ata([line(vu=1000.0, n="7")])])[0][3:] == ("virgula_deslocada", "igual", WHY_PRICE)
     # micro-onibus de 20+1 lugares contra linha de 17+1: numero e preco batem, e outro item
     bus = offer(3, desc="Minibus teto alto 20+1 lugares")

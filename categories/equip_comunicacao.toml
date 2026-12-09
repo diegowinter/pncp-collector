@@ -46,6 +46,8 @@ object_nouns = 'radio|radiocomunic|transceptor|smartphone|aparelhos? (de )?(tele
 # Nao e aparelho de comunicacao mesmo quando o modelo o escolhe (conferencia por
 # subagentes de 2026-12-07): GPS, radio de som, aparelho auditivo, placa de rede.
 starts = '((aparelho )?gps|sistema global de posicionamento|radios? (para carro|am ?/? ?fm|relogio)|aparelho de amplificacao|placa|bloco|terminal comunicacao|telefone comunicacao satelite|estac(ao|oes) repetidora|access point|programa|instalacao|cimento|lote - posto|sistema de intercomunicacao|comunicacao por correio|edicao|movimentacao|indutor|bateria li-ion)'
+# fase 8 (2026-12-09): o que a conferencia dos pilotos achou entrando sem ser da categoria
+contains = 'mikrotik|ubiquiti|\yradios? (de )?enlace|\yenlace (de )?radio|ponto a ponto|5[.,]8 ?ghz'
 
 [scope.starts]
 # Acessorio avulso do radio ou do celular.

@@ -44,3 +44,7 @@ classes = [852]
 [[comparison_types]]
 name = "servico_seguranca_outro"
 label = "Outro"
+
+[exclusion]
+# fase 8 (2026-12-09): o que a conferencia dos pilotos achou entrando sem ser da categoria
+contains = 'vigilancia (armada|desarmada|patrimonial|humana|ostensiva|presencial)|\yvigilantes?\y|posto de vigilancia|seguranca (armada|desarmada|patrimonial)|\yescolta'

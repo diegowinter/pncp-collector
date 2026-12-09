@@ -34,6 +34,12 @@ class FakeRepo:
     def finish_run(self, run_id, stats):
         self.runs[run_id][1] = stats
 
+    def note_run_cost(self, run_id, cost):
+        self.runs[run_id][1] = dict(self.runs[run_id][1] or {}) | {"cost_usd": cost, "partial": True}
+
+    def run_cost(self, run_id):
+        return float((self.runs[run_id][1] or {}).get("cost_usd") or 0)
+
 
 class FakeTargets:
     def __init__(self):
@@ -137,6 +143,28 @@ def test_interrupcao_fecha_o_registro_e_sobe(monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         run_pipeline(context, scope=SCOPE, budget=Budget())
     assert repo.runs == [["etapa:itens", StageResult(stopped=STOPPED_INTERRUPTED).as_dict() | {"pending_before": 9}]]
+
+
+def test_gasto_gravado_lote_a_lote_sobrevive_a_interrupcao(monkeypatch):
+    """Fase 8: a rodada derrubada depois de enviar um lote pago nao pode sumir do teto."""
+
+    class Paid(Stage):
+        name, paid = "pdfs", True
+
+        def pending(self, scope):
+            return 5
+
+        def run(self, scope, budget):
+            with self.repo() as repo:
+                repo.note_run_cost(self.run_id, 0.83)  # um lote enviado
+            raise KeyboardInterrupt()
+
+    monkeypatch.setattr(stages, "STAGES", (Paid,))
+    monkeypatch.setattr(stages, "STAGE_NAMES", ("pdfs",))
+    context, repo = make_context()
+    with pytest.raises(KeyboardInterrupt):
+        run_pipeline(context, scope=SCOPE, budget=Budget())
+    assert repo.runs[0][1]["cost_usd"] == 0.83 and repo.runs[0][1]["stopped"] == STOPPED_INTERRUPTED
 
 
 def test_so_roda_a_etapa_pedida(monkeypatch):

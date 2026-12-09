@@ -42,6 +42,8 @@ classes = [
 # subagentes de 2026-12-07): pistola de pintura, "calibre" de sonda e agulha, alvo.
 # Texto sem acento e em minusculas; `starts` vale no comeco da descricao.
 starts = '(pistolas? (de |para )?(pintura|cola|pulveriz|silicone|ar quente|solda|retoque|aplicadora|ar\y)|ki?t pistola|calibre: |material: polivinil|sondas?\y|agulhas?\y|alvos?\y|coletor|odor|esguicho)'
+# fase 8 (2026-12-09): o que a conferencia dos pilotos achou entrando sem ser da categoria
+contains = 'biops|citoaspira|histolog|ginecolog|pistolas? (de |para )?(insemina|dosadora|vacina)'
 
 [scope]
 # So a compra da arma; peca, acessorio e curso ficam marcados no item (fase 3).

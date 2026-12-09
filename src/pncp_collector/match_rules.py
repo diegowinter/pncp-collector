@@ -87,6 +87,8 @@ FRACA = "fraca"
 
 # Por que uma ligacao que seria unica ficou fraca (`Match.weak_reason`).
 WHY_PRICE = "preco_diverge"
+#: o metodo em que `virgula_deslocada` nao derruba a ligacao (fase 8, correcao 2)
+COMMA_TRUSTED = "fornecedor+numero"
 WHY_ATTRIBUTE = "atributo_diferente"
 WHY_NO_SUPPLIER = "sem_fornecedor_nem_descricao"
 WHY_OBJECT = "objeto_generico"
@@ -348,7 +350,12 @@ def grade(match: Match, offer: Offer, doc: Document, must_agree: Sequence[str] =
     if kind == UNIQUE:
         if line is None:
             why = WHY_OBJECT if by_cover(match.method) and not describes(doc, offer) else None
-        elif check.check in (DIVERGE, VIRGULA_DESLOCADA):
+        elif check.check == DIVERGE or (
+            check.check == VIRGULA_DESLOCADA and (match.method != COMMA_TRUSTED or not offer.estimated)
+        ):
+            # fase 8: com fornecedor e numero do item batendo e preco estimado para
+            # desempatar, a virgula deslocada nao derruba: a publicacao fica com o lado
+            # (PNCP ou PDF) mais perto do estimado (`publish_rules.comma_pdf_wins`)
             why = WHY_PRICE
         elif attribute_rules.conflicts(offer.description, line.get("desc"), must_agree):
             why = WHY_ATTRIBUTE
@@ -548,19 +555,34 @@ def _match_listed(
     return out
 
 
+def lot_number(item: Mapping[str, Any]) -> int | None:
+    """Numero do lote da linha: o campo `lote` ou, sem ele, o comeco de um numero de
+    item "2.1" (lote 2, item 1; fase 8, F088)."""
+    number = item_number(item.get("lote"))
+    if number is None:
+        found = re.fullmatch(r"0*(\d{1,4})\.\d{1,3}", str(item.get("n") or "").strip())
+        number = int(found.group(1)) if found else None
+    return number
+
+
 def _match_lots(doc: Document, offers: Sequence[Offer]) -> list[Match]:
     """Compra julgada por lote: o item homologado e o lote inteiro, e o documento abre
-    o lote em varias linhas. Casa quando a soma das linhas e o valor do item."""
-    lots: dict[int, float] = {}
+    o lote em varias linhas. Casa quando a soma das linhas e o valor do item. O
+    fornecedor e o do documento ou, sem ele, o das linhas do lote. Lote de uma linha so
+    fica ligado a ela: a conferencia de preco ve o total do lote como unitario e a
+    publicacao usa o unitario e a quantidade do PDF."""
+    lots: dict[int, list[int]] = {}
     for index, item in enumerate(doc.items):
         if index in doc.ignored:
             continue
-        number = item_number(item.get("lote"))
+        number = lot_number(item)
         if number is not None and item.get("vt"):
-            lots[number] = lots.get(number, 0.0) + float(item["vt"])
-    supplier = doc.supplier or doc.pncp_supplier
+            lots.setdefault(number, []).append(index)
     out: list[Match] = []
-    for number, total in lots.items():
+    for number, indexes in lots.items():
+        total = sum(float(doc.items[i]["vt"]) for i in indexes)
+        lines = {doc.items[i].get("forn") for i in indexes} - {None, ""}
+        supplier = doc.supplier or doc.pncp_supplier or (next(iter(lines)) if len(lines) == 1 else None)
         same = [
             o
             for o in offers
@@ -569,7 +591,8 @@ def _match_lots(doc: Document, offers: Sequence[Offer]) -> list[Match]:
             and (close(total, o.total) or close(total, o.unit_price))
         ]
         if len(same) == 1:
-            out.append(Match(same[0].key, doc.key, None, "fornecedor+lote" if supplier else "lote"))
+            index = indexes[0] if len(indexes) == 1 else None
+            out.append(Match(same[0].key, doc.key, index, "fornecedor+lote" if supplier else "lote"))
     return out
 
 

@@ -12,8 +12,14 @@ De você: conferir 100 linhas da categoria de teste e, se quiser, reler 50 linha
 conferidas, para sabermos quanto os ajudantes erram.
 **A seu pedido (2026-12-08):** as 11 categorias que nunca rodaram também passam por um
 teste de 100 compras cada, conferido pelos ajudantes, sem ativar. Teto do mês: US$ 36.
-**Situação (2026-12-09): tudo medido; esperando sua decisão sobre a lista de correções
-(pergunta 7 do painel).** Bateram: rodada repetida sem mudança nem gasto, retomada depois
+**Correções (2026-12-09, sua resposta "misto"):** corrigi o que dava sem gastar: câmera de
+vigilância fora da câmera corporal (18 → 11 linhas, todas corporais), preço com vírgula
+deslocada (6 de 7 preços bons voltaram, com o valor certo), lote escrito "2.1", regras
+de escopo das 11 categorias novas, rótulo dos serviços e o registro do gasto. As 30
+linhas que mudaram foram conferidas: 28 certas, nenhum preço errado. Ficaram, com a
+causa anotada: releitura de PDF antigo (custa), código do catálogo, fornecedor trocado
+entre linhas (26 preços) e vestuário (redefinir a categoria).
+**Situação antes das correções (2026-12-09):** Bateram: rodada repetida sem mudança nem gasto, retomada depois
 de queda sem pagar duas vezes, nenhum item perdido em PDF longo, drone ativado (91%). Não
 bateram: linhas certas 88,5% (meta 97%), preço errado 1%, código contraditório 11%,
 documentos com erro de leitura 12,5%, preços bons de fora 11%. A lista de 11 correções
@@ -133,44 +139,106 @@ dos preços de fora (150) e pilotos conferidos por subagente.
 | Interrupção (coleta e paga) | - | retomou da página; 0 de 440 reenviados | sem reenvio | sim, com defeito no registro do custo |
 | Linhas de B "a conferir" | 66 | 0 (73 rejulgadas em B2) | 0 | sim |
 | Piloto da categoria de teste | - | drone 91% (ativado) | 90% | sim |
-| Atas perdidas em 30 dias | 0 de 12.577 (3 dias) | ver diário (medição em curso) | < 0,5% | - |
+| Atas perdidas em 30 dias | 0 de 12.577 (3 dias) | 0 de 54.473 atas; 0 de 174.147 contratos | < 0,5% | sim: a varredura completa de manutenção não é necessária |
 
 ## Lista de correções (entrega 11)
 
 Cada item: etapa responsável, exemplos e tamanho. Detalhe no diário do `ESTADO.md`
 (2026-12-08, fase 8) e nos arquivos de `data/export/fase8/`.
 
+**Situação em 2026-12-09 (resposta "misto" do Diego à pergunta 7):** feitos 1, 2, 5 (em
+parte), 8, 9, 10 (escopo) e 11; medidos e deixados com a causa 3, 4, 6 e 7; vestuário
+(parte do 10) pede redefinir a categoria. Resumo de cada um no fim de cada item, marcado
+**→**; detalhe no diário do `ESTADO.md` (2026-12-09, fase 8, sessão 2).
+
 1. **Leitura com expoente lixo** (etapa 5, `pdfs`). "72000.00E-20" lido como quase zero:
    126 itens em 43 documentos. **Código corrigido** (`file_rules._json_float`, teste);
    falta reprocessar as 43 respostas guardadas (sem custo).
+   **→ Feito:** as 43 respostas reprocessadas de `raw` (`avulsos/fase8/reprocessa_expoente.py`)
+   e revistas pela etapa `pdfs` na rodada 8; F017 publicado.
 2. **Valor lido 100 vezes menor** (etapa 5): "148.000,00" como 1.480 (F051, F133, F138).
    Com regra forte, `virgula_deslocada` deveria publicar o do PNCP com aviso (etapa 6,
    `match_rules.grade`): 8 ligações, 4 preços.
+   **→ Feito:** com fornecedor+número e preço estimado, a vírgula deslocada não derruba a
+   ligação (`match_rules.grade`); a publicação fica com o lado mais perto do estimado
+   (`publish_rules.comma_pdf_wins`): PNCP certo → valor do PNCP com aviso
+   `pdf_com_virgula_deslocada`; PNCP com o erro (F130, ônibus de R$ 421 milhões) → unitário
+   do PDF com `unitario_corrigido_pelo_pdf`. Ligações refeitas (`refaz_virgula.py`):
+   retidos 7 → 1 (o que sobrou é `fora_escopo:outro`). F133, F138, F130 publicados.
 3. **Leitura antiga não refeita** (etapa 5): documentos lidos antes do pedido da fase 4
    continuam com o erro (A1-1, A4-5, A5-1, A6-4); documento que não é ata/contrato
    devolve item sem preço (A2L-40, A4-5); fornecedor do documento ausente em 9 de 88.
+   **→ Não feito (custa):** refazer a leitura antiga é chamada paga ao Gemini; o teto do
+   mês tem cerca de US$ 2 livres. Medir quantos documentos foram lidos com o pedido
+   antigo e estimar antes; candidato para a rodada completa local.
 4. **Fornecedor ausente impede a ligação** (etapa 6): preços bons de fora (F049, F063,
    F094); 20 de 100 `nao_casou` sem documento (`fornecedor_ausente`).
+   **→ Causa achada, regra não mudada:** em F049/F094 o fornecedor não está ausente: a ata
+   tem a linha com o MESMO número e o MESMO preço, mas outro fornecedor (os fornecedores
+   aparecem trocados entre os itens, na leitura ou no PNCP). Medido
+   (`nao_casou_numero_preco.py`): 32 de 1.297 `nao_casou` têm linha de mesmo número e
+   preço; 26 com fornecedor diferente, 6 com o mesmo (em documento de outro tipo). Ligar
+   com fornecedor contrário é regra nova discutível (pode ser o remanescente convocado),
+   para no máximo 26 preços: fica registrado, não feito.
 5. **Total do lote como unitário no PNCP** (etapa 6): F088, F111, F115 (corrigível pelo
    PDF); B2 ~1% de preço errado é desse tipo; munição por milheiro; rádio por par.
+   **→ Feito em parte:** o lote passou a ser reconhecido pelo número "2.1" (lote 2, item 1)
+   quando a leitura não traz o campo `lote`, com o fornecedor das linhas quando o
+   documento não o diz, e o lote de uma linha só fica ligado a ela (a conferência de preço
+   vê o total como unitário e a publicação usa o unitário e a quantidade do PDF)
+   (`match_rules.lot_number`, `_match_lots`). Casamento refeito em 1.423 compras
+   (`refaz_lotes.py`): F088 ligado (`fornecedor+lote`, média, `total_como_unitario`).
+   F115 (contratos sem preço na linha) e F111 (sistema por mês) continuam de fora;
+   milheiro e par não mexidos.
 6. **Linha irmã** (etapa 6): drone pesado do PNCP ligado ao Mavic/Mini do PDF, granada de
    efeito moral à fumígena/lacrimogênea, colete masculino ao feminino (B2: casamento
    errado 17% no drone e 10,5% no não letal; piloto de proteção balística).
+   **→ Causa revista, não é a ligação:** relidos os 20 `casamento = errado` de B2. Quase
+   todos são `fornecedor+preco+numero` (mesmo fornecedor, número e preço): a linha é a
+   do item. O que diverge é a descrição do PNCP, que repete o texto da classe do
+   catálogo ("Granada ... Tipo: Efeito Moral", "octocóptero 180 kg") enquanto o produto
+   entregue é outro (SS-601 fumígena, GL-300/T, DJI Mavic). Exigir atributo igual
+   (`must_agree`) tiraria preços certos. A correção é o código (e a descrição publicada)
+   seguir a linha do PDF quando ela contradiz o PNCP: etapa 7, junto com o item 7.
 7. **Código do catálogo** (etapa 7): genérico com item melhor no catálogo (~15 por 60
    linhas), drone de 250 g com código de 1.430 g, notebook comum com código de 64 GB, PC
    novo com código antigo (equip_ti ~55 de 100 contraditórios).
+   **→ Não feito:** a decisão de 2026-12-08 (sem modelo pago para o código) vale; o
+   caminho sem custo é o conferidor de código ganhar atributos por categoria (peso do
+   drone, memória do notebook) e a escolha da descrição entre PDF e PNCP (pendente da
+   fase 6). Trabalho de regra por categoria, para a rodada completa local.
 8. **Escopo da câmera corporal (ativa, 44%)** (etapa 3 e arquivo da categoria): câmera
    CFTV/domo e locação entram. Decisão: pausar a categoria ou corrigir o escopo antes.
+   **→ Feito:** `[exclusion] contains` com CFTV, domo, PTZ, bullet, HDCVI, câmera de
+   segurança. Achado no caminho: a exclusão não valia para categoria decidida por regra
+   de texto (a regra entrava antes); `item_rules.rule_category` passou a respeitá-la
+   (teste). Previsão refeita nas 28 compras afetadas (`invalida_regra.py`): câmera
+   corporal publicada 18 → 11 linhas, as 11 são câmeras corporais. Locação continua
+   marcada pelo escopo (decisão de 2026-12-06).
 9. **Categorias de serviço** (etapa 7 e arquivos): o próprio serviço retido como
    `fora_escopo:servico` (natureza da categoria `servico` não aceita); vigilância por
    posto, cursos, terapia entram; preço mensal. Pilotos entre 25% e 48%.
+   **→ Feito:** o serviço não era retido por ser serviço: era classe de outra família do
+   catálogo, com o rótulo errado. `publish_rules._fora_reason` dá `fora_escopo:outro`
+   nesse caso (teste). Vigilância por posto, cursos e terapia saem pela exclusão por
+   texto de cada categoria. Preço mensal: sem mudança (marcado pela conferência de preço).
 10. **Outras categorias novas** (arquivos de categoria, etapas 3 e 6): paintball/airsoft
     em munição, pistola de biópsia em arma de fogo, capacete de moto em proteção
     balística, bicicleta de passeio, Mikrotik em comunicação; vestuário com 174 preços em
     documento ilegível e 12 publicadas de 600.
+    **→ Feito o escopo:** exclusão por texto em munição, arma de fogo, proteção balística,
+    comunicação, os três serviços e manutenção (20 exemplos da conferência testados);
+    previsão do banco inteiro refeita (rodada 8, 10.996.113 itens, sem custo). O efeito
+    nos pilotos se mede quando eles rodarem de novo (as 11 não estão ativas).
+    **Vestuário não mexido:** a lista de famílias da categoria deixa de fora farda, bota e
+    boné, e 174 preços caem em documento ilegível; pede redefinir a categoria.
 11. **Custo da rodada derrubada fora do teto** (registro da rodada, etapa 1): o lote
     enviado antes da queda (~US$ 0,80) não entra em `spent_usd`. Gravar o custo a cada
     lote enviado.
+    **→ Feito:** `pdfs` grava o custo na rodada a cada lote enviado (`db.note_run_cost`,
+    `files.submit_batches(on_batch=...)`); a etapa que cai fecha com o custo já gravado
+    (teste `test_gasto_gravado_lote_a_lote_sobrevive_a_interrupcao`). A rodada 645
+    recebeu o custo estimado do lote (US$ 0,806, `lanca_rodada_645.py`).
 
 Medidas que dependem de decisão, não de correção: "sem apontamento" conta a descrição
 enriquecida vazia, que as linhas automáticas não têm (a meta de 85% pede gerar

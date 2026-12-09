@@ -32,6 +32,7 @@ codigo e da fase 6.
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import statistics
 from collections.abc import Iterable, Mapping, Sequence
@@ -76,6 +77,8 @@ CAPAS, ITENS, CLASSIFICAR, PRECOS = "capas", "itens", "classificar", "precos"
 PDFS, CASAR, CODIFICAR, PUBLICAR = "pdfs", "casar", "codificar", "publicar"
 
 DENTRO, FORA = "dentro", "fora"
+#: comeco da nota da decisao automatica fora por classe que a categoria nao lista
+OTHER_FAMILY = "classe do catalogo de outra familia"
 BY_PACKAGE = "package_reviews"
 BY_AUTOMATIC = "catalogo_automatico"
 SEM_PAR = "sem_par"  # o "nao consta" do modelo (match_prompt.SEM_PAR)
@@ -105,6 +108,7 @@ WARN_IDENTIFIED = "bem_identificado"
 WARN_DISCOUNT = "desconto_percentual"
 WARN_GENERIC = "codigo_generico"  # fase 6: o codigo publicado e o generico da classe
 WARN_UNCHECKED = "codigo_nao_conferido"  # fase 6: codigo com contradicao e sem generico para o tipo
+WARN_COMMA = "pdf_com_virgula_deslocada"  # fase 8: o PDF lido traz o preco / 100 ou / 1.000
 
 BY_CHECKER = "conferidor"  # `codigo_atribuido_por` do generico que entrou no lugar do codigo contraditorio
 GENERIC_CONFIDENCE = "generico"
@@ -335,7 +339,7 @@ def automatic_decision(
         return Decision(scope_final=FORA, note=f"classe de servico do catalogo: {name}", catalog_tipo=tipo, class_code=class_code, **base)
     listed = {key for key, owner in class_category.items() if owner == category.name}
     if listed and class_category.get((tipo, class_code)) not in family_categories(category):
-        return Decision(scope_final=FORA, note=f"classe do catalogo de outra familia: {name}", catalog_tipo=tipo, class_code=class_code, **base)
+        return Decision(scope_final=FORA, note=f"{OTHER_FAMILY}: {name}", catalog_tipo=tipo, class_code=class_code, **base)
     source = BY_MODEL if item_code else None
     if not item_code and nearest is not None:
         picked = nearest.pick(tipo, class_code, keys.specific)
@@ -641,7 +645,13 @@ def _fora_reason(decision: Decision) -> str:
     if decision.catalog_tipo != "servico":
         return f"{FORA_ESCOPO}:outro"
     reason = scope_reason(None, decision.note)
-    return reason if reason in (f"{FORA_ESCOPO}:seguro", f"{FORA_ESCOPO}:locacao") else f"{FORA_ESCOPO}:servico"
+    if reason in (f"{FORA_ESCOPO}:seguro", f"{FORA_ESCOPO}:locacao"):
+        return reason
+    # fase 8: classe de servico de outra familia numa categoria de servico nao e "servico"
+    # fora do escopo (o servico e o que a categoria quer): e classe de outra familia
+    if (decision.note or "").startswith(OTHER_FAMILY):
+        return f"{FORA_ESCOPO}:outro"
+    return f"{FORA_ESCOPO}:servico"
 
 
 def scope_gate(price: Price, rules: Any | None) -> tuple[str, str, str] | None:
@@ -744,6 +754,20 @@ def _outside_band(row: Mapping[str, Any], ctx: Context) -> str | None:
     return None
 
 
+def comma_pdf_wins(price: Price, best: Sequence[Any]) -> bool:
+    """Virgula deslocada (um preco e o outro x 100 ou x 1.000, fase 8): o do PDF vale
+    quando esta mais perto do preco estimado do item do que o do PNCP (o PNCP lancou
+    "421.971.650" por "421.971,65"); senao vale o do PNCP (a leitura leu "161.200,00"
+    como 1.612). Sem estimado ou sem unitario do PDF, fica o do PNCP."""
+    if _at(best, M_PRICE_CHECK) != price_rules.VIRGULA_DESLOCADA:
+        return False
+    pdf, pncp, estimated = _at(best, M_PDF_UNIT), price.valor, price.estimado
+    if not pdf or not pncp or not estimated:
+        return False
+    target = math.log(float(estimated))
+    return abs(math.log(float(pdf)) - target) < abs(math.log(float(pncp)) - target)
+
+
 def _warnings(price: Price, ctx: Context, best: Sequence[Any], specific: str | None, uf: Any, derived: bool, term_end: date | None) -> list[str]:
     """Avisos da linha publicada (CONTRATOS.md, secao 6), em ordem fixa."""
     check = _at(best, M_PRICE_CHECK)
@@ -753,8 +777,12 @@ def _warnings(price: Price, ctx: Context, best: Sequence[Any], specific: str | N
         for name, on in (
             (WARN_SEM_UF, not uf),
             (WARN_DERIVADO, derived),
-            (WARN_UNIT_FIXED, check == price_rules.TOTAL_COMO_UNITARIO and _at(best, M_PDF_UNIT) is not None),
+            (
+                WARN_UNIT_FIXED,
+                (check == price_rules.TOTAL_COMO_UNITARIO and _at(best, M_PDF_UNIT) is not None) or comma_pdf_wins(price, best),
+            ),
             (WARN_NO_PDF_PRICE, check == price_rules.SEM_PRECO_NO_PDF),
+            (WARN_COMMA, check == price_rules.VIRGULA_DESLOCADA and not comma_pdf_wins(price, best)),
             (WARN_QUANTITY, _at(best, M_QUANTITY_CHECK) == price_rules.Q_DIFERENTE),
             (WARN_EXPIRED, bool(ctx.today and term_end and term_end < ctx.today)),
             (WARN_UNIT, bool(unit) and not _PLAIN_UNIT.fullmatch(unit)),
@@ -798,7 +826,8 @@ def build_row(
     valor, quantidade = price.valor, price.quantidade
     if WARN_UNIT_FIXED in warnings:
         valor = _decimal(_at(best, M_PDF_UNIT))
-        quantidade = _decimal(extra[3]) or quantidade
+        if not comma_pdf_wins(price, best):  # virgula: so o preco muda, a quantidade e a do PNCP
+            quantidade = _decimal(extra[3]) or quantidade
     return {
         "compra_key": price.compra_key,
         "numero_item": price.numero_item,

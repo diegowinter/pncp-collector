@@ -81,3 +81,7 @@ classes = [11255]
 [[comparison_types]]
 name = "municao_outro"
 label = "Outro"
+
+[exclusion]
+# fase 8 (2026-12-09): o que a conferencia dos pilotos achou entrando sem ser da categoria
+contains = 'paintball|airsoft|chumbinho|\ybbs?\y'

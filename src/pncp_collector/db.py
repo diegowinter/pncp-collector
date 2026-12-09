@@ -527,6 +527,18 @@ class DetailRepository:
         self.session.commit()
         return run.id
 
+    def note_run_cost(self, run_id: int | None, cost: float) -> None:
+        """Grava o gasto ja feito por uma rodada ainda aberta (fase 8): se ela cair antes
+        do fim, o teto (`spent_usd`, que soma `stats.cost_usd`) continua enxergando."""
+        run = self.session.get(CollectionRun, run_id) if run_id is not None else None
+        if run is not None:
+            run.stats = dict(run.stats or {}) | {"cost_usd": round(cost, 6), "partial": True}
+            self.session.commit()
+
+    def run_cost(self, run_id: int | None) -> float:
+        run = self.session.get(CollectionRun, run_id) if run_id is not None else None
+        return float((run.stats or {}).get("cost_usd") or 0) if run is not None else 0.0
+
     def finish_run(self, run_id: int, stats: dict[str, Any]) -> None:
         run = self.session.get(CollectionRun, run_id)
         if run is not None:

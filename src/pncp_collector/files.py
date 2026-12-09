@@ -701,10 +701,13 @@ class ItemExtractor(_Stage):
         refresh: bool = False,
         sample: bool = False,
         rows: Sequence[FileRow] | None = None,
+        on_batch: Callable[[Sequence[FileRow]], None] | None = None,
     ) -> BatchSubmitStats:
         """Envia os PDFs pendentes em lotes do Gemini e marca cada arquivo como `enviado`.
         Nao espera a resposta: quem grava os itens e `collect_batches`. `rows` troca a
-        selecao do banco por estes arquivos (a etapa `pdfs` ja escolheu o que cabe no teto)."""
+        selecao do banco por estes arquivos (a etapa `pdfs` ja escolheu o que cabe no teto).
+        `on_batch` e chamado com os arquivos de cada lote logo depois de enviado (a etapa
+        grava o gasto lote a lote)."""
         stats = BatchSubmitStats(model=self.config.gemini_model)
         started = time.perf_counter()
         with self.repository_factory() as repo:
@@ -727,6 +730,8 @@ class ItemExtractor(_Stage):
                         while True:
                             try:
                                 self._submit_one(client, repo, chunk, stats)
+                                if on_batch is not None:
+                                    on_batch(chunk)
                                 break
                             except GeminiError as exc:
                                 if "file_storage_bytes" not in str(exc):

@@ -219,7 +219,8 @@ depois `B2`, `B3`... ou `piloto:<categoria>`. Em vigor desde a fase 8: `B2` (546
 `stratum` = `B_mudou`, `B_codigo` ou `<categoria>|<método>`; `weight` = o de B nas
 rejulgadas e estrato ÷ amostra nas novas; `details.categoria`, `details.codigo_catalogo`)
 e `A2` (88 PDFs; `stratum` = `longo` ou `curto`; contagens e erros por item em `details`,
-como em A).
+como em A). `B3` (30 linhas, 2026-12-09): as linhas publicadas que as correções da fase 8
+mudaram; `stratum` = `B3|<price_check>|<match_method>`, `weight` 1, mesmos `details`.
 
 | Coluna | Conteúdo |
 |---|---|

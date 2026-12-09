@@ -267,6 +267,13 @@ def test_regra_garante_camera_corporal_e_deixa_acessorio_com_o_modelo():
     assert rule_category("câmera vídeo capacidade memória: 2") is None
     assert rule_category("câmera vídeo capacidade memória: 2", "aquisição de 100 mini câmeras corporais") == "camera_corporal"
     assert rule_category("cartão de memória", "aquisição de 100 mini câmeras corporais") is None
+    # a exclusao por texto da categoria vale tambem para a regra (fase 8: camera de CFTV
+    # em compra que tambem tinha camera corporal)
+    objeto = "aquisição de câmeras corporais e câmeras de videomonitoramento"
+    for s in ["câmera vídeo tipo: cftv digital colorida", "câmera vídeo tipo: ptz, resolução: 3840 x 2160",
+              "câmera vídeo de segurança características adicionais: night & day"]:
+        assert rule_category(s, objeto) is None, s
+    assert rule_category("câmera vídeo capacidade memória: 2", objeto) == "camera_corporal"
 
     classes = ["camera_corporal", "equip_ti", "outros"]
     # o modelo diz outros, a regra bate: categoria da regra, interesse 1, confianca do modelo

@@ -68,3 +68,7 @@ classes = [979]
 [[comparison_types]]
 name = "manutencao_controle_acesso_outro"
 label = "Outro"
+
+[exclusion]
+# fase 8 (2026-12-09): o que a conferencia dos pilotos achou entrando sem ser da categoria
+contains = 'elevador|embarcac|naval|navio|\ysoftwares?\y|licencas?\y|subestac|ar condicionado|climatiz'

@@ -45,3 +45,7 @@ classes = [872]
 [[comparison_types]]
 name = "testes_proficiencia_outro"
 label = "Outro"
+
+[exclusion]
+# fase 8 (2026-12-09): o que a conferencia dos pilotos achou entrando sem ser da categoria
+contains = 'terapia|psicossocia|fonoaudiolog|fisioterap'

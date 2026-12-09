@@ -77,3 +77,7 @@ classes = [929]
 [[comparison_types]]
 name = "servico_selecao_outro"
 label = "Outro"
+
+[exclusion]
+# fase 8 (2026-12-09): o que a conferencia dos pilotos achou entrando sem ser da categoria
+contains = 'capacitacao|treinamento|seminario|congresso|palestra|workshop|simposio|curso (de )?(capacitacao|aperfeicoamento|atualizacao|extensao)'

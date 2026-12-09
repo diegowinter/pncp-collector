@@ -5,8 +5,8 @@ a memória técnica das sessões.
 
 ## 1. Painel do Diego
 
-**Hoje:** fase 8 (conferência final) com tudo medido, esperando a sua decisão sobre a
-lista de correções (2026-12-09). Rodei o sistema do começo ao fim nas 4 categorias
+**Hoje:** fase 8 (conferência final) com tudo medido e as correções sem custo feitas
+(2026-12-09; ver "Correções feitas" abaixo). Rodei o sistema do começo ao fim nas 4 categorias
 ligadas (viatura, não letal, câmera corporal e drone, que você ligou), testei 100 compras
 de cada uma das 11 que nunca tinham rodado e os ajudantes conferiram, uma a uma, cerca
 de 1.500 linhas e 88 PDFs. **O que bateu:** rodar de novo não muda nada nem gasta nada;
@@ -19,7 +19,16 @@ ficaram de fora, 11 eram bons. A câmera corporal, que está ligada, só tem 44%
 certas. Das 11 categorias novas, só equipamento de TI passou de 90%; as de serviço ficaram
 entre 25% e 48%. Tudo isso está na lista de correções, com a etapa responsável. Gasto da
 fase: cerca de US$ 21 (estimado 21); teto do dia e do mês em US$ 36.
-**Preciso de você:** decidir o que fazer com a lista de correções (pergunta 7).
+**Correções feitas depois da sua resposta "misto" (2026-12-09, sem gasto):** a câmera de
+vigilância saiu da câmera corporal (18 → 11 linhas, todas corporais); 6 de 7 preços bons
+que ficavam de fora por vírgula deslocada voltaram, com o valor certo; preço de lote
+escrito "2.1" passou a ser ligado; regras de escopo nas 11 categorias novas; o gasto de
+uma rodada que cai passou a contar no teto. As 30 linhas que mudaram foram conferidas:
+28 certas, nenhum preço errado. **Ficaram, com a causa anotada:** reler PDFs lidos com o
+pedido antigo (custa; medir antes), código do catálogo que segue o texto do catálogo e
+não o produto entregue (granada, drone), 26 preços com fornecedor trocado entre linhas
+do documento, e o vestuário, que pede redefinir a categoria. Detalhe na lista de
+correções do arquivo da fase 8.
 **Fase 7** (2026-12-08): pronta, falta a conferência final. Uma categoria nova agora
 entra por seis comandos, sem programar: criar, rotular, treinar, catálogo, teste (200
 compras) e ativar. O `status` mostra em que passo cada uma está. **A câmera corporal** foi
@@ -148,13 +157,13 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 |---|---|---|
 | 0 | Casa arrumada | pronta |
 | 1 | Um comando roda tudo, do começo à tabela final | pronta. A parte paga já rodou de verdade (envio e recolhimento); falta só recolher o último lote enviado |
-| 2 | Baixa só o que é novo no PNCP | pronta. Retomada depois de queda conferida ao vivo (fase 8); atas perdidas em 30 dias: ver diário da fase 8 |
+| 2 | Baixa só o que é novo no PNCP | pronta. Retomada depois de queda conferida ao vivo; em 30 dias, 0 atas e 0 contratos perdidos (fase 8): a varredura completa de manutenção não é necessária |
 | 3 | Para de confundir compra com seguro, locação e peça | pronta com ressalva: câmera corporal com CFTV e locação (44% certas); categorias de serviço e novas com escopo largo (lista de correções da fase 8, itens 8 a 10) |
 | 4 | Leitura dos PDFs conferida | pronta com ressalva: nenhum item perdido em PDF longo (meta batida), mas 11 de 88 documentos com algum erro (meta 1 em 20); expoente lixo corrigido no código (itens 1 a 3 da lista) |
 | 5 | Ligação com o documento e preço conferidos | pronta com ressalva: linhas certas 88,5% (meta 97%), preço errado 1% (meta 0,5%), 11% dos preços de fora eram bons (itens 2, 4 a 6 da lista) |
 | 6 | Código do catálogo e descrição sem trabalho manual | pronta com ressalva: código contraditório 11% na publicação de agora (meta 5%; drone, notebook, PC); escolha da descrição e atualização do catálogo não feitas (item 7 da lista) |
 | 7 | Categoria nova por comando | pronta. Drone conferido (91%) e ativado; os seis comandos rodaram nas 11 categorias novas até o piloto |
-| 8 | Conferência final: roda tudo e confere com calma; confirma as metas | pronta com ressalva: tudo medido; lista de 11 correções esperando a sua decisão (pergunta 7) |
+| 8 | Conferência final: roda tudo e confere com calma; confirma as metas | pronta com ressalva: tudo medido; das 11 correções, 7 feitas (sem gasto, conferidas: 28 de 30 certas); 4 com a causa anotada para a rodada completa local |
 | 9 | Roda sozinho todo dia | não começou |
 
 Situações possíveis: não começou, em andamento, pronta, pronta com ressalva (dizer qual)
@@ -214,6 +223,11 @@ opção marcada como padrão.
    ligado hoje já funciona, e as correções se medem melhor uma a uma). b) Corrigir tudo
    agora, ainda na fase 8, e conferir de novo só as linhas que mudarem (`B3`).
    *Padrão: a fase 8 fica "pronta com ressalva" e nada mais é ligado.*
+   **Respondido em 2026-12-09: um misto.** Achar a causa e corrigir ainda na fase 8 o
+   que der; a fase 9 pode esperar (talvez antes dela haja uma rodada completa local, no
+   banco local, antes de subir para uma infraestrutura com atualização contínua).
+   *Feito no mesmo dia: 7 dos 11 itens corrigidos sem gasto; os outros 4 com a causa
+   anotada no arquivo da fase 8.*
 
 ### Decisões já tomadas
 
@@ -265,7 +279,58 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
 
-### 2026-12-08, fase 8, sessão 1 (em andamento)
+### 2026-12-09, fase 8, sessão 2, correções da lista
+- Diego, pergunta 7: "misto" (achar a causa e corrigir o que der ainda na fase 8) e "sim"
+  a mudar regras de escopo e refazer a previsão inteira (cerca de 1 h, sem custo).
+- Status de cada correção: lista do `fase-8-conferencia-final.md`, marcas **→**.
+- Código (testes 490 → 495):
+  - `file_rules._json_float` (correção 1; reprocessadas as 43 respostas de `raw`).
+  - `match_rules.grade`: `virgula_deslocada` não derruba com `fornecedor+numero` e
+    `offer.estimated` (correção 2). `publish_rules.comma_pdf_wins` escolhe o lado mais
+    perto do estimado (log); `WARN_COMMA = pdf_com_virgula_deslocada` quando fica o
+    PNCP; `unitario_corrigido_pelo_pdf` quando fica o PDF (quantidade não muda).
+  - `publish_rules._fora_reason`: nota `OTHER_FAMILY` → `fora_escopo:outro` (correção 9).
+  - `db.note_run_cost`/`run_cost`, `files.submit_batches(on_batch=)`, `stages/pdfs.send`
+    e `stages/__init__` (custo gravado por lote; correção 11). Rodada 645: +US$ 0,806.
+  - `item_rules.rule_category` respeita `[exclusion]` da categoria (achado: a regra das
+    categorias pequenas decidia antes da exclusão; CFTV com objeto citando câmera
+    corporal entrava pela descrição genérica). A assinatura das regras não muda com
+    isso: `avulsos/fase8/invalida_regra.py` apagou `predicted_model` das 28 compras com
+    item previsto `camera_corporal` (550 itens) e o `atualizar` refez.
+  - `match_rules.lot_number` ("2.1" → lote 2 quando não há `lote`) e `_match_lots`
+    (fornecedor das linhas quando o documento não diz; lote de uma linha só ligado à
+    linha, `extracted_index`) (correção 5). `avulsos/fase8/refaz_lotes.py` refez as
+    regras do casamento em 1.423 compras (1.296 por regra, 127 relidas do modelo).
+- Arquivos de categoria: `[exclusion] contains` em camera_corporal, municao, arma_fogo,
+  protecao_balistica, equip_comunicacao, servico_seguranca, servico_selecao,
+  testes_proficiencia, manutencao_controle_acesso (20 exemplos da conferência passam).
+- Rodadas: `rodada_8.log` (previsão inteira, 10.996.113 itens; pdfs 43; publicar 16),
+  `rodada_9.log` (28 compras da câmera), `rodada_10.log` (`refaz_virgula.py`: 10
+  ligações com `price_check` apagado → casar refaz), `rodada_11.log` (lotes). Gasto
+  das correções: US$ 0,004 (codificar). Mês US$ 33,8 de 36.
+- Efeitos: câmera corporal publicada 18 → 11 (todas corporais, `efeito_exclusoes.py`);
+  `virgula_deslocada` retidos 7 → 1 (sobra `fora_escopo:outro`); F017, F130, F133,
+  F138 publicados; F088 `fornecedor+lote`/`total_como_unitario` (andando: código em
+  lote). Publicadas 10.590 → 10.586 (sem a câmera, mais vírgula e lote).
+- Linhas de `arma_nao_letal` com previsão `municao` (177) e `outros` (20): não é defeito,
+  quem põe na categoria é o `[target]` (`publish_rules`).
+- Investigados sem mudança: fornecedor trocado entre linhas (`nao_casou_numero_preco.py`:
+  32 de 1.297 `nao_casou` com linha de mesmo número e preço, 26 com outro fornecedor;
+  F049/F094); "linha irmã" (os 20 `casamento = errado` de B2 são quase todos
+  `fornecedor+preco+numero`: a descrição do PNCP é o texto da classe do catálogo, o
+  produto entregue é outro; a correção é o código seguir o PDF, etapa 7).
+- `B3` (entrega 11; `lote_b3.py --desde 773`, `carrega_b3.py`, mesmas instruções de B2,
+  1 subagente Sonnet): as 30 linhas que as correções mudaram. Essencial ok 28 de 30
+  (93,3%); preço errado 0; código contraditório 3; vírgula 6 de 6 ok; lote 16 de 17.
+  O errado (B3-01-020, minivan do PNCP × van 15+1 do contrato, `fornecedor+lote`) já
+  era ligação de lote em B2 (B2-04-040, `sem_base`); agora a linha aparece. O outro é
+  `sem_base` (linha do PDF "-"). O subagente notou unitário do PDF que não bate com
+  total/qtd em 2 linhas (o pacote usa total/qtd, plausível).
+- Para a rodada completa local: releitura dos documentos de pedido antigo (medir e
+  estimar), atributos por categoria no conferidor de código (peso do drone, memória do
+  notebook) e código seguindo o PDF, redefinição do vestuário, fornecedor trocado.
+
+### 2026-12-08, fase 8, sessão 1, medições
 - Decisão do Diego: a fase passa também pelas 11 categorias `treinada`, por amostra
   (entrega 8b do arquivo da fase). Teto do mês 20 → 36 (`settings.budget_usd_month`).
 - "Antes": `data/export/fase8/medir_antes.log`; testes 490 passando.
@@ -389,6 +454,12 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
   de preço retém. Teste `test_numero_com_expoente_negativo_lixo_vale_a_mantissa`. As
   126 linhas já gravadas só mudam com o reprocessamento das 43 respostas guardadas
   (`raw`), sem custo: fica para o fechamento das correções.
+- Controle de atas, 30 dias (entrega 7; `data/export/fase8/atas30/medicao_atas.json`):
+  amostra 07/11 a 06/12, vigência 07/12 (482.829 atas, 966 chamadas). **Atas: 0 perdidas
+  de 54.473 esperadas; contratos: 0 de 174.147.** A busca por atualização trouxe ainda
+  3.657 atas e 46.009 contratos desses dias que a varredura não devolve. Chamadas da
+  janela de 32 dias: atas 146, contratos 487. Conclusão (critério da fase 2): a varredura
+  completa de manutenção não é necessária.
 - Pilotos das 11 (`piloto_<nome>_3.log`): todos enviados; os grandes: equip_ti 1.745
   arquivos US$ 3,30, vestuario 487 US$ 0,92, equip_comunicacao 180 US$ 0,39.
 - Rodada completa (entrega 1) e interrupção ao vivo das etapas pagas (entrega 3):

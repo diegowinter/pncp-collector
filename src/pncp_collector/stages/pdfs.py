@@ -129,7 +129,17 @@ class PdfsStage(Stage):
                     left += 1
                     left_cost += price
             if chosen:
-                sent = extractor.submit_batches(rows=chosen)
+                prices = {id(row): unit * route_weight(route) for row, route in plan}
+                already = result.cost_usd
+                accrued = [0.0]
+
+                def note(batch: Sequence[Any]) -> None:
+                    # fase 8: o gasto de cada lote vai para a rodada na hora, nao so no fim
+                    accrued[0] += sum(prices.get(id(row), 0.0) for row in batch)
+                    with self.repo() as repo:
+                        repo.note_run_cost(self.run_id, already + accrued[0])
+
+                sent = extractor.submit_batches(rows=chosen, on_batch=note)
                 budget.spend(cost)
                 result.cost_usd += cost
                 result.failed += sent.errors

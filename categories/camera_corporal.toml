@@ -51,3 +51,7 @@ comparison_fallback = "camera_corporal"
 [[comparison_types]]
 name = "camera_corporal"
 label = "Câmera corporal"
+
+[exclusion]
+# fase 8 (2026-12-09): o que a conferencia dos pilotos achou entrando sem ser da categoria
+contains = '\y(domo|dome|mini ?dome|cftv|ptz|bullet|hdcvi|hdtvi|videomonitoramento|cameras? (de )?(videos? )?(de )?seguranca|camera trap|armadilha fotografica)\y'
