@@ -285,6 +285,22 @@ parte), 8, 9, 10 (escopo) e 11; medidos e deixados com a causa 3, 4, 6 e 7; vest
     sozinhas (`codificar` só decide descrição sem decisão): apagar essas decisões e rodar
     o piloto de novo (sem custo de PDF; centavos no `codificar`). Os 174 preços em
     documento ilegível não mudam.
+    **→ Piloto refeito (Diego: "Vestuário"):** 66 decisões apagadas
+    (`vestuario_apaga_decisoes.py`; nenhuma linha publicada as usava), tipos reordenados
+    (meia antes de bota; "calça e camisa" é conjunto), `categoria vestuario_operacional
+    piloto` fechou sem custo (respostas do catálogo já guardadas): publicadas 12 → 80 de
+    600 preços; `fora_escopo:outro` no `codificar` 112 → 37. Antes guardado em
+    `data/export/categorias/vestuario_operacional/antes_redefinir/` e
+    `conferencia/vestuario_operacional_vereditos_antes.csv`. Conferência por 1 subagente
+    Sonnet (`lote_piloto.py`, `instr_P.md`, `junta_vereditos.py`, `piloto --ler`): **65%
+    certas** (antes 42% de 12; meta 90%), ou 52 linhas certas contra 5. Escopo ok 55,
+    dúvida 13, fora 12; casamento ok 70, `sem_base` 10; preço suspeito 1 (P012); código
+    genérico 40, ok 23, contraditório 15, classe errada 2. O que sobra no escopo:
+    acessório avulso pela classe "fardamento / acessório" (cordão de apito, porta-tonfa,
+    tarja, borrachão de costas), SAMU, uniforme "ADMINISTRATIVO", cinto social; dúvida em
+    luva e jaqueta de motociclista, bota de segurança e "Camisa Uniforme" vaga. Corrigir
+    o escopo pede `[exclusion]` (muda `rules_signature`: previsão do banco inteiro, ~1 h,
+    sem custo) — perguntado ao Diego.
 11. **Custo da rodada derrubada fora do teto** (registro da rodada, etapa 1): o lote
     enviado antes da queda (~US$ 0,80) não entra em `spent_usd`. Gravar o custo a cada
     lote enviado.

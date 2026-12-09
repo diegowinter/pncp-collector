@@ -106,7 +106,20 @@ label = "Vestuário para combate"
 classes = [13407]
 
 # Fase 8: tipos da farda, do calcado, da cobertura, do cinto, da meia e da luva. O texto
-# decide antes da classe (camisa de farda com codigo de "fardamento" e camisa).
+# decide antes da classe (camisa de farda com codigo de "fardamento" e camisa). A ordem
+# importa: "meias para coturno e botas" e meia; "calca e camisa" e conjunto.
+[[comparison_types]]
+name = "meia_farda"
+label = "Meia"
+pattern = '\ymeias?\y'
+classes = [9581]
+
+[[comparison_types]]
+name = "farda_conjunto"
+label = "Farda ou uniforme (conjunto ou não especificado)"
+pattern = 'calcas? e camisa|camisas? e calca|conjunto|macac'
+classes = [7289, 17983, 13198, 16510, 14605, 13405]
+
 [[comparison_types]]
 name = "camisa_farda"
 label = "Camisa, gandola ou camiseta de farda"
@@ -126,12 +139,6 @@ pattern = 'jaqueta|casaco|japona|anoraque|blusao'
 classes = [1410, 4687]
 
 [[comparison_types]]
-name = "farda_conjunto"
-label = "Farda ou uniforme (conjunto ou não especificado)"
-pattern = 'farda|uniforme|conjunto|macac'
-classes = [7289, 17983, 13198, 16510, 14605, 13405]
-
-[[comparison_types]]
 name = "bota_botina"
 label = "Bota ou botina"
 pattern = '\ybot(a|as|ina|inas)\y'
@@ -142,12 +149,6 @@ name = "bone_boina_chapeu"
 label = "Boné, boina ou chapéu"
 pattern = '\ybone|boina|chapeu'
 classes = [14318, 1393, 4855]
-
-[[comparison_types]]
-name = "meia_farda"
-label = "Meia"
-pattern = '\ymeias?\y'
-classes = [9581]
 
 [[comparison_types]]
 name = "cinto_farda"

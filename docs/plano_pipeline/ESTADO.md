@@ -34,8 +34,8 @@ sim) não mudou nenhum preço publicado: reler todos (~US$ 14) não vale. O cód
 catálogo passou a conferir peso, motores e asa no drone e alcance e efeito no não letal:
 54 linhas trocaram código que contradizia o produto pelo genérico. Antes da rodada
 completa ficam só o fornecedor trocado (26 preços, regra discutível) e o vestuário.
-O vestuário foi redefinido (sua resposta: farda, bota e boné entram); falta refazer o
-teste dele.
+O vestuário foi redefinido (sua resposta: farda, bota e boné entram) e o teste refeito,
+sem custo: de 12 para 80 linhas publicadas, 65% certas (antes 42%; meta 90%).
 Rodar as 11 categorias novas custaria cerca de US$ 440 (TI sozinha, US$ 344).
 **Fase 7** (2026-12-08): pronta, falta a conferência final. Uma categoria nova agora
 entra por seis comandos, sem programar: criar, rotular, treinar, catálogo, teste (200
@@ -318,6 +318,11 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
   arquivo da fase); `docs/catalogo_classes_categorias.csv` acompanha. Testes 497. Falta
   apagar as 66 decisões automáticas `fora` por "outra família" do piloto e rodar o
   piloto de novo (perguntado ao Diego).
+- Diego: "Mas ainda não roda o completo" (memória `rodada-completa-so-com-ordem`) e
+  depois "Vestuário" (refazer o teste). Feito: 66 decisões apagadas, tipos reordenados,
+  piloto fechado sem custo: publicadas 12 → 80; subagente: 65% certas (antes 42%).
+  Detalhe no item 10 do arquivo da fase. Perguntado: exclusões de acessório avulso,
+  SAMU e administrativo no vestuário, que pedem refazer a previsão do banco inteiro.
 
 ### 2026-12-09, fase 8, sessão 2, correções da lista
 - Diego, pergunta 7: "misto" (achar a causa e corrigir o que der ainda na fase 8) e "sim"
