@@ -279,7 +279,7 @@ parte), 8, 9, 10 (escopo) e 11; medidos e deixados com a causa 3, 4, 6 e 7; vest
     `avulsos/fase8/vestuario_decisoes.py`, `vestuario_classes.py`); CSV de origem
     acompanha (`csv_classes.py`); 9 tipos de comparação novos (camisa, calça, jaqueta,
     conjunto, bota, boné, meia, cinto, luva). O uniforme civil continua barrado pelo
-    `[scope.context]`. **Falta, para valer no piloto:** as 67 descrições do piloto com
+    `[scope.context]`. **Falta, para valer no piloto:** as 66 descrições do piloto com
     decisão automática `fora` por "outra família" em classe que agora é da categoria
     (`description_decisions`, `decided_by = catalogo_automatico`) não são refeitas
     sozinhas (`codificar` só decide descrição sem decisão): apagar essas decisões e rodar

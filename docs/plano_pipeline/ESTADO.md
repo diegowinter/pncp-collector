@@ -316,7 +316,7 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
 - Diego: "sim", farda, bota e boné entram no vestuário. Feito em
   `vestuario_operacional.toml` (critério, 25 classes, 9 tipos; detalhe no item 10 do
   arquivo da fase); `docs/catalogo_classes_categorias.csv` acompanha. Testes 497. Falta
-  apagar as 67 decisões automáticas `fora` por "outra família" do piloto e rodar o
+  apagar as 66 decisões automáticas `fora` por "outra família" do piloto e rodar o
   piloto de novo (perguntado ao Diego).
 
 ### 2026-12-09, fase 8, sessão 2, correções da lista
