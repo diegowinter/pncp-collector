@@ -58,6 +58,36 @@ _LITERS = re.compile(
 _CAB = re.compile(r"cabine?s?\s+(simples|dupla|estendida)|\b(cd|cs)\b(?= 4x)")
 _YEAR = re.compile(r"\b(19[89]\d|20[0-4]\d)\b")
 _FORM = re.compile(r"\b(spray|gel|espuma|jato)\b")
+# fase 8 (drone): peso, motores e asa. O catalogo desce ate "PESO MAXIMO: 1.200 G,
+# QUANTIDADE MOTORES: 4"; o produto entregue e um DJI de 250 g.
+_WEIGHT_ANCHOR = re.compile(r"\b(?:peso|massa)\b")
+_WEIGHT_VALUE = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+[.,]\d+|\d+)\s*(kg|quilos?|quilogramas?|g|gr|gramas?)\b")
+_WEIGHT_BEFORE = re.compile(r"\b(\d{2,4})\s*(?:g|gr|gramas)\s+(?:de\s+)?(?:peso|massa)\b")
+_AT_LEAST = re.compile(r"superior|acima|mais de|minim|maior|no minimo")
+_LIGHT = re.compile(r"(?:menos de|inferior a|abaixo de|ate|<)\s*(2[45]\d)\s*(?:g|gr|gramas)\b")
+_ROTORS = re.compile(_COUNT + r"(?:motores|rotores)\b")
+_ROTOR_WORDS = {
+    4: re.compile(r"\bquad(?:ri)?-?(?:cop|r?rotor|motor)"),
+    6: re.compile(r"\bhexa-?(?:cop|r?rotor|motor)"),
+    8: re.compile(r"\bo[ck]t[oa]-?(?:cop|r?rotor|motor)"),
+}
+_WING_FIXED = re.compile(r"\basa fixa\b")
+_WING_ROTARY = re.compile(r"\basa rotativa\b|\bmulti-?r?rotor|\bmulticop|\b(?:quad(?:ri)?|hexa|o[ck]t[oa])-?(?:cop|r?rotor)")
+# fase 8 (nao letal): alcance e efeito. Cartucho de 4,5 m com codigo de 6 m; granada de
+# efeito moral com codigo de lacrimogenea; fumigena com codigo de efeito moral.
+_RANGE = re.compile(
+    r"alcance([^;]{0,30}?)(?<![/\d.,])(\d{1,3}(?:[.,]\d{1,2})?)(?:\s*(?:m\b|metros))?"
+    r"(?:\s*(?:a|-|ate)\s*(\d{1,3}(?:[.,]\d{1,2})?))?\s*(?:m|metros)\b"
+)
+_UP_TO = re.compile(r"\bate\b")  # "alcance de ate 10 m" e limite; "alcance maximo: 30 m" vale
+RANGE_SLACK = 0.30  # "150 m +- 20 m" contra "ALCANCE: 120 M" e o mesmo cartucho
+_RANGE_AFTER = re.compile(r"energizad\w*\s*(?:-\s*)?(\d{1,2}(?:[.,]\d)?)\s*m\b|\b(\d{1,3}(?:[.,]\d)?)\s*(?:m|metros)\s+de\s+alcance\b")
+_EFFECTS = {
+    "moral": re.compile(r"efeito moral"),
+    "luz_som": re.compile(r"luz e som|luz & som|flash ?bang|atordoa"),
+    "fumigena": re.compile(r"fumig|fumaca"),
+    "lacrimogeneo": re.compile(r"lacrimog|\bcs\b|pimenta|\boc\b"),
+}
 
 
 def _number(text: str) -> float:
@@ -134,6 +164,73 @@ def _form(text: str) -> frozenset[str]:
     return frozenset(_FORM.findall(text))
 
 
+def _grams(number: str, unit: str) -> float:
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", number):
+        value = float(number.replace(".", ""))
+    else:
+        value = float(number.replace(",", "."))
+    return value * 1000 if unit.startswith(("k", "q")) else value
+
+
+def _weight(text: str) -> frozenset[float]:
+    """Peso em gramas: o primeiro numero com unidade logo depois de "peso"/"massa"
+    ("peso maximo: 1.200 g", "peso bruto maximo aeronave de 250g", "peso: 180 kg"), o
+    "249 g de peso" e o "menos de 250 g" do drone leve."""
+    found = set()
+    for anchor in _WEIGHT_ANCHOR.finditer(text):
+        value = _WEIGHT_VALUE.search(text, anchor.end(), anchor.end() + 50)
+        # "peso superior a 250 g" e minimo, nao o peso do produto
+        if value and not _AT_LEAST.search(text, anchor.end(), value.start()):
+            found.add(_grams(*value.groups()))
+    found.update(float(v) for v in _WEIGHT_BEFORE.findall(text))
+    found.update(float(v) for v in _LIGHT.findall(text))
+    return frozenset(v for v in found if 50 <= v <= 500_000)
+
+
+def _rotors(text: str) -> frozenset[int]:
+    found = {n for n in _counts(_ROTORS, text) if 1 <= n <= 12}
+    found.update(n for n, pattern in _ROTOR_WORDS.items() if pattern.search(text))
+    return frozenset(found)
+
+
+def _wing(text: str) -> frozenset[str]:
+    found = set()
+    if _WING_FIXED.search(text):
+        found.add("fixa")
+    if _WING_ROTARY.search(text):
+        found.add("rotativa")
+    return frozenset(found)
+
+
+def _meters(value: str) -> float:
+    return float(value.replace(",", "."))
+
+
+def _range(text: str) -> frozenset[tuple[float, float]]:
+    """Alcance em metros, como intervalo ("alcance: 80 a 120 m" -> (80, 120); "6 m" ->
+    (6, 6))."""
+    found = set()
+    for before, low, high in _RANGE.findall(text):
+        if _UP_TO.search(before):
+            continue
+        a, b = _meters(low), _meters(high) if high else _meters(low)
+        found.add((min(a, b), max(a, b)))
+    for a, b in _RANGE_AFTER.findall(text):
+        value = _meters(a or b)
+        found.add((value, value))
+    return frozenset(r for r in found if 0 < r[1] <= 500)
+
+
+def _ranges_agree(a: frozenset[tuple[float, float]], b: frozenset[tuple[float, float]]) -> bool:
+    """Os intervalos se tocam, com folga (`RANGE_SLACK`)."""
+    slack = 1 + RANGE_SLACK
+    return any(x[0] <= y[1] * slack and y[0] <= x[1] * slack for x in a for y in b)
+
+
+def _effect(text: str) -> frozenset[str]:
+    return frozenset(name for name, pattern in _EFFECTS.items() if pattern.search(text))
+
+
 def _near(tolerance: float) -> Callable[[frozenset[float], frozenset[float]], bool]:
     """Numeros combinam quando algum par difere ate `tolerance` (fracao do maior)."""
 
@@ -172,6 +269,11 @@ ATTRIBUTES: dict[str, Attribute] = {
     "cilindrada": Attribute(_displacement, _near(0.10)),
     "cabine": Attribute(_cab),
     "forma": Attribute(_form),
+    "peso": Attribute(_weight, _near(0.35)),
+    "motores": Attribute(_rotors),
+    "asa": Attribute(_wing),
+    "alcance": Attribute(_range, _ranges_agree),
+    "efeito": Attribute(_effect),
     **{name: Attribute(extract) for name, extract in attribute_rules.EXTRACTORS.items() if name != "lugares"},
 }
 YEAR = "ano"  # atributo so do catalogo: ano de fabricacao fixo e antigo
@@ -238,6 +340,10 @@ def item_claims(description: str | None, names: Iterable[str]) -> dict[str, froz
             if "cambio" in key or key == "transmissao":
                 kinds = _GEAR_KIND.findall(value)
                 claims["cambio"] = frozenset("manual" if k in ("manual", "mecanic") else "automatico" for k in kinds)
+    if "motores" in claims and not claims["motores"]:
+        found = _FIRST_INT.search(fields.get("quantidade motores", ""))
+        if found and 1 <= int(found.group(1)) <= 12:
+            claims["motores"] = frozenset({int(found.group(1))})
     if "cilindrada" in claims and not claims["cilindrada"]:
         motor = re.search(r"\b(\d[.,]\d)\b", fields.get("tipo motor", ""))
         if motor:
@@ -631,7 +737,7 @@ class Family:
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 #: atributos de palavra (nao de numero) que a enriquecida nao pode afirmar sozinha
-_WORD_ATTRIBUTES = ("cambio", "combustivel", "propulsao", "cabine", "tracao", "agente", "forma", "ativo_inerte")
+_WORD_ATTRIBUTES = ("cambio", "combustivel", "propulsao", "cabine", "tracao", "agente", "forma", "ativo_inerte", "asa", "efeito")
 
 
 def _numbers(text: str) -> set[str]:

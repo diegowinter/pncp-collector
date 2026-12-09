@@ -29,6 +29,12 @@ pedido antigo (custa; medir antes), código do catálogo que segue o texto do ca
 não o produto entregue (granada, drone), 26 preços com fornecedor trocado entre linhas
 do documento, e o vestuário, que pede redefinir a categoria. Detalhe na lista de
 correções do arquivo da fase 8.
+**Depois, no mesmo dia:** o teste de releitura de 300 PDFs antigos (US$ 0,53, você disse
+sim) não mudou nenhum preço publicado: reler todos (~US$ 14) não vale. O código do
+catálogo passou a conferir peso, motores e asa no drone e alcance e efeito no não letal:
+54 linhas trocaram código que contradizia o produto pelo genérico. Antes da rodada
+completa ficam só o fornecedor trocado (26 preços, regra discutível) e o vestuário.
+Rodar as 11 categorias novas custaria cerca de US$ 440 (TI sozinha, US$ 344).
 **Fase 7** (2026-12-08): pronta, falta a conferência final. Uma categoria nova agora
 entra por seis comandos, sem programar: criar, rotular, treinar, catálogo, teste (200
 compras) e ativar. O `status` mostra em que passo cada uma está. **A câmera corporal** foi
@@ -163,7 +169,7 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 | 5 | Ligação com o documento e preço conferidos | pronta com ressalva: linhas certas 88,5% (meta 97%), preço errado 1% (meta 0,5%), 11% dos preços de fora eram bons (itens 2, 4 a 6 da lista) |
 | 6 | Código do catálogo e descrição sem trabalho manual | pronta com ressalva: código contraditório 11% na publicação de agora (meta 5%; drone, notebook, PC); escolha da descrição e atualização do catálogo não feitas (item 7 da lista) |
 | 7 | Categoria nova por comando | pronta. Drone conferido (91%) e ativado; os seis comandos rodaram nas 11 categorias novas até o piloto |
-| 8 | Conferência final: roda tudo e confere com calma; confirma as metas | pronta com ressalva: tudo medido; das 11 correções, 7 feitas (sem gasto, conferidas: 28 de 30 certas); 4 com a causa anotada para a rodada completa local |
+| 8 | Conferência final: roda tudo e confere com calma; confirma as metas | pronta com ressalva: tudo medido; das 11 correções, 7 feitas (sem gasto, conferidas: 28 de 30 certas), a do código feita em parte (drone e não letal), a releitura testada e descartada (não muda preço); ficam fornecedor trocado e vestuário |
 | 9 | Roda sozinho todo dia | não começou |
 
 Situações possíveis: não começou, em andamento, pronta, pronta com ressalva (dizer qual)
@@ -279,6 +285,33 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
 
+### 2026-12-09, fase 8, sessão 3, releitura e código
+- Diego: "tem algo a ajustar antes da rodada completa, quanto custa?" e "sim" ao teste
+  de releitura de 300 documentos (~US$ 0,65).
+- Custo medido (`custo_releitura.py`, `custo_rodada_completa.py`): ver a entrada da
+  sessão 2 e o item 3 do arquivo da fase.
+- Releitura (item 3): `releitura_teste.py escolher|enviar|coletar|comparar`; envio e
+  recolhimento em rodadas `etapa:pdfs` próprias (a etapa `pdfs` do `atualizar` não rodou:
+  não enviou nada além dos 300). US$ 0,53. Preço 0, quantidade 0, linha nova 0; 4 linhas
+  saíram (decisão `rework` presa ao texto antigo da linha) e voltaram com
+  `restaura_leitura.py` (leitura antiga + `reread_failed`). Conclusão: não reler.
+- Código (item 7): `code_rules` com `peso`, `motores`, `asa`, `alcance`, `efeito`
+  (`_WEIGHT_*`, `_ROTOR*`, `_WING_*`, `_RANGE`, `RANGE_SLACK` 0,30, `_UP_TO`, `_EFFECTS`;
+  `item_claims` lê "QUANTIDADE MOTORES: 01"; `_WORD_ATTRIBUTES` + asa, efeito).
+  `drone_rpas.toml` ganhou `attributes`; `arma_nao_letal.toml` ganhou `efeito`, `alcance`,
+  `blocked_codes = [112232]`, classe 16698 em `municao_40mm` e `unless` em
+  `espargidor_gel_espuma`. Medido com `efeito_conferidor.py` (nova × antiga) e
+  `olha_alcance.py`; três ajustes no caminho (folga do alcance 15% → 30%, "37/40mm" não é
+  alcance, "até N m" não conta; "peso superior a" não conta). Regra "código citado na
+  descrição" medida e retirada (14 de viatura citavam código contraditório). Testes
+  495 → 497.
+- Rodado: `atualizar --so casar` (293 compras), `--so codificar` (5 descrições em lote,
+  esperando), `--so publicar` (205 e depois 12 linhas). Publicadas 10.587. Drone com
+  código do conferidor 0 → 44; não letal 98.
+- Gasto da sessão: US$ 0,53 (releitura). Mês: cerca de US$ 34,9 de 36.
+- Pendências: fornecedor trocado (26 preços), vestuário (redefinir), notebook/equip_ti
+  (só se a categoria for ativada), o lote do `codificar` (recolhe no próximo `atualizar`).
+
 ### 2026-12-09, fase 8, sessão 2, correções da lista
 - Diego, pergunta 7: "misto" (achar a causa e corrigir o que der ainda na fase 8) e "sim"
   a mudar regras de escopo e refazer a previsão inteira (cerca de 1 h, sem custo).
@@ -329,6 +362,12 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
 - Para a rodada completa local: releitura dos documentos de pedido antigo (medir e
   estimar), atributos por categoria no conferidor de código (peso do drone, memória do
   notebook) e código seguindo o PDF, redefinição do vestuário, fornecedor trocado.
+- Custo do que falta (pergunta do Diego, mesmo dia): releitura medida no item 3 do
+  arquivo da fase (6.545 documentos atrás de 79% das linhas publicadas, ~US$ 14; teste
+  de 300 por ~US$ 0,65). Carga das 11 categorias pelo piloto (`load_estimate_usd`):
+  equip_ti 343,89; vestuario 25,30; manutencao 21,05; comunicacao 18,95; servico_seguranca
+  12,22; servico_selecao 11,42; testes 2,92; protecao 1,06; municao 0,70; arma_fogo 0,58;
+  bicicleta 0. Total ~US$ 438 (sem equip_ti ~US$ 94). Mês: US$ 33,8 de 36.
 
 ### 2026-12-08, fase 8, sessão 1, medições
 - Decisão do Diego: a fase passa também pelas 11 categorias `treinada`, por amostra

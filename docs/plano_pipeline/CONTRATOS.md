@@ -951,6 +951,11 @@ continuam vazias). Assim a regra editada no arquivo da categoria vale na rodada 
   | `cambio`, `combustivel`, `tracao`, `cabine`, `forma` (spray, gel, espuma) | algum valor em comum; "flex" vale gasolina e álcool |
   | `propulsao` | `hibrido`, `eletrico` ou `combustao` |
   | `calibre`, `agente`, `ativo_inerte`, `capacidade` | os de `attribute_rules` (fase 5) |
+  | `peso` (fase 8, drone) | gramas; o primeiro número com unidade até 50 caracteres depois de "peso"/"massa" ("peso superior a" não conta), "249 g de peso", "menos de 250 g"; algum par até 35% |
+  | `motores` (fase 8, drone) | "4 motores", "quantidade motores: 01", quadricóptero 4, hexacóptero 6, octocóptero 8; algum em comum |
+  | `asa` (fase 8, drone) | `fixa` ("asa fixa") ou `rotativa` (asa rotativa, multirrotor, quadricóptero...) |
+  | `alcance` (fase 8, não letal) | intervalo em metros depois de "alcance" ("20m a 50m", "150 m ± 20 m" vale 150; "até 10 m" não conta) e "dardos energizados 6m"; os intervalos se tocam com 30% de folga |
+  | `efeito` (fase 8, não letal) | `moral`, `luz_som`, `fumigena`, `lacrimogeneo`; algum em comum |
   | `ano` | o catálogo fixa ano de fabricação de 3 anos atrás ou mais e a descrição não cita esse ano |
   | `tipo` | o tipo de comparação dos dois lados é de famílias diferentes, ou os dois são específicos e diferentes na mesma família. "Hatch ou sedã" combina com os dois |
 
@@ -962,6 +967,11 @@ continuam vazias). Assim a regra editada no arquivo da categoria vale na rodada 
   `confianca_codigo = generico`, `codigo_atribuido_por = conferidor`, `nome`, `tipo` e
   `descricao_base` do item genérico, aviso `codigo_generico`. **Não há escolha de outro
   código específico por regra** (medido: dava "veículo transporte animal" a ambulância).
+  Código citado na própria descrição ("CATMAT: 473044") **não** salva o código (medido na
+  fase 8: em 14 linhas de viatura o comprador cita código que contradiz a descrição).
+  Fase 8: no não letal, `blocked_codes = [112232]` ("projétil pneumático" não vale como
+  código proposto, mas segue genérico da classe 11255) e o tipo `municao_40mm` ganhou a
+  classe 16698 (genérico "munição de calibre acima de 30 mm até 75 mm").
 - **Tipo de comparação** (`code_rules.comparison_type`): o primeiro tipo, na ordem do
   arquivo, cujo `pattern` bate nos 400 primeiros caracteres da descrição específica; se
   ela não diz, o texto do PNCP; se nenhum diz, o tipo da classe do código; senão

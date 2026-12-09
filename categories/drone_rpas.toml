@@ -21,6 +21,9 @@ patterns = [
 [catalog]
 # PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
 comparison_fallback = "drone_rpas"
+# Fase 8: o que o conferidor de codigo compara (`code_rules.ATTRIBUTES`). O catalogo
+# afirma peso, motores e asa; o drone de 250 g com codigo de 1.430 g cai para o generico.
+attributes = ["peso", "motores", "asa"]
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
 classes = [

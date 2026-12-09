@@ -19,6 +19,11 @@ de escopo das 11 categorias novas, rótulo dos serviços e o registro do gasto. 
 linhas que mudaram foram conferidas: 28 certas, nenhum preço errado. Ficaram, com a
 causa anotada: releitura de PDF antigo (custa), código do catálogo, fornecedor trocado
 entre linhas (26 preços) e vestuário (redefinir a categoria).
+**Depois (mesmo dia):** o teste de releitura de 300 PDFs antigos (US$ 0,53) não mudou
+nenhum preço publicado; reler os 6.545 (~US$ 14) não vale a pena. O código do catálogo
+passou a conferir peso, motores e asa no drone, e alcance e efeito no não letal: 54
+linhas trocaram um código que contradizia o produto pelo genérico. Ficam fornecedor
+trocado e vestuário.
 **Situação antes das correções (2026-12-09):** Bateram: rodada repetida sem mudança nem gasto, retomada depois
 de queda sem pagar duas vezes, nenhum item perdido em PDF longo, drone ativado (91%). Não
 bateram: linhas certas 88,5% (meta 97%), preço errado 1%, código contraditório 11%,
@@ -148,7 +153,8 @@ Cada item: etapa responsável, exemplos e tamanho. Detalhe no diário do `ESTADO
 
 **Situação em 2026-12-09 (resposta "misto" do Diego à pergunta 7):** feitos 1, 2, 5 (em
 parte), 8, 9, 10 (escopo) e 11; medidos e deixados com a causa 3, 4, 6 e 7; vestuário
-(parte do 10) pede redefinir a categoria. Resumo de cada um no fim de cada item, marcado
+(parte do 10) pede redefinir a categoria. Depois, no mesmo dia: 3 medido por teste pago
+(não vale reler) e 7 feito em parte (drone e não letal). Resumo de cada um no fim de cada item, marcado
 **→**; detalhe no diário do `ESTADO.md` (2026-12-09, fase 8, sessão 2).
 
 1. **Leitura com expoente lixo** (etapa 5, `pdfs`). "72000.00E-20" lido como quase zero:
@@ -171,6 +177,27 @@ parte), 8, 9, 10 (escopo) e 11; medidos e deixados com a causa 3, 4, 6 e 7; vest
    **→ Não feito (custa):** refazer a leitura antiga é chamada paga ao Gemini; o teto do
    mês tem cerca de US$ 2 livres. Medir quantos documentos foram lidos com o pedido
    antigo e estimar antes; candidato para a rodada completa local.
+   **Medido (2026-12-09, `avulsos/fase8/custo_releitura.py`, `custo_rodada_completa.py`):**
+   8.388 das 10.586 linhas publicadas (79%) vêm de 6.545 documentos de pedido antigo
+   (viatura 7.737, não letal 634); no recorte das ativas há 16.938 documentos de pedido
+   antigo legíveis (4.477 atas, 12.461 contratos). Custo real dos lotes recolhidos: US$
+   20,11 por 9.415 arquivos (US$ 0,0021 por arquivo). Reler os 6.545: cerca de US$ 14
+   (até ~20 com blocos); o recorte inteiro, cerca de US$ 36. Proposta: teste de 300
+   documentos (~US$ 0,65) para medir quantos preços mudam antes de reler tudo.
+   **Teste feito (Diego: "sim"; `avulsos/fase8/releitura_teste.py`, foto e mudanças em
+   `data/export/fase8/releitura/`):** 300 documentos sorteados (md5) entre os 6.567 de
+   pedido antigo atrás de linha publicada; 381 linhas ligadas a eles, 736 nas 293 compras.
+   Enviados só eles (rodadas `etapa:pdfs` próprias), 297 relidos, 3 falharam (leitura
+   antiga fica); US$ 0,53 real (estimado 0,55). Depois de `casar`, `codificar`,
+   `publicar`: **preço mudou 0, quantidade 0, linha nova 0**; fornecedor do documento
+   achado em mais 12 (perdido em 2); 4 linhas **saíram**: o pedido novo separa marca e
+   modelo da descrição ("VTP VAN EXECUTIVA DUCATO MINIBUS LUXO" → "VTP VAN EXECUTIVA" +
+   marca), e a decisão do pacote (`rework`, chave com o texto da linha do PDF) se perde; a
+   linha cai na decisão vaga ("veículo transporte sem tipo") e fica `fora_escopo`. Os 4
+   documentos voltaram à leitura antiga (`restaura_leitura.py`, com `reread_failed` para
+   não voltarem ao Gemini): 736 → 736. **Conclusão:** reler os 6.545 não paga (~US$ 14
+   para quase nada no que está publicado, e perde decisão revisada presa ao texto). Só
+   vale reler documento que o conferidor reprova (o `reread` que já existe).
 4. **Fornecedor ausente impede a ligação** (etapa 6): preços bons de fora (F049, F063,
    F094); 20 de 100 `nao_casou` sem documento (`fornecedor_ausente`).
    **→ Causa achada, regra não mudada:** em F049/F094 o fornecedor não está ausente: a ata
@@ -207,6 +234,19 @@ parte), 8, 9, 10 (escopo) e 11; medidos e deixados com a causa 3, 4, 6 e 7; vest
    caminho sem custo é o conferidor de código ganhar atributos por categoria (peso do
    drone, memória do notebook) e a escolha da descrição entre PDF e PNCP (pendente da
    fase 6). Trabalho de regra por categoria, para a rodada completa local.
+   **→ Feito em parte (2026-12-09, sem custo):** atributos novos no conferidor
+   (`code_rules`): `peso`, `motores`, `asa` no drone; `alcance` e `efeito` no não letal;
+   `blocked_codes = [112232]` ("projétil pneumático" como código proposto); tipo
+   `municao_40mm` com a classe 16698 (genérico da munição de 30 a 75 mm);
+   `espargidor_gel_espuma` com `unless` de calibre 37/40 mm (cartucho de espuma 40/46 mm
+   era lido como espargidor). Testes em `test_code_rules.py`. Medido antes de gravar
+   (`efeito_conferidor.py`, regra nova × antiga nas linhas publicadas): 54 linhas mudam de
+   código (drone 44, não letal 10); entre as já julgadas, 19 eram `atributo_contraditorio`
+   ou `classe_errada` (agora genérico) e 4 eram `ok` no drone (Mavic 3 com código de
+   1.430 g, uma descrição que começa pela bateria). Recusado no caminho: "código citado na
+   descrição salva o código" (14 linhas de viatura citavam código contraditório). Drone
+   publicado com código do conferidor: 0 → 44. Notebook (equip_ti) não mexido: a
+   categoria não está ativa.
 8. **Escopo da câmera corporal (ativa, 44%)** (etapa 3 e arquivo da categoria): câmera
    CFTV/domo e locação entram. Decisão: pausar a categoria ou corrigir o escopo antes.
    **→ Feito:** `[exclusion] contains` com CFTV, domo, PTZ, bullet, HDCVI, câmera de

@@ -85,8 +85,11 @@ classes = [
 ]
 # Fase 6 do plano: o que o conferidor de codigo compara entre a descricao e o item do
 # catalogo (`code_rules.ATTRIBUTES`). Contradicao derruba o codigo para o generico.
-attributes = ["tipo", "calibre", "agente", "forma", "ativo_inerte", "capacidade"]
+attributes = ["tipo", "calibre", "agente", "forma", "ativo_inerte", "capacidade", "efeito", "alcance"]
 comparison_fallback = "nao_letal_outro"
+# Fase 8: "PROJETIL NAO LETAL, NOME: PROJETIL PNEUMATICO" saia como codigo proposto de
+# 37/40 mm e de cartucho de choque. Continua sendo o generico da classe (calibre 12).
+blocked_codes = [112232]
 
 # Tipos de comparacao (ver `viatura.toml`). Validados pelo Diego em 2026-12-08.
 [[comparison_types]]
@@ -106,6 +109,8 @@ name = "espargidor_gel_espuma"
 label = "Espargidor de gel ou espuma"
 group = "espargidor"
 pattern = '(espargidor|spray|agente pimenta|\yoc\y).{0,120}\y(gel|espuma)\y|\y(gel|espuma)\y.{0,60}(pimenta|\yoc\y|lacrimog)'
+# fase 8: "cartucho de espuma lacrimogenea 40/46 mm" e municao, nao espargidor
+unless = '\y(37|38|40)\y ?(/ ?(40|46)|x ?46)? ?mm'
 
 [[comparison_types]]
 name = "espargidor"
@@ -144,6 +149,8 @@ name = "municao_40mm"
 label = "Munição não letal 37, 38 ou 40 mm"
 group = "municao"
 pattern = '(projet|cartucho|municao|carga).{0,200}\y(37|38|40)\y.{0,12}mm|\y(37|38|40)\y.{0,12}mm.{0,200}(projet|cartucho|municao)'
+# fase 8: o generico do tipo e o da municao de 30 a 75 mm (o "projetil pneumatico" saiu)
+classes = [16698]
 
 [[comparison_types]]
 name = "municao_calibre_12"

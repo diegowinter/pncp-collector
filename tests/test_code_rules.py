@@ -104,6 +104,56 @@ def test_nao_letal_agente_e_forma():
     assert code_rules.check_code("Espargidor de agente pimenta, spray, 50 g", SPRAY_OC, NAO_LETAL) == []
 
 
+DRONE = category_files.code_rules_for(category_files.load()["drone_rpas"], 2026)
+DRONE_1200 = CatalogItem(482665, 16741, "AERONAVES TELEGUIADAS", "AERONAVES TELEGUIADAS, TIPO: AERONAVE REMOTAMENTE PILOTADA (DRONE) , QUANTIDADE MOTORES: 4 MOTORES , TAMANHO DIAGONAL: 400 MM, PESO MÁXIMO: 1.200 G, VELOCIDADE ASCENSÃO VERTICAL: 8 M/S")
+DRONE_180KG = CatalogItem(631114, 16741, "veículos teleguiados", "veículos teleguiados, TIPO: AERONAVE REMOTAMENTE PILOTADA (DRONE) , QUANTIDADE MOTORES: 8 MOTORES , TAMANHO DIAGONAL: 3.895 MM, PESO MÁXIMO: 180 KG")
+DRONE_ASA_FIXA = CatalogItem(606253, 16741, "AERONAVES TELEGUIADAS", "AERONAVES TELEGUIADAS, TIPO: AERONAVE REMOTAMENTE PILOTADA (DRONE ASA FIXA) , QUANTIDADE MOTORES: 01 , TAMANHO DIAGONAL: 120 CM, PESO MÁXIMO: 4 KG")
+DARDO_45 = CatalogItem(604547, 11255, "PROJÉTIL NÃO LETAL", "PROJÉTIL NÃO LETAL, TIPO: CARTUCHO DE LANÇAMENTO DE DARDOS (MSK 100) , MATERIAL: POLIMERO DE ALTA RESISTÊNCIA , PESO: 51,6 G, ALCANCE: 4,5 M")
+GRANADA_MORAL = CatalogItem(304599, 8079, "GRANADA", "GRANADA, MATERIAL CORPO: BORRACHA , TIPO: EFEITO MORAL , FORMATO: CILÍNDRICA , ACIONAMENTO: MANUAL")
+PNEUMATICO = CatalogItem(112232, 11255, "PROJÉTIL NÃO LETAL", "PROJÉTIL NÃO LETAL, NOME: PROJETIL PNEUMATICO")
+MUNICAO_30_75 = CatalogItem(191310, 16698, "MUNIÇÃO DE CALIBRE ACIMA DE 30 MM ATÉ 75 MM", "MUNIÇÃO DE CALIBRE ACIMA DE 30 MM ATÉ 75 MM, NOME: MUNIÇÃO DE CALIBRE ACIMA DE 30 MM ATÉ 75 MM")
+
+
+def test_drone_peso_motores_e_asa():
+    # fase 8: drone de 250 g com codigo de 1.200 g, 180 kg ou asa fixa
+    assert code_rules.check_code("Drone asa rotativa (quadricóptero), peso bruto máximo aeronave de 250g", DRONE_1200, DRONE) == ["peso"]
+    assert code_rules.check_code("DRONE (QUADRICOPTERO) PESO BRUTO MAXIMO DE 250G", DRONE_180KG, DRONE) == ["peso", "motores"]
+    assert code_rules.check_code("Aeronave remotamente pilotada (drone), categoria leve, peso inferior a 250 g", DRONE_1200, DRONE) == ["peso"]
+    assert code_rules.check_code("Kit ARP, bateria padrão de modo a não exceder os 249g de peso de decolagem", DRONE_1200, DRONE) == ["peso"]
+    assert code_rules.check_code("Aeronave DJI Matrice 4T, tipo multirotor de quatro hélices", DRONE_ASA_FIXA, DRONE) == ["asa"]
+    # peso perto, quem nao diz nada, e o mesmo numero de motores passam
+    assert code_rules.check_code("Drone quadricóptero, peso máximo de decolagem 1.050 g", DRONE_1200, DRONE) == []
+    assert code_rules.check_code("Drone com câmera 4K e 3 baterias", DRONE_180KG, DRONE) == []
+    assert code_rules.check_code("Aeronave dobrável, peso superior a 250g, câmeras duplas", DRONE_1200, DRONE) == []
+    assert code_rules.item_claims(DRONE_ASA_FIXA.description, DRONE.names) == {"peso": {4000.0}, "motores": {1}, "asa": {"fixa"}}
+
+
+def test_nao_letal_alcance_efeito_e_generico_bloqueado():
+    assert code_rules.check_code("CARTUCHO DE LANÇAMENTO DE DARDOS ENERGIZADOS 6M – MSK 106", DARDO_45, NAO_LETAL) == ["alcance"]
+    assert code_rules.check_code("Cartucho para lançador de dardo de choque; alcance: 4,5 metros", DARDO_45, NAO_LETAL) == []
+    assert code_rules.check_code("Espargidor de agente pimenta, spray, alcance de 3 a 5 metros", SPRAY_OC, NAO_LETAL) == []
+    assert code_rules.check_code("Espargidor de agente pimenta, spray, alcance: 2m a 3m", SPRAY_OC, NAO_LETAL) == ["alcance"]
+    assert code_rules.ATTRIBUTES["alcance"].extract("alcance: 150 m 20 m a 45 comprimento") == {(150.0, 150.0)}
+    assert code_rules.ATTRIBUTES["alcance"].extract("alcance: 20m a 50m tempo") == {(20.0, 50.0)}
+    assert code_rules.ATTRIBUTES["alcance"].extract("projetil longo alcance lacrimogeneo cal. 37/40mm") == frozenset()
+    assert code_rules.ATTRIBUTES["alcance"].extract("alcance efetivo: ate 10 metros") == frozenset()
+    assert code_rules.check_code("Granada fumígena colorida azul", GRANADA_MORAL, NAO_LETAL) == ["tipo", "efeito"]
+    assert code_rules.check_code("Granada lacrimogênea CS", GRANADA_MORAL, NAO_LETAL)[-1:] == ["efeito"]
+    assert code_rules.check_code("Granada outdoor efeito moral GL-304", GRANADA_MORAL, NAO_LETAL) == []
+    # o "projetil pneumatico" nao vale como codigo proposto; a municao 37/40 cai no generico
+    # da municao de 30 a 75 mm; o calibre 12, sem classe no tipo, no da classe
+    family = Family([DARDO_45, PNEUMATICO, MUNICAO_30_75, GRANADA_MORAL], NAO_LETAL)
+    choice = family.choose("GL-202 Projétil Cal. 37/40mm de longo alcance com carga lacrimogênea", PNEUMATICO.code)
+    assert (choice.how, choice.item.code, choice.kind) == (GENERIC, MUNICAO_30_75.code, "municao_40mm")
+    assert family.choose("Cartucho calibre 12 com projétil de borracha", PNEUMATICO.code).item.code == PNEUMATICO.code
+    # a compra que cita o codigo nao o salva: medido na fase 8, o comprador cita codigo
+    # que contradiz a propria descricao (cabine simples citado, cabine dupla descrita)
+    cited = family.choose("GRANADA LUZ E SOM – OUTDOOR CATMAT: 304599 SIADES: 0281544", GRANADA_MORAL.code)
+    assert cited.how != KEPT and "efeito" in cited.dropped
+    kind = code_rules.comparison_type(["NT-907/CS (Cartucho de Espuma Lacrimogênea - 40/46mm)"], None, NAO_LETAL.types, NAO_LETAL.fallback)
+    assert kind == "municao_40mm"
+
+
 def test_trava_da_enriquecida():
     source = ["RENAULT DUSTER INTENSE MT 1.6 2025/2026", "Veículo utilitário"]
     assert code_rules.invented(source, "Utilitário esportivo (SUV), motor 1.6, ano/modelo 2025/2026", VIATURA) == ["tipo"]
