@@ -272,6 +272,19 @@ parte), 8, 9, 10 (escopo) e 11; medidos e deixados com a causa 3, 4, 6 e 7; vest
     nos pilotos se mede quando eles rodarem de novo (as 11 não estão ativas).
     **Vestuário não mexido:** a lista de famílias da categoria deixa de fora farda, bota e
     boné, e 174 preços caem em documento ilegível; pede redefinir a categoria.
+    **→ Vestuário redefinido (Diego, 2026-12-09: "sim", farda, bota e boné entram):** o
+    `criterion.includes` cita camisa, gandola, calça, jaqueta, bota/botina, boné/boina/
+    chapéu, meia, cinto e luva da farda; `[catalog].classes` ganhou 25 classes (as em que
+    o piloto pôs a farda e que davam `classe do catalogo de outra familia`:
+    `avulsos/fase8/vestuario_decisoes.py`, `vestuario_classes.py`); CSV de origem
+    acompanha (`csv_classes.py`); 9 tipos de comparação novos (camisa, calça, jaqueta,
+    conjunto, bota, boné, meia, cinto, luva). O uniforme civil continua barrado pelo
+    `[scope.context]`. **Falta, para valer no piloto:** as 67 descrições do piloto com
+    decisão automática `fora` por "outra família" em classe que agora é da categoria
+    (`description_decisions`, `decided_by = catalogo_automatico`) não são refeitas
+    sozinhas (`codificar` só decide descrição sem decisão): apagar essas decisões e rodar
+    o piloto de novo (sem custo de PDF; centavos no `codificar`). Os 174 preços em
+    documento ilegível não mudam.
 11. **Custo da rodada derrubada fora do teto** (registro da rodada, etapa 1): o lote
     enviado antes da queda (~US$ 0,80) não entra em `spent_usd`. Gravar o custo a cada
     lote enviado.

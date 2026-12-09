@@ -4,7 +4,7 @@ order = 11                # posicao na lista que o rotulador le; `outros` por ul
 cover_group = "vestuario_operacional"
 
 [criterion]
-includes = "Vestuario e equipamento individual textil de uso operacional de forca de seguranca (policia, guarda municipal, bombeiros, defesa civil, transito, forcas armadas): capa ou porta-colete, colete tatico SEM mencao balistica, farda ou fardamento operacional, gandola, calca tatica, coturno ou bota tatica, luva tatica, cinto de guarnicao."
+includes = "Vestuario e equipamento individual textil de uso operacional de forca de seguranca (policia, guarda municipal, bombeiros, defesa civil, transito, forcas armadas): capa ou porta-colete, colete tatico SEM mencao balistica, farda ou fardamento operacional (camisa, gandola, calca, jaqueta, conjunto), coturno, bota ou botina da farda, bone, boina ou chapeu da farda, meia para coturno, luva tatica, cinto de guarnicao ou cinto da farda."
 excludes = "colete balistico (protecao_balistica), capacete (protecao_balistica), uniforme social ou administrativo, uniforme escolar ou de merendeira, gari ou agente de saude, EPI de obra ou de limpeza (botina de seguranca, luva de raspa), vestuario civil, insignia, distintivo, brasao, bordado, tarjeta ou emblema avulso."
 neighbors = []
 
@@ -31,6 +31,34 @@ classes = [
     { tipo = "material", class_code = 1417, confidence = "media" },  # COTURNO
     { tipo = "material", class_code = 14488, confidence = "alta" },  # COTURNO COMBATE INCÊNDIO
     { tipo = "material", class_code = 13407, confidence = "alta" },  # VESTUÁRIO PARA COMBATE
+    # Fase 8 (Diego, 2026-12-09: farda, bota e bone entram). Classes em que o piloto de 100
+    # compras pos a farda da forca de seguranca e que ficavam "de outra familia". O
+    # uniforme civil continua de fora pelo `[scope.context]`. Avaliadas pelo agente.
+    { tipo = "material", class_code = 7289, confidence = "alta" },  # FARDAMENTO / ACESSÓRIO
+    { tipo = "material", class_code = 14086, confidence = "media" },  # CAMISA UNIFORME
+    { tipo = "material", class_code = 16428, confidence = "media" },  # BLUSA UNIFORME
+    { tipo = "material", class_code = 4380, confidence = "media" },  # CAMISETA
+    { tipo = "material", class_code = 14085, confidence = "media" },  # CALÇA
+    { tipo = "material", class_code = 14162, confidence = "media" },  # CALÇA PROFISSIONAL
+    { tipo = "material", class_code = 1395, confidence = "media" },  # CALÇA MASCULINA
+    { tipo = "material", class_code = 1410, confidence = "media" },  # JAQUETA MASCULINA
+    { tipo = "material", class_code = 4687, confidence = "media" },  # CASACO MASCULINO
+    { tipo = "material", class_code = 17983, confidence = "media" },  # UNIFORME PROFISSIONAL
+    { tipo = "material", class_code = 13198, confidence = "media" },  # UNIFORME MASCULINO
+    { tipo = "material", class_code = 16510, confidence = "media" },  # UNIFORME FEMININO
+    { tipo = "material", class_code = 14605, confidence = "media" },  # VESTUÁRIO PROTEÇÃO
+    { tipo = "material", class_code = 13405, confidence = "media" },  # VESTUÁRIO DE SEGURANÇA
+    { tipo = "material", class_code = 1415, confidence = "media" },  # BOTA SEGURANÇA
+    { tipo = "material", class_code = 1419, confidence = "media" },  # BOTINA MASCULINA
+    { tipo = "material", class_code = 1545, confidence = "media" },  # BOTINA FEMININA
+    { tipo = "material", class_code = 14318, confidence = "alta" },  # BONÉ
+    { tipo = "material", class_code = 1393, confidence = "alta" },  # BOINA
+    { tipo = "material", class_code = 4855, confidence = "media" },  # CHAPÉU MASCULINO
+    { tipo = "material", class_code = 9581, confidence = "media" },  # MEIA VESTUÁRIO MASCULINO
+    { tipo = "material", class_code = 5025, confidence = "media" },  # CINTO VESTUÁRIO
+    { tipo = "material", class_code = 5029, confidence = "media" },  # CINTURÃO SEGURANÇA
+    { tipo = "material", class_code = 8974, confidence = "media" },  # LUVA PROTEÇÃO
+    { tipo = "material", class_code = 419, confidence = "media" },  # LUVA DE PROTEÇÃO
 ]
 
 [exclusion]
@@ -76,6 +104,62 @@ classes = [14488]
 name = "vestuario_para_combate"
 label = "Vestuário para combate"
 classes = [13407]
+
+# Fase 8: tipos da farda, do calcado, da cobertura, do cinto, da meia e da luva. O texto
+# decide antes da classe (camisa de farda com codigo de "fardamento" e camisa).
+[[comparison_types]]
+name = "camisa_farda"
+label = "Camisa, gandola ou camiseta de farda"
+pattern = 'gandola|camis|blusa|\ypolo\y'
+classes = [14086, 16428, 4380]
+
+[[comparison_types]]
+name = "calca_farda"
+label = "Calça de farda"
+pattern = '\ycalcas?\y'
+classes = [14085, 14162, 1395]
+
+[[comparison_types]]
+name = "jaqueta_farda"
+label = "Jaqueta ou casaco de farda"
+pattern = 'jaqueta|casaco|japona|anoraque|blusao'
+classes = [1410, 4687]
+
+[[comparison_types]]
+name = "farda_conjunto"
+label = "Farda ou uniforme (conjunto ou não especificado)"
+pattern = 'farda|uniforme|conjunto|macac'
+classes = [7289, 17983, 13198, 16510, 14605, 13405]
+
+[[comparison_types]]
+name = "bota_botina"
+label = "Bota ou botina"
+pattern = '\ybot(a|as|ina|inas)\y'
+classes = [1415, 1419, 1545]
+
+[[comparison_types]]
+name = "bone_boina_chapeu"
+label = "Boné, boina ou chapéu"
+pattern = '\ybone|boina|chapeu'
+classes = [14318, 1393, 4855]
+
+[[comparison_types]]
+name = "meia_farda"
+label = "Meia"
+pattern = '\ymeias?\y'
+classes = [9581]
+
+[[comparison_types]]
+name = "cinto_farda"
+label = "Cinto ou cinturão"
+pattern = 'cinto|cinturao'
+classes = [5025, 5029]
+
+[[comparison_types]]
+name = "luva_tatica"
+label = "Luva"
+pattern = '\yluvas?\y'
+classes = [8974, 419]
 
 [[comparison_types]]
 name = "vestuario_operacional_outro"

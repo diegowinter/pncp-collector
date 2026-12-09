@@ -34,6 +34,8 @@ sim) não mudou nenhum preço publicado: reler todos (~US$ 14) não vale. O cód
 catálogo passou a conferir peso, motores e asa no drone e alcance e efeito no não letal:
 54 linhas trocaram código que contradizia o produto pelo genérico. Antes da rodada
 completa ficam só o fornecedor trocado (26 preços, regra discutível) e o vestuário.
+O vestuário foi redefinido (sua resposta: farda, bota e boné entram); falta refazer o
+teste dele.
 Rodar as 11 categorias novas custaria cerca de US$ 440 (TI sozinha, US$ 344).
 **Fase 7** (2026-12-08): pronta, falta a conferência final. Uma categoria nova agora
 entra por seis comandos, sem programar: criar, rotular, treinar, catálogo, teste (200
@@ -311,6 +313,11 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
 - Gasto da sessão: US$ 0,53 (releitura). Mês: cerca de US$ 34,9 de 36.
 - Pendências: fornecedor trocado (26 preços), vestuário (redefinir), notebook/equip_ti
   (só se a categoria for ativada), o lote do `codificar` (recolhe no próximo `atualizar`).
+- Diego: "sim", farda, bota e boné entram no vestuário. Feito em
+  `vestuario_operacional.toml` (critério, 25 classes, 9 tipos; detalhe no item 10 do
+  arquivo da fase); `docs/catalogo_classes_categorias.csv` acompanha. Testes 497. Falta
+  apagar as 67 decisões automáticas `fora` por "outra família" do piloto e rodar o
+  piloto de novo (perguntado ao Diego).
 
 ### 2026-12-09, fase 8, sessão 2, correções da lista
 - Diego, pergunta 7: "misto" (achar a causa e corrigir o que der ainda na fase 8) e "sim"
