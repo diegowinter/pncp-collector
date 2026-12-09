@@ -78,3 +78,14 @@ def test_preco_corrigido_pelo_pdf_tambem_e_mudanca():
     v = VERDICTS[2]
     assert b_report([v], {v.key: row(3, warnings=["unitario_corrigido_pelo_pdf"])}).changed == 1
     assert b_report([v], {v.key: row(3, warnings=["sem_uf"])}).kept == 1
+
+
+def test_linha_de_b_que_mudou_sai_de_a_conferir_quando_ha_veredito_novo():
+    from pncp_collector.measure import still_to_check
+
+    published = {v.key: row(v.key[1]) for v in VERDICTS}
+    published[("compra", 2, 1)] = row(2, extracted_index=99)  # outra linha do PDF
+    published[("compra", 3, 1)] = row(3, documento_id="outro")  # outro documento
+    del published[("compra", 4, 1)]  # saiu: nao conta como mudada
+    assert still_to_check(VERDICTS, published, set()) == (2, 2)
+    assert still_to_check(VERDICTS, published, {("compra", 2, 1)}) == (2, 1)

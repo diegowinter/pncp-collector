@@ -1032,12 +1032,15 @@ def medir() -> None:
         GOALS,
         MATCH_BASELINE,
         MATCH_GOALS,
+        A2_GOALS,
         code_measures,
         collect,
         collection_report,
         extraction_measures,
+        final_check,
         match_measures,
         scope_measures,
+        still_to_check,
     )
     from .publish import load_families, load_targets
     from .stages import build_scope
@@ -1052,6 +1055,7 @@ def medir() -> None:
         escopo = scope_measures(repo, targets, category_files.load(), scope.categories, scope.min_interest)
         casamento = match_measures(repo, category_files.price_bands())
         codigo = code_measures(repo, load_families(repo, category_files.load(), scope.categories, date.today().year))
+        final = final_check(repo)
     report = data["b"]
     rates = report.rates
     source_b = f"auditoria B, {report.kept} de {report.total} linhas (com peso)"
@@ -1104,6 +1108,38 @@ def medir() -> None:
     )
     console.print(table)
 
+    if final["b2_new"] or final["a2_docs"]:
+        b2 = final["b2_rates"]
+        source = f"B2: {final['b2_new']} linhas novas sorteadas da publicacao de agora (com peso)"
+        table = Table(title="Conferencia final (fase 8): a publicacao de agora")
+        for column, justify in (("Medida", "left"), ("Partida", "right"), ("Agora", "right"), ("Meta", "right"), ("De onde vem", "left")):
+            table.add_column(column, justify=justify)
+        table.add_row("Linhas entregues sem nenhum apontamento", _percent(BASELINE["sem_apontamento"]), _percent(b2.get("sem_apontamento")), _percent(GOALS["sem_apontamento"]), source + "; enriquecida vazia conta")
+        table.add_row(
+            "Linhas certas em escopo, casamento e preco",
+            _percent(BASELINE["essencial_ok"]),
+            f"{_percent(b2.get('essencial_ok'))} (sem peso: {_percent(b2.get('essencial_ok_bruto'))})",
+            _percent(GOALS["essencial_ok"]),
+            source,
+        )
+        table.add_row("Preco errado na entrega", _percent(BASELINE["preco_errado"]), _percent(b2.get("preco_errado")), _percent(GOALS["preco_errado"]), source)
+        table.add_row("Codigo com atributo contraditorio", _percent(BASELINE["codigo_contraditorio"]), _percent(b2.get("codigo_contraditorio")), _percent(GOALS["codigo_contraditorio"]), source)
+        table.add_row(
+            "Documentos com erro de item (curtos + longos)",
+            "9 de 48",
+            f"{_percent(final['a2_error_percent'])} ({final['a2_with_error']} de {final['a2_docs']})",
+            f"ate {_percent(A2_GOALS['docs_com_erro'])}",
+            "A2: faltando + inventados + valor + qtd",
+        )
+        table.add_row(
+            "Itens faltando em documento longo",
+            "nao medido",
+            f"{_percent(final['a2_missing_percent'])} ({final['a2_long_missing']} de {final['a2_long_items']})",
+            f"ate {_percent(A2_GOALS['faltando_longos'])}",
+            "A2, estrato longo",
+        )
+        console.print(table)
+
     table = Table(title="Apoio")
     table.add_column("Medida")
     table.add_column("Partida", justify="right")
@@ -1111,7 +1147,8 @@ def medir() -> None:
     table.add_row("Linhas na tabela de exportacao", f"{_count(BASELINE['entregues'])}", f"{_count(data['published'])}")
     table.add_row("Casamento errado", _percent(BASELINE["casamento_errado"]), _percent(rates["casamento_errado"]))
     table.add_row("Casamento sem base", _percent(BASELINE["casamento_sem_base"]), _percent(rates["casamento_sem_base"]))
-    table.add_row("Linhas da auditoria B que mudaram (a conferir)", "0", f"{_count(report.changed)}")
+    changed, pending = still_to_check(data["verdicts"], data["published_map"], final["b2_rejudged"])
+    table.add_row("Linhas da auditoria B que mudaram (a conferir)", "0", f"{_count(pending)} (de {_count(changed)}; as outras foram conferidas de novo em B2)")
     table.add_row("Linhas da auditoria B que sairam, com apontamento", "0", f"{_count(report.removed_with_issue)}")
     table.add_row(
         "Linhas certas que sairam da publicacao", "0", f"{_count(report.removed_right)} de {_count(report.essential_right)}"

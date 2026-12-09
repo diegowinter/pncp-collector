@@ -15,6 +15,8 @@ patterns = [
 ]
 
 [catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+comparison_fallback = "bicicleta"
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
 classes = [
@@ -42,3 +44,9 @@ requires = 'polici|guardas? (civil|civis|municipa)|\ygcm\y|seguranca publica|def
 # Bicicleta infantil ou de premio aparece em compra que fala de transito e de guarda
 # ("escolinha de transito da Guarda Municipal"): o tamanho do aro denuncia.
 outro = 'aro ?(12|14|16|20|24)\y|infantil|roda lateral|geradora de energia'
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "bicicleta"
+label = "Bicicleta"

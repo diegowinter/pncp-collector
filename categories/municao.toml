@@ -20,6 +20,9 @@ patterns = [
 ]
 
 [catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+attributes = ["calibre"]
+comparison_fallback = "municao_outro"
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
 classes = [
@@ -42,3 +45,39 @@ nature = "aquisicao"
 # "Projetil Municao Arma Fogo" do catalogo e usado para a municao completa e passa),
 # carregador, cartucheira. "Projetil nao letal" continua passando.
 peca = '(projet(il|eis) \.?\d|carregador(es)?\y|cartucheiras?\y|estojos?\y|espoletas?\y)'
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "municao_arma_de_fogo_empunhavel_medio_porte"
+label = "Munição arma de fogo empunhável - médio porte"
+classes = [10020]
+
+[[comparison_types]]
+name = "municao_arma_de_fogo_empunhavel_pequeno_porte"
+label = "Munição arma de fogo empunhável - pequeno porte"
+classes = [10021]
+
+[[comparison_types]]
+name = "municao_de_calibre_acima_de_30_mm_ate_75_mm"
+label = "Munição de calibre acima de 30 mm até 75 mm"
+classes = [16698]
+
+[[comparison_types]]
+name = "municao_de_calibre_acima_de_75_mm"
+label = "Munição de calibre acima de 75 mm"
+classes = [16697]
+
+[[comparison_types]]
+name = "municao_treinamento"
+label = "Munição treinamento"
+classes = [15401]
+
+[[comparison_types]]
+name = "projetil_nao_letal"
+label = "Projétil não letal"
+classes = [11255]
+
+[[comparison_types]]
+name = "municao_outro"
+label = "Outro"

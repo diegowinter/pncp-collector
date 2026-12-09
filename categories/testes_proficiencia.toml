@@ -15,3 +15,33 @@ patterns = [
 
 [scope]
 nature = "servico"
+
+[catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+classes = [
+    { tipo = "servico", class_code = 8356, confidence = "proposta" },  # SERVIÇOS DE ENSAIO E ANÁLISES TÉCNICAS
+    { tipo = "servico", class_code = 9311, confidence = "proposta" },  # SERVIÇOS HOSPITALARES
+    { tipo = "servico", class_code = 872, confidence = "proposta" },  # SERVIÇOS DE REPARO DE OUTROS BENS
+]
+comparison_fallback = "testes_proficiencia_outro"
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "servicos_de_ensaio_e_analises_tecnicas"
+label = "Serviços de ensaio e análises técnicas"
+classes = [8356]
+
+[[comparison_types]]
+name = "servicos_hospitalares"
+label = "Serviços hospitalares"
+classes = [9311]
+
+[[comparison_types]]
+name = "servicos_de_reparo_de_outros_bens"
+label = "Serviços de reparo de outros bens"
+classes = [872]
+
+[[comparison_types]]
+name = "testes_proficiencia_outro"
+label = "Outro"

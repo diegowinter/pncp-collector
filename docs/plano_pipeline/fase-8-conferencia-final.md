@@ -10,6 +10,14 @@ correções, cada uma com a etapa responsável. Custo: a rodada completa tem est
 antes de gastar; a conferência por ajudantes não gasta na conta do Gemini.
 De você: conferir 100 linhas da categoria de teste e, se quiser, reler 50 linhas já
 conferidas, para sabermos quanto os ajudantes erram.
+**A seu pedido (2026-12-08):** as 11 categorias que nunca rodaram também passam por um
+teste de 100 compras cada, conferido pelos ajudantes, sem ativar. Teto do mês: US$ 36.
+**Situação (2026-12-09): tudo medido; esperando sua decisão sobre a lista de correções
+(pergunta 7 do painel).** Bateram: rodada repetida sem mudança nem gasto, retomada depois
+de queda sem pagar duas vezes, nenhum item perdido em PDF longo, drone ativado (91%). Não
+bateram: linhas certas 88,5% (meta 97%), preço errado 1%, código contraditório 11%,
+documentos com erro de leitura 12,5%, preços bons de fora 11%. A lista de 11 correções
+está abaixo, com a etapa de cada uma.
 
 ## Para começar (agente)
 
@@ -89,6 +97,12 @@ fase seguinte ainda ia mudar (o código da fase 6 muda quase toda linha publicad
 8. **Categoria de teste da fase 7.** As 100 linhas do piloto conferidas pelo Diego (CSV,
    uma a uma) e carregadas em `audit_verdicts`; se der 90% ou mais em escopo, casamento
    e preço, `ativar` e a carga dela, com custo estimado antes.
+8b. **As 11 categorias que nunca rodaram (decisão do Diego, 2026-12-08).** Cada uma passa
+   por `categoria <nome> catalogo` e `piloto --compras 100` (amostra, não a carga), e as
+   linhas do piloto são conferidas por subagente (`piloto --ler`). Não se ativa nenhuma
+   aqui: a carga delas continua na fase 9; o que a conferência achar entra na lista de
+   correções. Teto do mês subiu para US$ 36 para caber (estimativa da fase: cerca de
+   US$ 21).
 9. **Erro do revisor (opcional, decisão do Diego).** 50 linhas de `B2` relidas pelo
    Diego, para medir quanto o veredito do subagente difere do de uma pessoa. Sem isso,
    as taxas continuam sendo "comparação antes e depois", como diz o `GABARITO.md`.
@@ -99,6 +113,68 @@ fase seguinte ainda ia mudar (o código da fase 6 muda quase toda linha publicad
     responsável, exemplos (chaves das linhas) e o tamanho do problema. A correção é feita
     na etapa (arquivo da fase de origem), medida de novo pela medição curta e, se mexer
     em linha publicada, por uma conferência nova só das linhas que mudaram (`B3`).
+
+## Quadro final das metas (2026-12-09)
+
+Fonte: `medir` (`data/export/fase8/medir_depois.log`, tabela "Conferência final"), `B2`
+(300 linhas novas sorteadas da publicação de agora, com peso), `A2` (88 PDFs), amostra
+dos preços de fora (150) e pilotos conferidos por subagente.
+
+| Medida | Partida | Confirmado | Meta | Bateu? |
+|---|---|---|---|---|
+| Linhas certas em escopo, casamento e preço | 94,1% | 88,5% (viatura 89,7%) | 97% | não |
+| Linhas sem nenhum apontamento | 67,1% | 33,7% | 85% | não (enriquecida vazia conta) |
+| Preço errado na entrega | 3,4% | 1,0% | 0,5% | não |
+| Código com atributo contraditório | 19,0% | 11,0% | 5% | não |
+| Documentos com erro de item | 9 de 48 | 11 de 88 (12,5%); 1 vu errado em 637 itens | 1 em 20 | não |
+| Itens faltando em documento longo | não medido | 0 de 89 | 2% | sim |
+| Preços bons entre os de fora | não medido | 17 de 150 (11,3%) | até 5% | não → correção |
+| Rodada repetida | - | 5 tabelas iguais, US$ 0,00 | nenhuma mudança | sim |
+| Interrupção (coleta e paga) | - | retomou da página; 0 de 440 reenviados | sem reenvio | sim, com defeito no registro do custo |
+| Linhas de B "a conferir" | 66 | 0 (73 rejulgadas em B2) | 0 | sim |
+| Piloto da categoria de teste | - | drone 91% (ativado) | 90% | sim |
+| Atas perdidas em 30 dias | 0 de 12.577 (3 dias) | ver diário (medição em curso) | < 0,5% | - |
+
+## Lista de correções (entrega 11)
+
+Cada item: etapa responsável, exemplos e tamanho. Detalhe no diário do `ESTADO.md`
+(2026-12-08, fase 8) e nos arquivos de `data/export/fase8/`.
+
+1. **Leitura com expoente lixo** (etapa 5, `pdfs`). "72000.00E-20" lido como quase zero:
+   126 itens em 43 documentos. **Código corrigido** (`file_rules._json_float`, teste);
+   falta reprocessar as 43 respostas guardadas (sem custo).
+2. **Valor lido 100 vezes menor** (etapa 5): "148.000,00" como 1.480 (F051, F133, F138).
+   Com regra forte, `virgula_deslocada` deveria publicar o do PNCP com aviso (etapa 6,
+   `match_rules.grade`): 8 ligações, 4 preços.
+3. **Leitura antiga não refeita** (etapa 5): documentos lidos antes do pedido da fase 4
+   continuam com o erro (A1-1, A4-5, A5-1, A6-4); documento que não é ata/contrato
+   devolve item sem preço (A2L-40, A4-5); fornecedor do documento ausente em 9 de 88.
+4. **Fornecedor ausente impede a ligação** (etapa 6): preços bons de fora (F049, F063,
+   F094); 20 de 100 `nao_casou` sem documento (`fornecedor_ausente`).
+5. **Total do lote como unitário no PNCP** (etapa 6): F088, F111, F115 (corrigível pelo
+   PDF); B2 ~1% de preço errado é desse tipo; munição por milheiro; rádio por par.
+6. **Linha irmã** (etapa 6): drone pesado do PNCP ligado ao Mavic/Mini do PDF, granada de
+   efeito moral à fumígena/lacrimogênea, colete masculino ao feminino (B2: casamento
+   errado 17% no drone e 10,5% no não letal; piloto de proteção balística).
+7. **Código do catálogo** (etapa 7): genérico com item melhor no catálogo (~15 por 60
+   linhas), drone de 250 g com código de 1.430 g, notebook comum com código de 64 GB, PC
+   novo com código antigo (equip_ti ~55 de 100 contraditórios).
+8. **Escopo da câmera corporal (ativa, 44%)** (etapa 3 e arquivo da categoria): câmera
+   CFTV/domo e locação entram. Decisão: pausar a categoria ou corrigir o escopo antes.
+9. **Categorias de serviço** (etapa 7 e arquivos): o próprio serviço retido como
+   `fora_escopo:servico` (natureza da categoria `servico` não aceita); vigilância por
+   posto, cursos, terapia entram; preço mensal. Pilotos entre 25% e 48%.
+10. **Outras categorias novas** (arquivos de categoria, etapas 3 e 6): paintball/airsoft
+    em munição, pistola de biópsia em arma de fogo, capacete de moto em proteção
+    balística, bicicleta de passeio, Mikrotik em comunicação; vestuário com 174 preços em
+    documento ilegível e 12 publicadas de 600.
+11. **Custo da rodada derrubada fora do teto** (registro da rodada, etapa 1): o lote
+    enviado antes da queda (~US$ 0,80) não entra em `spent_usd`. Gravar o custo a cada
+    lote enviado.
+
+Medidas que dependem de decisão, não de correção: "sem apontamento" conta a descrição
+enriquecida vazia, que as linhas automáticas não têm (a meta de 85% pede gerar
+enriquecida para elas, com custo, ou tirar a enriquecida da conta).
 
 ## Metas
 

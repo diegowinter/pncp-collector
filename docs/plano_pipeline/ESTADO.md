@@ -5,7 +5,22 @@ a memória técnica das sessões.
 
 ## 1. Painel do Diego
 
-**Hoje:** fase 7 pronta, falta a conferência final (2026-12-08). Uma categoria nova agora
+**Hoje:** fase 8 (conferência final) com tudo medido, esperando a sua decisão sobre a
+lista de correções (2026-12-09). Rodei o sistema do começo ao fim nas 4 categorias
+ligadas (viatura, não letal, câmera corporal e drone, que você ligou), testei 100 compras
+de cada uma das 11 que nunca tinham rodado e os ajudantes conferiram, uma a uma, cerca
+de 1.500 linhas e 88 PDFs. **O que bateu:** rodar de novo não muda nada nem gasta nada;
+derrubar o sistema no meio e rodar de novo retoma sem pagar duas vezes; nenhum item some
+na leitura de PDF longo. **O que não bateu:** das linhas publicadas hoje, 88,5% estão
+certas em escopo, ligação ao PDF e preço (meta 97%); preço errado 1% (meta 0,5%); código
+do catálogo contraditório 11% (meta 5%); 1 documento em 8 tem algum erro de leitura (meta
+1 em 20), embora só 1 preço unitário em 637 estivesse errado; e de cada 100 preços que
+ficaram de fora, 11 eram bons. A câmera corporal, que está ligada, só tem 44% das linhas
+certas. Das 11 categorias novas, só equipamento de TI passou de 90%; as de serviço ficaram
+entre 25% e 48%. Tudo isso está na lista de correções, com a etapa responsável. Gasto da
+fase: cerca de US$ 21 (estimado 21); teto do dia e do mês em US$ 36.
+**Preciso de você:** decidir o que fazer com a lista de correções (pergunta 7).
+**Fase 7** (2026-12-08): pronta, falta a conferência final. Uma categoria nova agora
 entra por seis comandos, sem programar: criar, rotular, treinar, catálogo, teste (200
 compras) e ativar. O `status` mostra em que passo cada uma está. **A câmera corporal** foi
 refeita pelos comandos: continua com as mesmas 16 linhas e ganhou 2 (de 6 PDFs novos),
@@ -133,13 +148,13 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 |---|---|---|
 | 0 | Casa arrumada | pronta |
 | 1 | Um comando roda tudo, do começo à tabela final | pronta. A parte paga já rodou de verdade (envio e recolhimento); falta só recolher o último lote enviado |
-| 2 | Baixa só o que é novo no PNCP | pronta, falta conferência final. Atraso recuperado em 2026-12-06 |
-| 3 | Para de confundir compra com seguro, locação e peça | pronta, falta conferência final. Não letal (79%, meta 90%) e PDFs evitados (35%, meta 40%) ficaram abaixo |
-| 4 | Leitura dos PDFs conferida | pronta, falta conferência final. A releitura enviada em 08/12 volta em até 24 h; atas sem fornecedor ficam em cerca de 95 (meta menos de 50) |
-| 5 | Ligação com o documento e preço conferidos | pronta, falta conferência final. As três metas de erro melhoraram sem chegar ao alvo; 11 linhas certas saíram (1,7%, limite 1%) |
-| 6 | Código do catálogo e descrição sem trabalho manual | pronta com ressalva, falta conferência final. Feito: conferidor do código, código genérico com aviso, tipo de comparação (lista validada), trava da enriquecida. Modelo pago para escolher código: medido e recusado. Ressalva: a escolha da descrição entre PDF e PNCP e a atualização do catálogo ficaram para a fase final; código contraditório em 7,7% (meta 5%) |
-| 7 | Categoria nova por comando | pronta, falta conferência final. Câmera refeita pelos comandos (16 linhas mantidas, 2 novas); drone com teste fechado (96 linhas, US$ 1,90), esperando a conferência das linhas para ativar. Previsão curta medida e recusada |
-| 8 | Conferência final: roda tudo e confere com calma; confirma as metas | não começou |
+| 2 | Baixa só o que é novo no PNCP | pronta. Retomada depois de queda conferida ao vivo (fase 8); atas perdidas em 30 dias: ver diário da fase 8 |
+| 3 | Para de confundir compra com seguro, locação e peça | pronta com ressalva: câmera corporal com CFTV e locação (44% certas); categorias de serviço e novas com escopo largo (lista de correções da fase 8, itens 8 a 10) |
+| 4 | Leitura dos PDFs conferida | pronta com ressalva: nenhum item perdido em PDF longo (meta batida), mas 11 de 88 documentos com algum erro (meta 1 em 20); expoente lixo corrigido no código (itens 1 a 3 da lista) |
+| 5 | Ligação com o documento e preço conferidos | pronta com ressalva: linhas certas 88,5% (meta 97%), preço errado 1% (meta 0,5%), 11% dos preços de fora eram bons (itens 2, 4 a 6 da lista) |
+| 6 | Código do catálogo e descrição sem trabalho manual | pronta com ressalva: código contraditório 11% na publicação de agora (meta 5%; drone, notebook, PC); escolha da descrição e atualização do catálogo não feitas (item 7 da lista) |
+| 7 | Categoria nova por comando | pronta. Drone conferido (91%) e ativado; os seis comandos rodaram nas 11 categorias novas até o piloto |
+| 8 | Conferência final: roda tudo e confere com calma; confirma as metas | pronta com ressalva: tudo medido; lista de 11 correções esperando a sua decisão (pergunta 7) |
 | 9 | Roda sozinho todo dia | não começou |
 
 Situações possíveis: não começou, em andamento, pronta, pronta com ressalva (dizer qual)
@@ -192,6 +207,13 @@ opção marcada como padrão.
    isso pergunto. a) Sim (recomendo). b) Não: a fase 7 fecha com os comandos testados só
    com dados de mentira no trecho pago. *Padrão: não gasto.*
    **Respondido em 2026-12-08: a.** Rodado no mesmo dia, até o teto do dia.
+7. **A lista de correções da fase 8 (11 itens, em `fase-8-conferencia-final.md`): o que
+   fazer?** Nenhum item exige gasto grande; quase todos são regra ou arquivo de categoria.
+   a) Fechar a fase 8 com a lista aceita como pendência conhecida, e fazer as correções
+   antes da carga das outras categorias, no começo da fase 9 (recomendo: o que está
+   ligado hoje já funciona, e as correções se medem melhor uma a uma). b) Corrigir tudo
+   agora, ainda na fase 8, e conferir de novo só as linhas que mudarem (`B3`).
+   *Padrão: a fase 8 fica "pronta com ressalva" e nada mais é ligado.*
 
 ### Decisões já tomadas
 
@@ -215,6 +237,8 @@ opção marcada como padrão.
 | 2026-12-08 | Fase 5: gravar no banco o casamento e a publicação com as regras novas (tabela final de 8.990 para 8.640 linhas) e fazer o teste pago de centavos (19 pedidos, US$ 0,01) |
 | 2026-12-08 | Rodar a etapa do código do catálogo antes da fase final (cerca de US$ 0,55), com o teto do dia em US$ 6 só nesse dia. Feito: US$ 0,33; teto de volta a US$ 5 |
 | 2026-12-08 | Teto do dia de US$ 8 para US$ 12, e rodar o que fosse preciso para fechar a fase 7. Perguntado depois, o Diego decidiu que **fica em US$ 12** (o do mês continua US$ 20) |
+| 2026-12-08 | Fase 8 passa também pelas 11 categorias que nunca rodaram (estado `treinada`), por amostra: `catalogo` e `piloto` de 100 compras em cada, linhas conferidas por subagente. Teto do mês de US$ 20 para **US$ 36** (estimativa da fase: cerca de US$ 21) |
+| 2026-12-08 | Teto do dia de US$ 12 para **US$ 36**, igual ao do mês, para a fase 8 seguir no mesmo dia |
 | 2026-12-08 | Pergunta 6 respondida: rodar o teste (piloto) do drone, cerca de US$ 1,75 em dois dias, e o passo `treinar` nas duas categorias |
 | 2026-12-08 | Pergunta 3 respondida: o Diego validou a lista de tipos de comparação (viatura, não letal, câmera), com a van separada em até 16 e acima de 16 lugares e a picape em diesel e flex; caminhão de carga não se separa por tamanho e viatura caracterizada não é tipo próprio |
 | 2026-12-08 | Fechar a fase 6 com o que está feito; a escolha da descrição entre PDF e PNCP e a atualização do catálogo vão para a fase final |
@@ -240,6 +264,227 @@ Uma entrada por sessão, a mais nova em cima. Molde:
 
 Nas fases 2 a 7 a entrada leva mais uma linha, "Fica para a conferência final": o que a
 fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
+
+### 2026-12-08, fase 8, sessão 1 (em andamento)
+- Decisão do Diego: a fase passa também pelas 11 categorias `treinada`, por amostra
+  (entrega 8b do arquivo da fase). Teto do mês 20 → 36 (`settings.budget_usd_month`).
+- "Antes": `data/export/fase8/medir_antes.log`; testes 490 passando.
+- Tamanho das categorias (`avulsos/fase8/tamanho_categorias.py`, compras com preço
+  válido no escopo / preços): arma_fogo 228/423, bicicleta 13/429, equip_comunicacao
+  2.181/3.649, equip_ti 10.150/30.043, manutencao_controle_acesso 4.246/10.317, municao
+  388/1.311, protecao_balistica 241/900, servico_seguranca 3.427/6.961, servico_selecao
+  4.470/5.388, testes_proficiencia 1.253/2.686, vestuario_operacional 2.352/27.045.
+- `catalogo` nas 11 (`data/export/fase8/catalogo_<nome>.log`) e `--confirmar`. Ajuste à
+  mão: municao sem o atributo `capacidade` (o leitor lê "124 gr" de grain como grama).
+  Serviços ficaram com tipos de comparação genéricos (classes CATSER largas).
+- Estimativa dos pilotos de 100 compras (`piloto_<nome>_0.log`): total US$ 8,08; equip_ti
+  3,56 (1.855 arquivos para 100 compras), vestuario 1,06, equip_comunicacao 0,78, os
+  demais abaixo de 0,70. Pilotos com `--sim` disparados (`piloto_<nome>_1.log`).
+- Controle de atas, 30 dias (entrega 7): `avulsos/fase8/mede_atas_30d.py` (cópia do da
+  fase 2 com pasta `data/export/fase8/atas30`), amostra 07/11 a 06/12, vigência 07/12.
+- Conferência dos pilotos por subagente Sonnet: lote por `avulsos/fase8/lote_piloto.py`
+  (formato da auditoria B, com a linha do PDF e seus valores), instruções em
+  `data/export/fase8/conferencia/instr_P.md`, vereditos em `<nome>_vereditos.csv`,
+  juntados por `avulsos/fase8/junta_vereditos.py` em
+  `categorias/<nome>/linhas_conferencia_ajudante.csv` (a planilha original fica em branco).
+  - Piloto do subagente: câmera corporal, 18 linhas; 5 conferidas à mão, vereditos
+    corretos (um erro: locação julgada `ok` no escopo; instrução reforçada).
+  - **Câmera corporal (ativa): 8 de 18 certas em escopo, casamento e preço (44%).**
+    Escopo `fora` 4 (câmera CFTV domo e de segurança, rádio com câmera) e `duvida` 3;
+    preço `periodico` 3 (diária, locação). Código: 7 genérico, 8 classe errada ou
+    contraditória. Vai para a lista de correções (etapa 3, escopo; etapa 7, código).
+  - **Drone (piloto): 87 de 96 certas (91%, meta 90%).** Escopo `fora` 1 (P073, kit de
+    acessórios), `duvida` 1; casamento `sem_base` 6 (contrato "soma") e `parcial` 1;
+    preço `suspeito` 1. Código: 55 ok, 18 genérico, 17 atributo contraditório (483052,
+    614916, 638679 de 1.430 g em drone de 250 g), 6 classe errada (615473, aeromodelo
+    alvo aéreo, em drone DJI). Diego: "sim" a ativar pelos ajudantes e reler 20.
+    Carregado (`piloto --ler --arquivo .../linhas_conferencia_ajudante.csv`, 91%) e
+    `ativar` (estado `ativa`; a carga de 549 compras, cerca de US$ 3,32, vai no próximo
+    `atualizar`). Releitura do Diego (entrega 9): 20 linhas em
+    `categorias/drone_rpas/releitura_diego.csv` (`avulsos/fase8/releitura.py`, sorteio
+    por md5 do id), a comparar com o subagente.
+  - Releitura do Diego (olhou as 20, sem preencher a planilha): "todos são drones";
+    2 ou 3 com descrição pobre, "não tem como fugir". Contra o subagente: escopo igual
+    em 19 de 20. A diferença é P073 (subagente `fora`: o TR do item diz "kit acessórios
+    contendo tela... e bateria", R$ 4.240; o Diego viu drone). O subagente foi mais
+    rigoroso que o Diego, não mais frouxo. As descrições pobres batem com o que ele
+    marcou (P051 `sem_base`/`nao_item`; códigos genéricos). Conclusão: vereditos de
+    subagente valem para os pilotos das 11 (entrega 9 com amostra pequena: 20 linhas,
+    só escopo comparado).
+- Auditoria `A2` (entrega 5), carregada em `audit_verdicts` (88 linhas, `stratum`
+  `longo`/`curto`, `avulsos/fase8/carrega_a2.py`):
+  - Lotes por `avulsos/fase8/lote_a2.py`: 40 longos de `a2_lista.csv` (nenhum lido em
+    blocos: `blocos` = 1 nos 40) e os 48 curtos de A com a extração de agora. Para não
+    ler ~1.100 páginas, o `pdftotext` marca as páginas com dois ou mais valores em reais
+    e o lote manda ler só essas (+1 de margem); escaneado: até 60 páginas. Instruções
+    `data/export/fase8/a2/instr_A2.md` (o `pages` do Read funciona agora). 10 lotes, um
+    subagente Sonnet cada (piloto em A2-03, conferido à mão: contas batem).
+  - Resultado (conta do `GABARITO.md`, faltando+inventados+valor+qtd > 0): longos 4 de
+    40 (10%), curtos 7 de 48 (14,6%), todos 11 de 88 (12,5%). **Meta "1 em 20" não
+    bateu.** Itens faltando: 0 de 89 nos longos e 0 de 548 nos curtos (**meta 2%
+    bateu**). Fornecedor do documento: 76 ok, 9 faltou, 1 errado (dígito trocado), 2 não há.
+  - Os erros, pelo que mudam no preço: só 1 valor unitário errado em 637 itens (`A2C-A5-1`,
+    locação: mensal do lote de 5 no lugar do unitário). Os demais: `vt` ausente, zero ou
+    com conta errada (A2L-07, A2L-32, A2C-A2-3 com 55, A2C-A2-5 com 14), quantidade
+    ausente ou trocada entre vizinhos (A2C-A1-1, A2C-A6-4, A2L-07), item sem preço
+    inventado de documento que não é ata/contrato (A2L-40 minuta de edital, A2C-A4-5 lista
+    de secretarias, A2C-A2-1 procedimentos), e A2L-37 sem `vu` (valor só na cláusula).
+  - Curtos, A (05/12) contra A2 (`avulsos/fase8/compara_a_a2.py`): 6 → 7 com erro. As
+    correções da fase 4 (`teste_pequeno.json`: 5 de 6 consertados) ficaram só no arquivo
+    do teste; no banco, `A1-1`, `A4-5`, `A5-1`, `A6-4` continuam com a leitura antiga
+    (pedido antigo). `A2-3` e `A2-5` voltaram pelo lote: os preços de mercado e os
+    unitários certos, mas `vt` zerado (A2-3) e calculado errado (A2-5).
+  - Lista de correções (etapa 5, `pdfs`): (1) leitura antiga dos documentos lidos antes
+    do pedido da fase 4 não é refeita; (2) `vt` pedido ao modelo sai zerado ou com conta
+    errada (o pipeline usa `vu`; `vt` só pesa na conferência de soma); (3) documento que
+    não é ata/contrato (minuta, lista de participantes) devolve item sem preço; (4)
+    fornecedor do documento ausente em 9 de 88.
+- Amostra dos preços de fora (entrega 6): `avulsos/fase8/lote_fora.py` (100 `nao_casou` de
+  1.008 e 50 `preco_diverge` de 71, ativas sem o drone; documentos do pedido ao modelo,
+  das ligações de `item_matches` e, na falta, as atas lidas da compra), 6 lotes de 25,
+  instruções `data/export/fase8/fora/instr_F.md`. 20 dos 150 sem documento lido.
+  - Piloto F-01 (25): 11 retido certo, 8 sem documento, 3 inconclusivo, 1 preço bom fora
+    (F017: `vu` lido como 1.498e-15 no lugar de 149.800).
+  - **Defeito achado: valor com expoente absurdo** (`avulsos/fase8/valor_minusculo.py`):
+    126 itens em 43 documentos com `vu` entre 0 e 0,01. A resposta crua do modelo traz o
+    número certo com expoente lixo ("72000.00E-20", "28100.005000000002E-15",
+    "6.972525252525253e-27"): a mantissa está certa. Correção (etapa 5, `file_rules`):
+    expoente negativo absurdo em `vu`/`vt` → usar a mantissa; reprocessar de `raw`, sem
+    custo.
+  - Resultado dos 150 (`avulsos/fase8/conta_fora.py`, `data/export/fase8/fora/vereditos.csv`):
+    `nao_casou` 100: 65 retido certo (38 não está, 25 outro fornecedor), 20 sem documento
+    (`fornecedor_ausente` quase todos), 5 inconclusivo, **10 preço bom fora** (10%;
+    12,5% dos que têm documento). `preco_diverge` 50: 42 retido certo (29 valor diferente
+    confirmado), 1 inconclusivo, **7 preço bom fora** (14%). **Total 17 de 150 (11,3%):
+    acima dos 5% → lista de correções.** Na população: cerca de 100 de 1.008 e 10 de 71,
+    ~110 preços bons fora contra 9.609 publicados (~1,1%).
+  - Causas dos 17: leitura 7 (F017 expoente lixo; F051 1.480 por 148.000, F133 1.612 por
+    161.200, F138 4.380 por 438.000: fator 100, separador de milhar lido como decimal;
+    F076 total do fornecedor no lugar do unitário; F081 só total; F150 quantidade e
+    unitário zerados); regra 9 (fornecedor ausente na leitura e o casamento exige
+    fornecedor: F049, F063, F094; total do lote como unitário no PNCP, corrigível pelo
+    PDF: F088, F111, F115; milhar no PNCP: F130; adesão com preço da ata: F118; F077);
+    modelo 1 (F089).
+  - `virgula_deslocada` (PDF = PNCP / 100 ou / 1.000) vira ligação fraca por preço
+    (`match_rules.grade`): só 8 ligações no banco, 4 preços retidos (`avulsos/fase8/
+    virgula.py`; F133, F138). Nesses, o PNCP estava certo e a leitura leu "161.200,00"
+    como 1.612. Correção pequena (etapa 6): com regra forte (fornecedor+número), publicar
+    o do PNCP com aviso.
+- Pilotos das 11 (estado às 21h): os 8 menores com lotes recolhidos (`piloto_<nome>_2.log`)
+  e resíduos de centavos parados pelo teto do dia; equip_comunicacao, vestuario e
+  equip_ti parados no teto no meio do envio. Gasto do dia US$ 12,00 (teto), mês 15,87.
+  Continuam depois da meia-noite.
+- Interrupção ao vivo, coleta (entrega 3): `atualizar --so capas` derrubado à força
+  (`taskkill /T /F`) depois de 90 s (`interrompe_capas_1.log`). Rodada 560 ficou sem
+  `finished_at` e sem `stats` (queda dura não grava `interrompido`: esperado);
+  `collection_day_progress` guardou `atas_alteradas`, dia 04/12, página 5 de 8. Segunda
+  rodada até o fim: `interrompe_capas_2.log`. **Retomou de onde parou:** rodada 562
+  (20:58 a 21:07) pediu as páginas 6, 7 e 8 do dia 04/12 de `atas_alteradas` (3
+  chamadas) e só os dias que faltavam (`days_before` atas 1, contratos 4; a rodada
+  derrubada já tinha fechado os outros); 53 chamadas, 7.912 contratos novos, 2.130
+  alterados. Entrega 3, coleta: ok. As etapas pagas ficam para a rodada completa.
+- Correção 1 feita no código (etapa 5): `file_rules.parse_extraction` lê o JSON com
+  `parse_float=_json_float`, que descarta expoente negativo (vale a mantissa). Recupera
+  "72000.00E-20" → 72.000; "1.498e-15" (F017) vira 1,498, ainda errado, mas a conferência
+  de preço retém. Teste `test_numero_com_expoente_negativo_lixo_vale_a_mantissa`. As
+  126 linhas já gravadas só mudam com o reprocessamento das 43 respostas guardadas
+  (`raw`), sem custo: fica para o fechamento das correções.
+- Pilotos das 11 (`piloto_<nome>_3.log`): todos enviados; os grandes: equip_ti 1.745
+  arquivos US$ 3,30, vestuario 487 US$ 0,92, equip_comunicacao 180 US$ 0,39.
+- Rodada completa (entrega 1) e interrupção ao vivo das etapas pagas (entrega 3):
+  - `atualizar` às 21:54 (`rodada_1.log`): itens 2.950, classificar 30.569, precos
+    1.406; `pdfs` (rodada 645) derrubada à força às 22:39:52, logo depois do 1º lote
+    novo (440 arquivos; `avulsos/fase8/enviados_desde.py`, foto em
+    `enviados_antes.json`).
+  - Segunda `atualizar` (`rodada_2.log`, rodada 650, 22:42 a 23:09): pdfs faltava 5.762,
+    enviados 5.299 em 22 lotes, US$ 9,83 (estimado no envio); casar 622; codificar 7
+    (137 esperando); publicar 2.125. **Retomada: dos 440 enviados antes da queda, 440 no
+    mesmo lote, 0 reenviados** (`avulsos/fase8/foto_enviados.py`). Sem gasto repetido.
+  - **Defeito achado:** a rodada derrubada (645) ficou sem `stats`, e o custo do lote que
+    ela mandou (440 arquivos, cerca de US$ 0,80 pelo custo médio) não entra no teto:
+    `stage_db.spent_usd` soma `stats.cost_usd` das rodadas, e a coleta só grava o real em
+    `details.collected.actual_cost_usd`, fora da soma. Correção (etapa 1, registro da
+    rodada): gravar o custo a cada lote enviado, não só no fim da etapa.
+  - A leitura mandou 5.299 arquivos, não os 3.059 previstos: entraram a carga do drone
+    (ativado) e os 7.912 contratos novos da coleta de hoje.
+  - Gasto registrado: dia US$ 26,91, mês 30,78 (+ ~0,80 não registrado) de 36. Fase até
+    aqui: cerca de US$ 18,6 (estimativa 21).
+- Coleta seguinte (`rodada_3.log`, 23h): pdfs recolheu 11.362, mandou 57 (releitura) US$
+  1,31; casar 1.614; codificar 423 (635 esperando); publicar 3.082. `rodada_4.log` (já
+  09/12, nova coleta diária): capas 6, itens 1.533, classificar 23.748, precos 554, pdfs
+  63 (US$ 0,19), casar 74, codificar 659, publicar 1.393.
+- Pilotos fechados (`piloto_<nome>_5.log`; linhas publicadas / preços em 100 compras):
+  bicicleta 11/19 (13 compras), municao 113/293, servico_selecao 29/112,
+  testes_proficiencia 4/168, servico_seguranca 31/177, manutencao_controle_acesso
+  19/306, arma_fogo 76/159, protecao_balistica 144/225.
+  - **Achado (etapa 7, `codificar`): categoria de serviço tem o próprio serviço retido
+    como `fora_escopo:servico`** (servico_seguranca 46, servico_selecao 31,
+    testes_proficiencia 26, manutencao 50): a regra de natureza do item (`item_kind`)
+    foi escrita para bem; a categoria com `nature = "servico"` precisa aceitar serviço.
+    Mais `fora_escopo:outro` alto (28 a 30) e `sem_codigo` (61 em testes_proficiencia).
+  - manutencao_controle_acesso: 177 de 306 `casamento_fraco` (contrato de manutenção
+    por valor global, sem linha por item).
+  - Lotes de conferência (`lote_piloto.py`) e 5 subagentes disparados (370 linhas).
+  - Conferência dos pilotos por subagente, carregada (`piloto --ler --arquivo
+    .../linhas_conferencia_ajudante.csv`; nenhuma ativada). Certas em escopo, casamento
+    e preço (meta 90%):
+
+    | Categoria | Linhas | Certas | Principais erros |
+    |---|---|---|---|
+    | drone_rpas | 96 | 91% | código de outro modelo (ativada) |
+    | arma_fogo | 76 | 83% | "pistola" de biópsia casada por forn+preço+número; código 454 Casull em 9 mm |
+    | protecao_balistica | 100 | 80% | capacete de moto e barretina; linha irmã de outro tamanho/sexo |
+    | municao | 100 | 73% | paintball/airsoft; preço por milheiro; classe "30 a 75 mm" com PDF de 9 mm; código de outro calibre (~40) |
+    | servico_selecao | 29 | 48% | cursos e treinamentos; código de classe errada |
+    | camera_corporal | 18 | 44% | CFTV, locação (ativa) |
+    | manutencao_controle_acesso | 19 | 37% | manutenção naval, elevador, software; preço mensal ou por hora |
+    | bicicleta | 11 | 36% | bicicleta de passeio (dúvida de uso operacional); código de outra bicicleta |
+    | servico_seguranca | 31 | 35% | vigilância por posto (a categoria exclui); instalação de câmera; preço mensal |
+    | testes_proficiencia | 4 | 25% | terapia, riscos psicossociais |
+    | equip_ti | 100 | **94%** | código 630688 (64 GB) em notebook comum; código antigo em PC novo (~55 contraditórios) |
+    | equip_comunicacao | 39 | 77% | rádio Mikrotik (rede); preço por par; código de outro celular |
+    | vestuario_operacional | 12 | 42% | 7 de 12 contrato sem linha (`sem_base`); só 12 publicadas de 600 |
+
+    Lista de correções (escopo, etapa 3 e arquivos de categoria; preço, etapa 6):
+    nenhuma categoria nova passa de 90%; as de serviço precisam de critério e de regra
+    de natureza próprios antes da carga (fase 9).
+- Conferência nova `B2` (entrega 4), carregada (546 linhas, `avulsos/fase8/lote_b2.py`,
+  `carrega_b2.py`, instruções `data/export/fase8/b2/instr_B2.md` = `instr_B.md` com as
+  categorias novas e o catálogo lido em partes; 10 lotes, piloto em B2-01): 73 de B que
+  mudaram de documento ou linha (`B_mudou`), 173 de B que só mudaram de código
+  (`B_codigo`), 300 novas fora de B, por categoria x método, peso = estrato/amostra.
+  - **Novas (a publicação de agora), com peso:** sem apontamento 33,7%; essencial ok
+    **88,5%** (sem peso 77,3%); preço errado **1,0%**; código contraditório **11,0%**;
+    casamento errado 2,4%, sem base 7,3%. Por categoria (essencial ok): viatura 89,7%,
+    arma_nao_letal 80,3% (casamento errado 10,5%: granada efeito moral x fumígena x
+    lacrimogênea), drone 77,1% (casamento errado 16,9%: PNCP de drone pesado x PDF de
+    Mavic/Mini; código contraditório 39%), camera_corporal 37,5% (CFTV, locação).
+  - B rejulgada: `B_codigo` essencial ok 97,9% (as mesmas linhas que B dava como certas
+    continuam certas: o revisor de agora concorda com o de 05/12); `B_mudou` 71,9%
+    (sem base 21,7%: linha nova é contrato sem linha de PDF).
+  - "Sem apontamento" caiu por construção: a linha automática não tem descrição
+    enriquecida (`vazia` conta como apontamento) e o código genérico conta. A meta de
+    85% não é alcançável sem enriquecida para as linhas automáticas.
+  - Padrões para a lista de correções: código genérico com item melhor no catálogo
+    (~15 por lote de 60); drone e granada casados com a linha irmã (outro modelo/tipo);
+    contrato `soma` sem linha (casamento sem base); quantidade do PNCP incoerente com o
+    PDF (não muda o unitário); preço total do lote como unitário (~1%).
+- Rodada repetida (entrega 2; `avulsos/fase8/foto_resultado.py`: contagem, maior
+  `updated_at` e md5 do conteúdo sem colunas de controle de `export_rows`,
+  `price_status`, `item_matches`, `item_match_status`, `description_decisions`):
+  `rodada_5.log` assentou (casar 29, codificar 31, publicar 88); `rodada_6.log` ainda
+  recolheu 9 descrições do catálogo que voltaram entre as duas (export_rows 10.583 →
+  10.590, US$ 0,00); **`rodada_7.log`: todas as etapas "nada a fazer", as 5 tabelas
+  iguais, US$ 0,00. Meta cumprida.**
+- Piloto vestuario_operacional fechado: 12 publicadas de 600 preços. Funil:
+  `documento_ilegivel` 174 (etapa 5), `fora_escopo:outro` 107 no classificar + 112 no
+  codificar, `casamento_fraco` 84, `documento_nao_descreve_item` 49.
+- `catalogo` nas categorias de serviço gravou 16 classes novas nos TOML (servico_selecao
+  7, testes_proficiencia 3, manutencao_controle_acesso 6); `docs/catalogo_classes_
+  categorias.csv` acompanha (`avulsos/fase8/csv_classes.py`; `test_classes_do_catalogo_
+  batem_com_o_csv_de_origem`). Testes 490 → 491.
+- Diego, 21h: teto do dia sobe para o do mês (`budget_usd_day` 12 → **36**) para seguir
+  hoje. Pilotos retomados (`piloto_<nome>_3.log`).
 
 ### 2026-12-08, fase 7, sessão comando categoria, seis passos
 - Entregue (commit `feat(categoria): ...` de encerramento):

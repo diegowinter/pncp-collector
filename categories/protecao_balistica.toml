@@ -18,6 +18,8 @@ patterns = [
 ]
 
 [catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+comparison_fallback = "protecao_balistica_outro"
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
 classes = [
@@ -47,3 +49,29 @@ peca = '(jugular(es)?|capas?|paineis|painel|placas?|confeccao d[eo]s? paineis)\y
 # 2026-12-07, 26 de 110 itens que passavam eram capacete civil.
 when = 'capacete'
 requires = 'balistic|militar|polici|tatic|anti[ -]?tumulto|choque\y|guardas? (civil|civis|municipa)|\ygcm\y|seguranca publica|defesa social|\ynij\y|nivel iii|penitenciar|\ypenal\y|forcas armadas|exercito'
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "capacete_militar"
+label = "Capacete militar"
+classes = [4452]
+
+[[comparison_types]]
+name = "capacete_policial"
+label = "Capacete policial"
+classes = [4453]
+
+[[comparison_types]]
+name = "colete_prova_tiro"
+label = "Colete prova tiro"
+classes = [1431]
+
+[[comparison_types]]
+name = "escudo_protecao"
+label = "Escudo proteção"
+classes = [16943]
+
+[[comparison_types]]
+name = "protecao_balistica_outro"
+label = "Outro"

@@ -164,6 +164,18 @@ def test_teto_de_saida_dobra_a_cada_tentativa_e_ni_degenerado_cai():
     assert data.fornecedor is None and data.itens[0]["forn"] == "11222333000181"
 
 
+def test_numero_com_expoente_negativo_lixo_vale_a_mantissa():
+    from pncp_collector.file_rules import parse_extraction
+
+    text = (
+        '{"itens":[{"desc":"a","vu":72000.00E-20,"qtd":2},{"desc":"b","vu":28100.005000000002E-15},'
+        '{"desc":"c","vu":1.498e-15,"vt":5992.0e-3},{"desc":"d","vu":1.5e5,"vt":123.45}]}'
+    )
+    itens = parse_extraction(text).itens
+    assert [i["vu"] for i in itens] == [72000.0, 28100.005000000002, 1.498, 150000.0]
+    assert itens[2]["vt"] == 5992.0 and itens[3]["vt"] == 123.45
+
+
 # --- fase 4 do plano: caminhos de recuperacao -------------------------------------
 
 from pncp_collector.file_rules import (  # noqa: E402

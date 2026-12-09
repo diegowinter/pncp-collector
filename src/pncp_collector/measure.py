@@ -580,6 +580,7 @@ def collect(repo: Any, targets: Sequence[Any]) -> dict[str, Any]:
     return {
         "b": b_report(verdicts, published),
         "verdicts": verdicts,
+        "published_map": published,
         "b_all": b_rates(verdicts),
         "published": len(published),
         "targets": len(keys),
@@ -587,6 +588,68 @@ def collect(repo: Any, targets: Sequence[Any]) -> dict[str, Any]:
         "held_without_reason": sum(1 for state, reason in status.values() if state == "retido" and not reason),
         "viatura_inside": inside,
         "viatura_decided": decided,
+    }
+
+
+#: erros de item de um documento na auditoria A (GABARITO.md, secao 3)
+A_ITEM_ERRORS = ("faltando", "inventados", "erros_valor", "erros_qtd")
+#: metas da leitura confirmadas na fase 8 (fase-4-extracao.md, Metas)
+A2_GOALS = {"docs_com_erro": 5.0, "faltando_longos": 2.0}
+
+
+def _count_of(details: Mapping[str, Any], key: str) -> int:
+    try:
+        return int(float(details.get(key) or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def still_to_check(verdicts: Sequence[Verdict], published: Mapping[tuple[str, int, int], Mapping[str, Any]], rejudged: set[tuple[str, int, int]]) -> tuple[int, int]:
+    """(linhas de B publicadas com outro documento ou linha, quantas delas ainda sem
+    veredito novo). Zero na segunda = nenhuma "a conferir" (fase 8)."""
+    changed = [v for v in verdicts if v.key in published and not _same_line(v, published[v.key])]
+    return len(changed), sum(1 for v in changed if v.key not in rejudged)
+
+
+def final_check(repo: Any) -> dict[str, Any]:
+    """A conferencia final (fase 8): as taxas de B sobre a conferencia nova `B2` (linhas
+    novas sorteadas da publicacao de agora, estrato `<categoria>|<metodo>`, com peso) e
+    as medidas da leitura sobre `A2`. Sem `B2` ou `A2` no banco, os valores saem None."""
+    from sqlalchemy import text
+
+    rows = list(
+        repo.session.execute(
+            text(
+                """
+                select compra_key, numero_item, sequencial_resultado, weight, stratum,
+                       escopo, casamento, preco, codigo, enriquecida, linha
+                  from audit_verdicts where audit = 'B2'
+                """
+            )
+        )
+    )
+    new = [
+        Verdict(key=(r[0], r[1], r[2]), weight=float(r[3] or 0), answers={q: (r[5 + n] or "").strip().lower() for n, q in enumerate(QUESITOS)})
+        for r in rows
+        if r[4] and "|" in r[4]
+    ]
+    rejudged = {(r[0], r[1], r[2]) for r in rows}
+    docs = [dict(r[1] or {}, stratum=r[0]) for r in repo.session.execute(text("select stratum, details from audit_verdicts where audit = 'A2'"))]
+    with_error = [d for d in docs if any(_count_of(d, k) for k in A_ITEM_ERRORS)]
+    long_docs = [d for d in docs if d["stratum"] == "longo"]
+    in_pdf = sum(_count_of(d, "itens_no_pdf") for d in long_docs)
+    missing = sum(_count_of(d, "faltando") for d in long_docs)
+    return {
+        "b2_rows": len(rows),
+        "b2_new": len(new),
+        "b2_rates": b_rates(new) if new else {},
+        "b2_rejudged": rejudged,
+        "a2_docs": len(docs),
+        "a2_with_error": len(with_error),
+        "a2_error_percent": 100.0 * len(with_error) / len(docs) if docs else None,
+        "a2_long_items": in_pdf,
+        "a2_long_missing": missing,
+        "a2_missing_percent": 100.0 * missing / in_pdf if in_pdf else None,
     }
 
 

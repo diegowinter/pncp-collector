@@ -330,6 +330,17 @@ def _number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+_EXPONENT = re.compile(r"^([-+]?\d+(?:\.\d+)?)[eE]-\d+$")
+
+
+def _json_float(literal: str) -> float:
+    """Numero com casa decimal do JSON do modelo. Preco e quantidade nunca vem com
+    expoente negativo; quando vem, e lixo de geracao colado num numero certo
+    ("72000.00E-20", "28100.005000000002E-15", fase 8): vale a mantissa."""
+    found = _EXPONENT.match(literal)
+    return float(found.group(1)) if found else float(literal)
+
+
 def _text(value: Any) -> str | None:
     if value is None:
         return None
@@ -344,7 +355,7 @@ def parse_extraction(text: str) -> Extraction:
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", cleaned)
     try:
-        data = json.loads(cleaned)
+        data = json.loads(cleaned, parse_float=_json_float)
     except json.JSONDecodeError as exc:
         raise ValueError(f"resposta nao e JSON: {exc}") from exc
     if isinstance(data, list):

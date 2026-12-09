@@ -20,6 +20,9 @@ patterns = [
 ]
 
 [catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+attributes = ["calibre"]
+comparison_fallback = "arma_fogo_outro"
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
 classes = [
@@ -53,3 +56,54 @@ servico = '(contratacao d[eo] instrutor|instrutor)'
 # Nome de classe do catalogo para peca ("PINO PARA ARMAS DE FOGO - IDENTIFICACAO: ...",
 # "BLOCO DE TRANCAMENTO DA PISTOLA - MARCA: TAURUS"): amostra nova de 2026-12-07.
 peca = '\w+ para armas de fogo - |d[ao] (pistola|espingarda|fuzil|carabina|revolver)( -)? marca'
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "arma_de_fogo_empunhavel_medio_porte"
+label = "Arma de fogo - empunhável - médio porte"
+classes = [2994]
+
+[[comparison_types]]
+name = "arma_de_fogo_de_pequeno_porte_revolver_pistola"
+label = "Arma de fogo de pequeno porte - revólver / pistola"
+classes = [2995]
+
+[[comparison_types]]
+name = "armas_de_fogo_de_calibre_acima_de_125mm_ate_150mm"
+label = "Armas de fogo de calibre acima de 125mm até 150mm"
+classes = [16660]
+
+[[comparison_types]]
+name = "armas_de_fogo_de_calibre_acima_de_30mm_ate_75mm"
+label = "Armas de fogo de calibre acima de 30mm até 75mm"
+classes = [16658]
+
+[[comparison_types]]
+name = "armas_de_fogo_de_calibre_acima_de_75mm_ate_125mm"
+label = "Armas de fogo de calibre acima de 75mm até 125mm"
+classes = [16659]
+
+[[comparison_types]]
+name = "fuzis"
+label = "Fuzis"
+classes = [7889]
+
+[[comparison_types]]
+name = "metralhadoras"
+label = "Metralhadoras"
+classes = [9707]
+
+[[comparison_types]]
+name = "pistola"
+label = "Pistola"
+classes = [10799]
+
+[[comparison_types]]
+name = "rifles"
+label = "Rifles"
+classes = [11747]
+
+[[comparison_types]]
+name = "arma_fogo_outro"
+label = "Outro"

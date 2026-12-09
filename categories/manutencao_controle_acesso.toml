@@ -20,3 +20,51 @@ patterns = [
 
 [scope]
 nature = "servico"
+
+[catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+classes = [
+    { tipo = "servico", class_code = 8714, confidence = "proposta" },  # SERVIÇOS DE MANUTENÇÃO E REPARO DA MAQUINARIA E EQUIPAMENTOSDE TRANSPORTE
+    { tipo = "servico", class_code = 546, confidence = "proposta" },  # SERVIÇOS DE INSTALAÇÃO
+    { tipo = "servico", class_code = 8715, confidence = "proposta" },  # SERVIÇOS DE MANUTENÇÃO E REPARO DE OUTRAS MAQUINARIAS E EQUIPAMENTOS
+    { tipo = "servico", class_code = 8729, confidence = "proposta" },  # SERVIÇOS DE MANUTENÇÃO E REPARO DE OUTROS PRODUTOS N.C.P
+    { tipo = "servico", class_code = 1121, confidence = "proposta" },  # SERVIÇOS DE MANUTENÇÃO E SUSTENTAÇÃO DE SOFTWARE
+    { tipo = "servico", class_code = 979, confidence = "proposta" },  # OUTROS SERVIÇOS DIVERSOS/MISCELÂNEA
+]
+comparison_fallback = "manutencao_controle_acesso_outro"
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "servicos_de_manutencao_e_reparo_da_maquinaria_e_equipamentosde_transporte"
+label = "Serviços de manutenção e reparo da maquinaria e equipamentosde transporte"
+classes = [8714]
+
+[[comparison_types]]
+name = "servicos_de_instalacao"
+label = "Serviços de instalação"
+classes = [546]
+
+[[comparison_types]]
+name = "servicos_de_manutencao_e_reparo_de_outras_maquinarias_e_equipamentos"
+label = "Serviços de manutenção e reparo de outras maquinarias e equipamentos"
+classes = [8715]
+
+[[comparison_types]]
+name = "servicos_de_manutencao_e_reparo_de_outros_produtos_n_c_p"
+label = "Serviços de manutenção e reparo de outros produtos n.c.p"
+classes = [8729]
+
+[[comparison_types]]
+name = "servicos_de_manutencao_e_sustentacao_de_software"
+label = "Serviços de manutenção e sustentação de software"
+classes = [1121]
+
+[[comparison_types]]
+name = "outros_servicos_diversos_miscelanea"
+label = "Outros serviços diversos/miscelânea"
+classes = [979]
+
+[[comparison_types]]
+name = "manutencao_controle_acesso_outro"
+label = "Outro"

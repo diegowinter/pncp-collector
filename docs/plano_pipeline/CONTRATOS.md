@@ -215,7 +215,11 @@ Na fase 1 há dois tipos de linha:
 
 **`audit_verdicts`** (`em vigor desde a fase 0`; ORM `models.AuditVerdict`): lista de
 conferência (ver `GABARITO.md`). Chave `(audit, row_id)`, com `audit` em `B`, `A`, `C`,
-depois `B2`, `B3`... ou `piloto:<categoria>`.
+depois `B2`, `B3`... ou `piloto:<categoria>`. Em vigor desde a fase 8: `B2` (546 linhas;
+`stratum` = `B_mudou`, `B_codigo` ou `<categoria>|<método>`; `weight` = o de B nas
+rejulgadas e estrato ÷ amostra nas novas; `details.categoria`, `details.codigo_catalogo`)
+e `A2` (88 PDFs; `stratum` = `longo` ou `curto`; contagens e erros por item em `details`,
+como em A).
 
 | Coluna | Conteúdo |
 |---|---|

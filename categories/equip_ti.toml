@@ -27,6 +27,8 @@ patterns = [
 ]
 
 [catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+comparison_fallback = "equip_ti_outro"
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
 classes = [
@@ -88,3 +90,209 @@ starts = '(monitor(es)?|teclados?|mouses?|console|tela interativa|cameras? (de )
 # Suprimento e componente avulso. "Processador" nao entra: e como muito edital comeca a
 # descricao de um computador (3 computadores perdidos em 60 na amostra nova).
 peca = '(fitas?|cartuchos?|toners?|garrafas? de tinta|chapas?|lentes?|filmes?|cartao|cartoes|memorias?|hd|ssd|fontes?|placas?|pecas?|suprimentos?)\y'
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "computador_estacao_trabalho"
+label = "\"computador - estação trabalho\""
+classes = [13811]
+
+[[comparison_types]]
+name = "computador"
+label = "\"computador\""
+classes = [5521]
+
+[[comparison_types]]
+name = "estacao_trabalho_processamento_de_dados"
+label = "\"estação trabalho processamento de dados\""
+classes = [7086]
+
+[[comparison_types]]
+name = "microcomputador_pessoal_handheld"
+label = "\"microcomputador pessoal - handheld\""
+classes = [14796]
+
+[[comparison_types]]
+name = "microcomputador_pessoal_notebook"
+label = "\"microcomputador pessoal notebook\""
+classes = [9726]
+
+[[comparison_types]]
+name = "microcomputador_producao"
+label = "\"microcomputador produção\""
+classes = [14786]
+
+[[comparison_types]]
+name = "microcomputador"
+label = "\"microcomputador\""
+classes = [14176]
+
+[[comparison_types]]
+name = "servidor_aplicativo"
+label = "\"servidor aplicativo\""
+classes = [17652]
+
+[[comparison_types]]
+name = "servidor_arquivo"
+label = "\"servidor arquivo\""
+classes = [14811]
+
+[[comparison_types]]
+name = "servidor_de_rede"
+label = "\"servidor de rede\""
+classes = [12050]
+
+[[comparison_types]]
+name = "servidor_impressao"
+label = "\"servidor impressão\""
+classes = [239]
+
+[[comparison_types]]
+name = "camara_de_video"
+label = "Câmara de vídeo"
+classes = [14360]
+
+[[comparison_types]]
+name = "camara_fotografica"
+label = "Câmara fotográfica"
+classes = [17951]
+
+[[comparison_types]]
+name = "camera_digital"
+label = "Câmera digital"
+classes = [13849]
+
+[[comparison_types]]
+name = "camera_fotografica_digital"
+label = "Câmera fotográfica digital"
+classes = [14570]
+
+[[comparison_types]]
+name = "camera_video"
+label = "Câmera vídeo"
+classes = [15692]
+
+[[comparison_types]]
+name = "conjunto_computacional_integrado"
+label = "Conjunto computacional integrado"
+classes = [15089]
+
+[[comparison_types]]
+name = "digitalizador_de_imagem"
+label = "Digitalizador de imagem"
+classes = [14420]
+
+[[comparison_types]]
+name = "filmadora_monitor_portatil"
+label = "Filmadora/monitor portátil"
+classes = [1024]
+
+[[comparison_types]]
+name = "fotocopiadora_impressora"
+label = "Fotocopiadora impressora"
+classes = [15875]
+
+[[comparison_types]]
+name = "impressora_cartao_cracha"
+label = "Impressora - cartão / crachá"
+classes = [8309]
+
+[[comparison_types]]
+name = "impressora_3d"
+label = "Impressora 3d"
+classes = [8320]
+
+[[comparison_types]]
+name = "impressora_codigo_de_barras"
+label = "Impressora código de barras"
+classes = [8311]
+
+[[comparison_types]]
+name = "impressora_digital"
+label = "Impressora digital"
+classes = [8316]
+
+[[comparison_types]]
+name = "impressora_etiqueta"
+label = "Impressora etiqueta"
+classes = [16534]
+
+[[comparison_types]]
+name = "impressora_identificadora"
+label = "Impressora identificadora"
+classes = [8310]
+
+[[comparison_types]]
+name = "impressora_jato_tinta"
+label = "Impressora jato tinta"
+classes = [223]
+
+[[comparison_types]]
+name = "impressora_laser"
+label = "Impressora laser"
+classes = [224]
+
+[[comparison_types]]
+name = "impressora_matricial"
+label = "Impressora matricial"
+classes = [225]
+
+[[comparison_types]]
+name = "impressora_monocromatica"
+label = "Impressora monocromática"
+classes = [15287]
+
+[[comparison_types]]
+name = "impressora_multifuncional"
+label = "Impressora multifuncional"
+classes = [226]
+
+[[comparison_types]]
+name = "impressora_termica"
+label = "Impressora térmica"
+classes = [8313]
+
+[[comparison_types]]
+name = "maquina_fotografica"
+label = "Máquina fotográfica"
+classes = [993]
+
+[[comparison_types]]
+name = "microcomputador_6661"
+label = "Microcomputador"
+classes = [6661]
+
+[[comparison_types]]
+name = "microcomputador_all_in_one"
+label = "Microcomputador all in one"
+classes = [6484]
+
+[[comparison_types]]
+name = "microcomputador_pessoal_tipo_laptop"
+label = "Microcomputador pessoal tipo laptop"
+classes = [9725]
+
+[[comparison_types]]
+name = "notebook"
+label = "Notebook"
+classes = [8435]
+
+[[comparison_types]]
+name = "scanner"
+label = "Scanner"
+classes = [238]
+
+[[comparison_types]]
+name = "servidor"
+label = "Servidor"
+classes = [10293]
+
+[[comparison_types]]
+name = "tablet"
+label = "Tablet"
+classes = [19246]
+
+[[comparison_types]]
+name = "equip_ti_outro"
+label = "Outro"

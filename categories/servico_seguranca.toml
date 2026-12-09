@@ -20,9 +20,27 @@ patterns = [
 nature = "servico"
 
 [catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+comparison_fallback = "servico_seguranca_outro"
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
 classes = [
     { tipo = "servico", class_code = 8529, confidence = "media" },  # OUTROS SERVIÇOS DE SEGURANÇA
     { tipo = "servico", class_code = 852, confidence = "media" },  # SERVIÇOS DE INVESTIGAÇÃO E SEGURANÇA
 ]
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "outros_servicos_de_seguranca"
+label = "Outros serviços de segurança"
+classes = [8529]
+
+[[comparison_types]]
+name = "servicos_de_investigacao_e_seguranca"
+label = "Serviços de investigação e segurança"
+classes = [852]
+
+[[comparison_types]]
+name = "servico_seguranca_outro"
+label = "Outro"

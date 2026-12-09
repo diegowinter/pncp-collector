@@ -19,6 +19,8 @@ patterns = [
 ]
 
 [catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+comparison_fallback = "equip_comunicacao_outro"
 # Classes do catalogo federal da familia (PDM do CATMAT, classe do CATSER). Avaliadas por
 # subagente Sonnet em 2026-11-29; `confidence` e a dele. Vai para catalog_classes.category.
 classes = [
@@ -52,3 +54,54 @@ peca = '(carregador(es)?|baterias?|gimbal|suportes?|capas?|peliculas?|fones?|ant
 [scope.contains]
 # Nome de classe do catalogo federal que mistura o aparelho e o acessorio.
 peca = 'aparelho telefonico celular ?/ ?acessorios'
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "aparelho_telefonico_celular"
+label = "Aparelho telefônico celular"
+classes = [1243]
+
+[[comparison_types]]
+name = "equipamento_profissional_de_radiocomunicacao_em_ondas_longas_medias_e_curtas"
+label = "Equipamento profissional de radiocomunicacao em ondas longas, medias e curtas"
+classes = [6842]
+
+[[comparison_types]]
+name = "equipamento_profissional_radiocomunicacao_em_vhf"
+label = "Equipamento profissional radiocomunicação em vhf"
+classes = [6843]
+
+[[comparison_types]]
+name = "equipamento_radio_comunicacao_ssb_cw_em_hf"
+label = "Equipamento rádio comunicação ssb - cw em hf"
+classes = [6733]
+
+[[comparison_types]]
+name = "equipamento_radiocomunicacao_em_shf"
+label = "Equipamento rádiocomunicacao em shf"
+classes = [6732]
+
+[[comparison_types]]
+name = "radio_transceptor"
+label = "Rádio transceptor"
+classes = [1172]
+
+[[comparison_types]]
+name = "radio_transceptor_15345"
+label = "Rádio transceptor"
+classes = [15345]
+
+[[comparison_types]]
+name = "transceiver"
+label = "Transceiver"
+classes = [18514]
+
+[[comparison_types]]
+name = "transceptor"
+label = "Transceptor"
+classes = [1381]
+
+[[comparison_types]]
+name = "equip_comunicacao_outro"
+label = "Outro"

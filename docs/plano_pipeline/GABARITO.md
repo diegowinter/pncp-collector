@@ -9,8 +9,9 @@ Este arquivo diz como cada número do plano é calculado, para toda sessão faze
 conta. Um aviso: três dos quatro conjuntos foram julgados por modelo, não por pessoa;
 servem para comparar antes e depois, não como verdade absoluta. Desde a fase 0 as
 conferências de 05/12 estão guardadas no banco, não só em arquivos deste PC. Cada fase
-fecha com uma medição curta nesses conjuntos; a conferência nova, linha a linha, é feita
-uma vez só, na fase 8.
+fecha com uma medição curta nesses conjuntos; a conferência nova, linha a linha, foi
+feita na fase 8 (B2 e A2, em 2026-12-09), e o `medir` mostra as metas com ela. Na sua
+releitura de 20 linhas do drone, os ajudantes concordaram com você em 19.
 
 ## Detalhe (para o agente)
 
@@ -23,6 +24,9 @@ uma vez só, na fase 8.
 | Auditoria B (linhas entregues) | `audit_verdicts` com `audit = 'B'` (origem: `data/export/auditoria_2026-12-05/out_B01..08.csv` + `B_keymap.pkl`) | 817 | subagentes Sonnet, às cegas | escopo, casamento, preço, código, enriquecida, linha |
 | Auditoria A (PDF x extração) | `audit_verdicts` com `audit = 'A'`; contagens e erros por item em `details` (origem: `out_A1..6.csv`, `out_A*_itens.csv`, `A_keymap.pkl`) | 48 PDFs, 554 itens | idem | extração (fase 4) |
 | Auditoria C (casamento pela capa) | `audit_verdicts` com `audit = 'C'`; veredito em `details->>'veredito'` (origem: `out_C1..4.csv`, `C_keymap.pkl`) | 40 contratos | idem | casamento pela capa (fase 5) |
+| Conferência nova B2 (fase 8) | `audit_verdicts` com `audit = 'B2'` (origem: `data/export/fase8/b2/out_B2-*.csv` + `keymap.json`; `avulsos/fase8/carrega_b2.py`) | 546: 300 novas + 73 de B mudadas + 173 de B com outro código | subagentes Sonnet, às cegas | as metas de B na publicação de agora (`medir`, tabela "Conferência final") |
+| Auditoria A2 (fase 8) | `audit_verdicts` com `audit = 'A2'` (origem: `data/export/fase8/a2/out_A2-*.csv`, `keymap.json`; `carrega_a2.py`) | 88 PDFs (40 longos, 48 curtos de A), 637 itens | idem | leitura (fase 4): erro de item e item faltando |
+| Pilotos de categoria (fase 8) | `audit_verdicts` com `audit = 'piloto:<categoria>'` (planilhas `linhas_conferencia_ajudante.csv`) | 13 categorias, 642 linhas | subagentes Sonnet; drone relido em parte pelo Diego (20 linhas, escopo igual em 19) | ativar a categoria (meta 90%) |
 | Validação humana de itens | `docs/validacao/amostra_itens_2026-11-14.xlsx` | 300 descrições | Diego | classificador não pode piorar |
 | Validação humana de capas | `docs/validacao/amostra_triagem_2026-11-13.xlsx` | 200 compras | Diego | histórico; não entra nas metas |
 
@@ -67,8 +71,9 @@ até 100 linhas publicadas do piloto, com os mesmos seis quesitos de B, peso 1. 
 `data/export/categorias/<nome>/linhas_conferencia.csv`, preenchido e lido por
 `categoria <nome> piloto --ler`. Conta: linhas com `escopo`, `casamento` e `preco` = `ok`
 ÷ linhas conferidas (`category_rules.pilot_rates`); meta 90% para ativar. O `medir`
-imprime a tabela "Pilotos de categoria". Ainda sem nenhuma linha (a conferência é da
-fase 8). Arquivos gravados em 2026-12-08: drone 96 linhas, câmera 18.
+imprime a tabela "Pilotos de categoria". Carregados na fase 8 (2026-12-09), julgados por
+subagente com `data/export/fase8/conferencia/instr_P.md` (os seis quesitos de B, lote com
+a linha do PDF e seus valores): drone 96 (91%), câmera 18, e as 11 categorias novas.
 
 **`scope_labels`** (fase 3; formato em `CONTRATOS.md`, seção 3). Um rótulo por item, do
 tipo que a decisão tinha: `aquisicao`, `locacao`, `servico`, `seguro`, `peca`, `usado`,

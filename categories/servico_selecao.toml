@@ -23,3 +23,57 @@ patterns = [
 
 [scope]
 nature = "servico"
+
+[catalog]
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+classes = [
+    { tipo = "servico", class_code = 8399, confidence = "proposta" },  # TODOS OS OUTROS SERVIÇOS DE NEGÓCIOS TÉCNICOS E PROFISSIONAIS
+    { tipo = "servico", class_code = 851, confidence = "proposta" },  # SERVIÇOS DE AGÊNCIAS DE EMPREGOS E FORNECIMENTO DE PESSOAL
+    { tipo = "servico", class_code = 911, confidence = "proposta" },  # SERVIÇOS ADMINISTRATIVOS DO GOVERNO
+    { tipo = "servico", class_code = 8819, confidence = "proposta" },  # OUTROS SERVIÇOS DE MANUFATURA, EXCETO DE PRODUTOS METÁLICOS,MAQUINARIA E EQUIPAMENTO
+    { tipo = "servico", class_code = 8599, confidence = "proposta" },  # OUTROS SERVIÇOS DE SUPORTE N.C.P
+    { tipo = "servico", class_code = 836, confidence = "proposta" },  # SERVIÇOS DE PUBLICIDADE
+    { tipo = "servico", class_code = 929, confidence = "proposta" },  # OUTROS SERVIÇOS DE EDUCAÇÃO E TREINAMENTO
+]
+comparison_fallback = "servico_selecao_outro"
+
+# PROPOSTA do comando `categoria ... catalogo` em 2026-12-08: confira e depois rode `catalogo --confirmar`.
+
+[[comparison_types]]
+name = "todos_os_outros_servicos_de_negocios_tecnicos_e_profissionais"
+label = "Todos os outros serviços de negócios técnicos e profissionais"
+classes = [8399]
+
+[[comparison_types]]
+name = "servicos_de_agencias_de_empregos_e_fornecimento_de_pessoal"
+label = "Serviços de agências de empregos e fornecimento de pessoal"
+classes = [851]
+
+[[comparison_types]]
+name = "servicos_administrativos_do_governo"
+label = "Serviços administrativos do governo"
+classes = [911]
+
+[[comparison_types]]
+name = "outros_servicos_de_manufatura_exceto_de_produtos_metalicos_maquinaria_e_equipamento"
+label = "Outros serviços de manufatura, exceto de produtos metálicos,maquinaria e equipamento"
+classes = [8819]
+
+[[comparison_types]]
+name = "outros_servicos_de_suporte_n_c_p"
+label = "Outros serviços de suporte n.c.p"
+classes = [8599]
+
+[[comparison_types]]
+name = "servicos_de_publicidade"
+label = "Serviços de publicidade"
+classes = [836]
+
+[[comparison_types]]
+name = "outros_servicos_de_educacao_e_treinamento"
+label = "Outros serviços de educação e treinamento"
+classes = [929]
+
+[[comparison_types]]
+name = "servico_selecao_outro"
+label = "Outro"
