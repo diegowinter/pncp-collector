@@ -25,8 +25,8 @@ passou a conferir peso, motores e asa no drone, e alcance e efeito no não letal
 linhas trocaram um código que contradizia o produto pelo genérico. Ficam fornecedor
 trocado e vestuário.
 **Vestuário (2026-12-09/10):** farda, bota e boné entraram; acessório avulso, SAMU e
-uniforme administrativo foram barrados. Teste refeito sem custo: 69 linhas, 77% certas
-(meta 90%), nenhuma fora do escopo. Nas categorias ativas a regra tirou 3 linhas, todas
+uniforme administrativo foram barrados; roupa e bota de incêndio do bombeiro entraram
+(sua resposta "sim"). Teste refeito sem custo: 69 linhas, 80% certas (meta 90%). Nas categorias ativas a regra tirou 3 linhas, todas
 erradas (simulacro, airsoft, pá carregadeira).
 **Situação antes das correções (2026-12-09):** Bateram: rodada repetida sem mudança nem gasto, retomada depois
 de queda sem pagar duas vezes, nenhum item perdido em PDF longo, drone ativado (91%). Não
@@ -332,6 +332,17 @@ parte), 8, 9, 10 (escopo) e 11; medidos e deixados com a causa 3, 4, 6 e 7; vest
     sem linha do PDF; código (tipo/atributo da farda) não conta na meta. Vereditos das
     rodadas em `conferencia/vestuario_operacional_vereditos_rodada2.csv` (65%),
     `_rodada3.csv` (67%, antes da regra por preço) e o atual.
+    **→ Incêndio (Diego, 2026-12-10: "sim"):** roupa e bota/coturno de combate a incêndio
+    do bombeiro entram no `criterion.includes`; tipo `coturno_combate_incendio` ganhou
+    padrão de texto (vem antes de `bota_botina`) e há o tipo novo `roupa_combate_incendio`
+    (aramida, "contra incendio", "combate a incendio"; "(BRIGADA DE INCÊNDIO) CALÇA E
+    CAMISA" continua farda), com teste em `test_code_rules`. Sem mudança de previsão.
+    Piloto (69 linhas, iguais) reconferido pelo subagente: **80% certas** (55 de 69), escopo
+    ok 57, dúvida 11, fora 1 (P025 "Bota Segurança" vaga); casamento `sem_base` 9; preço ok
+    69; código genérico 31, ok 21, contraditório 14, classe errada 3. `piloto --ler` diz 74%
+    de 80 (os 11 vereditos antigos P070–P080). Sobra para 90%: jaqueta e luva de
+    motociclista (5 linhas, dúvida), "Camisa Uniforme"/"Bota Segurança" de contrato sem
+    linha do PDF (7). Vereditos anteriores em `_rodada4.csv` (77%).
 11. **Custo da rodada derrubada fora do teto** (registro da rodada, etapa 1): o lote
     enviado antes da queda (~US$ 0,80) não entra em `spent_usd`. Gravar o custo a cada
     lote enviado.

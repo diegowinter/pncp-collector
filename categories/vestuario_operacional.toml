@@ -4,7 +4,7 @@ order = 11                # posicao na lista que o rotulador le; `outros` por ul
 cover_group = "vestuario_operacional"
 
 [criterion]
-includes = "Vestuario e equipamento individual textil de uso operacional de forca de seguranca (policia, guarda municipal, bombeiros, defesa civil, transito, forcas armadas): capa ou porta-colete, colete tatico SEM mencao balistica, farda ou fardamento operacional (camisa, gandola, calca, jaqueta, conjunto), coturno, bota ou botina da farda, bone, boina ou chapeu da farda, meia para coturno, luva tatica, cinto de guarnicao ou cinto da farda."
+includes = "Vestuario e equipamento individual textil de uso operacional de forca de seguranca (policia, guarda municipal, bombeiros, defesa civil, transito, forcas armadas): capa ou porta-colete, colete tatico SEM mencao balistica, farda ou fardamento operacional (camisa, gandola, calca, jaqueta, conjunto), coturno, bota ou botina da farda, bone, boina ou chapeu da farda, meia para coturno, luva tatica, cinto de guarnicao ou cinto da farda, roupa e bota ou coturno de combate a incendio do bombeiro."
 excludes = "colete balistico (protecao_balistica), capacete (protecao_balistica), uniforme social ou administrativo, uniforme escolar ou de merendeira, gari ou agente de saude, EPI de obra ou de limpeza (botina de seguranca, luva de raspa), vestuario civil, insignia, distintivo, brasao, bordado, tarjeta ou emblema avulso, acessorio avulso do cinto (porta-tonfa, porta-algema), cordao de apito, roupa do SAMU ou do setor administrativo."
 neighbors = []
 
@@ -104,7 +104,17 @@ classes = [1417]
 [[comparison_types]]
 name = "coturno_combate_incendio"
 label = "Coturno combate incêndio"
+# Fase 8 (Diego, 2026-12-10: "sim", roupa e bota de combate a incendio entram): o texto
+# decide antes de `bota_botina`; o preco da bota de incendio e outro
+pattern = '(bota|coturno|botina|calcado)s?\y[^;]{0,80}(incendio|bombeiro)'
 classes = [14488]
+
+[[comparison_types]]
+name = "roupa_combate_incendio"
+label = "Roupa de combate a incêndio"
+# conjunto de aproximacao/aramida do bombeiro: nao e farda ("brigada de incendio" sozinho
+# no comeco da linha e so o setor, nao basta)
+pattern = 'combate (a |ao |de )?incendio|contra incendio|aramida|aproximacao ao fogo'
 
 [[comparison_types]]
 name = "vestuario_para_combate"

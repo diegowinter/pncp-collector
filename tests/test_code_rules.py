@@ -74,6 +74,12 @@ def test_tipo_de_comparacao():
     assert not code_rules.types_agree("picape_cabine_simples", "picape_cabine_dupla", VIATURA.types)
     assert not code_rules.types_agree("sedan", "picape", VIATURA.types)
     nao_letal = lambda text: code_rules.comparison_type([text], None, NAO_LETAL.types, NAO_LETAL.fallback)  # noqa: E731
+    vest = category_files.code_rules_for(category_files.load()["vestuario_operacional"], 2026)
+    roupa = lambda text: code_rules.comparison_type([text], None, vest.types, vest.fallback)  # noqa: E731
+    assert roupa("BOTA ESPECIAL PARA COMBATE INCENDIO - COURO") == "coturno_combate_incendio"
+    assert roupa("(BRIGADA DE INCÊNDIO) ROUPA TÁTICA: Conjunto De Proteção Contra Incendio, para-aramida") == "roupa_combate_incendio"
+    assert roupa("(BRIGADA DE INCÊNDIO) CALÇA E CAMISA OPERACIONAL") == "farda_conjunto"
+    assert roupa("Bota tática preta cano alto") == "bota_botina"
     assert nao_letal("ESPARGIDOR QUÍMICO GEL MAX - AGENTE PIMENTA (OC)") == "espargidor_gel_espuma"
     assert nao_letal("Granada lacrimogênea tríplice CS") == "granada_lacrimogenea"
     assert nao_letal("Cartucho calibre 12 com projétil de borracha") == "municao_calibre_12"
