@@ -5,7 +5,7 @@ cover_group = "vestuario_operacional"
 
 [criterion]
 includes = "Vestuario e equipamento individual textil de uso operacional de forca de seguranca (policia, guarda municipal, bombeiros, defesa civil, transito, forcas armadas): capa ou porta-colete, colete tatico SEM mencao balistica, farda ou fardamento operacional (camisa, gandola, calca, jaqueta, conjunto), coturno, bota ou botina da farda, bone, boina ou chapeu da farda, meia para coturno, luva tatica, cinto de guarnicao ou cinto da farda."
-excludes = "colete balistico (protecao_balistica), capacete (protecao_balistica), uniforme social ou administrativo, uniforme escolar ou de merendeira, gari ou agente de saude, EPI de obra ou de limpeza (botina de seguranca, luva de raspa), vestuario civil, insignia, distintivo, brasao, bordado, tarjeta ou emblema avulso."
+excludes = "colete balistico (protecao_balistica), capacete (protecao_balistica), uniforme social ou administrativo, uniforme escolar ou de merendeira, gari ou agente de saude, EPI de obra ou de limpeza (botina de seguranca, luva de raspa), vestuario civil, insignia, distintivo, brasao, bordado, tarjeta ou emblema avulso, acessorio avulso do cinto (porta-tonfa, porta-algema), cordao de apito, roupa do SAMU ou do setor administrativo."
 neighbors = []
 
 [sieve]
@@ -64,7 +64,13 @@ classes = [
 [exclusion]
 # Nao e vestuario mesmo quando o modelo o escolhe (conferencia por subagentes de
 # 2026-12-07): cone, mangueira, cesta basica, luva de limpeza, jaleco.
-starts = '(cones?\y|mangueira|liquido|cesta|luvas? nitril|scrubs?|jaleco|macacao de tyv|confeccao|patch|bracal|coldre|saco\y)'
+starts = '(cones?\y|mangueira|liquido|cesta|luvas? nitril|scrubs?|jaleco|macacao de tyv|confeccao|patch|bracal|coldre|saco\y|tarjas?\y|tarjeta|emblemas?\y|bras(ao|oes)\y|distintivos?\y|insignias?\y|borrachao|porta[ -]?(tonfa|algema)|cord(ao|oes)\y|apitos?\y)'
+# Fase 8 (conferencia do piloto refeito; Diego: "sim"): SAMU (saude), uniforme do setor
+# administrativo, insignia e acessorio avulso (so no comeco do texto: "camisa com
+# emblema bordado" e farda). Vale no texto do PNCP (previsao) e na linha do PDF de cada
+# preco (`publish_rules.decide` e `automatic_decision`). "Administrativo" so como setor:
+# "bolso administrativo" e parte da capa de colete.
+contains = '\ysamu\y|\(administrativ|(uniformes?|setor|pessoal|servidor(es)?|equipe)( do| da| de)? administrativ|material: tarja|cinto social'
 
 [scope]
 # So a compra do bem (fase 3).

@@ -705,6 +705,13 @@ Em 2026-12-06 o modelo cobre só `viatura`.
 e `forces_interest`, aplicados em `item_classifier.decide_prediction`): o item que bate no
 `[exclusion]` da categoria que o modelo escolheu vai para `outros`, com interesse 0; o
 item que bate em algum `target.interest_pattern` fica com interesse 1.
+Desde a fase 8 (2026-12-09) o `[exclusion]` vale também na **linha do PDF**: na decisão
+automática do `codificar` (especifica vinda do PDF na exclusão → `fora`, nota `linha do
+PDF na exclusao da categoria`, motivo `fora_escopo:outro`) e por preço na `publicar`
+(`publish_rules._pdf_line_excluded`: a linha do documento escolhido na exclusão retém o
+preço em `codificar`/`fora_escopo:outro` quando a decisão é automática ou não existe; a
+decisão do pacote manda). O segundo pega a decisão herdada, a de outro documento do preço
+e a de chave com o texto do PNCP ("Fardamento, acessório" cobre farda e cordão de apito).
 
 **Onde o escopo age nas etapas seguintes:**
 

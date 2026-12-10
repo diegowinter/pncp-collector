@@ -24,6 +24,10 @@ nenhum preço publicado; reler os 6.545 (~US$ 14) não vale a pena. O código do
 passou a conferir peso, motores e asa no drone, e alcance e efeito no não letal: 54
 linhas trocaram um código que contradizia o produto pelo genérico. Ficam fornecedor
 trocado e vestuário.
+**Vestuário (2026-12-09/10):** farda, bota e boné entraram; acessório avulso, SAMU e
+uniforme administrativo foram barrados. Teste refeito sem custo: 69 linhas, 77% certas
+(meta 90%), nenhuma fora do escopo. Nas categorias ativas a regra tirou 3 linhas, todas
+erradas (simulacro, airsoft, pá carregadeira).
 **Situação antes das correções (2026-12-09):** Bateram: rodada repetida sem mudança nem gasto, retomada depois
 de queda sem pagar duas vezes, nenhum item perdido em PDF longo, drone ativado (91%). Não
 bateram: linhas certas 88,5% (meta 97%), preço errado 1%, código contraditório 11%,
@@ -301,6 +305,33 @@ parte), 8, 9, 10 (escopo) e 11; medidos e deixados com a causa 3, 4, 6 e 7; vest
     luva e jaqueta de motociclista, bota de segurança e "Camisa Uniforme" vaga. Corrigir
     o escopo pede `[exclusion]` (muda `rules_signature`: previsão do banco inteiro, ~1 h,
     sem custo) — perguntado ao Diego.
+    **→ Exclusão do vestuário (Diego: "sim"):** `[exclusion]` do vestuário ganhou em
+    `starts` acessório avulso (cordão, apito, porta-tonfa/algema, tarja, emblema, brasão,
+    distintivo, insígnia, borrachão) e em `contains` SAMU, setor administrativo
+    (`\(administrativ` ou "uniforme/setor/pessoal/servidor/equipe ... administrativ";
+    "administrativ" solto barrava a capa de colete com "bolso administrativo", corrigido
+    na rodada 13), "material: tarja" e cinto social. A exclusão vale também na linha do PDF:
+    na decisão automática (`automatic_decision`, nota `linha do PDF na exclusao da
+    categoria`) e **por preço** na `publicar` (`publish_rules._pdf_line_excluded`), porque
+    a decisão é por descrição e pode vir de outra linha: herdada (`inherited_decision`,
+    "(ADMINISTRATIVO) CALÇA E CAMISA" herdava a de "(DEMUTRAN) ..."), de outro documento
+    do preço (gandola SAMU) ou de chave com o texto do PNCP ("Fardamento, acessório"
+    cobre farda e cordão de apito). Decisão do pacote manda. Testes 499. Previsão do banco
+    inteiro refeita duas vezes (rodadas 12 e 13, 10.996.113 itens, sem custo). Nas ativas,
+    5 preços retidos pela linha do PDF, todos certos (simulacro e 2 airsoft no não letal,
+    distribuidor de adubo e pá carregadeira em viatura): publicadas não letal 836 → 834,
+    viatura 9.439 → 9.438, drone 301 e câmera 11 iguais
+    (`avulsos/fase8/retidos_linha_excluida.py`). Piloto do vestuário: 80 → 69 publicadas;
+    subagente Sonnet: **77% certas** (53 de 69; antes 65%), escopo ok 55, dúvida 14, fora
+    0; casamento `sem_base` 9 (contrato sem linha do PDF com PNCP vago); preço suspeito 1
+    (calça a R$ 599); código genérico 31, ok 21, contraditório 13, classe errada 4. O
+    `piloto --ler` diz 71% de 80 porque guarda os vereditos P070–P080 da rodada anterior
+    (`audit_verdicts`, `piloto:vestuario_operacional`); o número certo é o de 69. Sobra
+    para 90%: dúvida de escopo em jaqueta e luva de motociclista, EPI de bombeiro (bota e
+    roupa de combate a incêndio), "Bota Segurança" e "Camisa Uniforme" vagas de contrato
+    sem linha do PDF; código (tipo/atributo da farda) não conta na meta. Vereditos das
+    rodadas em `conferencia/vestuario_operacional_vereditos_rodada2.csv` (65%),
+    `_rodada3.csv` (67%, antes da regra por preço) e o atual.
 11. **Custo da rodada derrubada fora do teto** (registro da rodada, etapa 1): o lote
     enviado antes da queda (~US$ 0,80) não entra em `spent_usd`. Gravar o custo a cada
     lote enviado.

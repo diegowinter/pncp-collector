@@ -43,7 +43,7 @@ from typing import Any
 
 from . import code_rules, price_rules, scope_rules
 from .ids import parse_ata_key, parse_compra_key, parse_contrato_key
-from .item_rules import normalize_descricao
+from .item_rules import excluded, normalize_descricao
 from .match_rules import (
     CASADO,
     FORTE,
@@ -79,6 +79,8 @@ PDFS, CASAR, CODIFICAR, PUBLICAR = "pdfs", "casar", "codificar", "publicar"
 DENTRO, FORA = "dentro", "fora"
 #: comeco da nota da decisao automatica fora por classe que a categoria nao lista
 OTHER_FAMILY = "classe do catalogo de outra familia"
+#: nota da decisao automatica fora porque a linha do PDF cai na exclusao da categoria
+PDF_EXCLUDED = "linha do PDF na exclusao da categoria"
 BY_PACKAGE = "package_reviews"
 BY_AUTOMATIC = "catalogo_automatico"
 SEM_PAR = "sem_par"  # o "nao consta" do modelo (match_prompt.SEM_PAR)
@@ -317,6 +319,11 @@ def automatic_decision(
       - classe de outra familia (quando a categoria lista classes): fora;
       - senao, dentro, com o item que o modelo apontou ou o mais proximo da classe, e
         confianca `baixa` ate a fase 6.
+
+    Antes de tudo (fase 8): a linha do PDF que cai na exclusao por texto da categoria
+    (`[exclusion]`) e fora. O texto do PNCP ja passou pela exclusao na previsao, mas e
+    muitas vezes so o nome da classe ("Camisa Uniforme"); quem diz "PADRAO SAMU" ou
+    "(ADMINISTRATIVO)" e a linha do PDF.
     """
     if found is None:
         return None
@@ -329,6 +336,8 @@ def automatic_decision(
         descricao_especifica=keys.specific,
         source_text=keys.source_text,
     )
+    if keys.source_text == "pdf" and excluded(category.name, keys.specific):
+        return Decision(scope_final=FORA, note=PDF_EXCLUDED, catalog_tipo=tipo, class_code=class_code, **base)
     if class_code is None or confidence == LOW_CONFIDENCE:
         note = "sem classe no catalogo" if class_code is None else "classe do catalogo com confianca baixa"
         return Decision(scope_final=DENTRO, note=note, **base)
@@ -642,7 +651,7 @@ def _fora_reason(decision: Decision) -> str:
     de outra familia e `outro`."""
     if decision.decided_by != BY_AUTOMATIC:
         return scope_reason(decision.item_kind, decision.note)
-    if decision.catalog_tipo != "servico":
+    if decision.catalog_tipo != "servico" or decision.note == PDF_EXCLUDED:
         return f"{FORA_ESCOPO}:outro"
     reason = scope_reason(None, decision.note)
     if reason in (f"{FORA_ESCOPO}:seguro", f"{FORA_ESCOPO}:locacao"):
@@ -705,6 +714,11 @@ def decide(price: Price, ctx: Context) -> Outcome:
     if _monthly(price, ctx):
         # o PDF mostra que o preco e um valor mensal vezes N meses: e locacao, nao compra
         return _retido(price, CASAR, f"{FORA_ESCOPO}:{scope_rules.LOCACAO}", "a linha do PDF traz valor mensal: o preco do PNCP e o de N meses")
+    if _pdf_line_excluded(price, best, decision):
+        # fase 8: a decisao vale por descricao e pode vir de outra linha (herdada, de outro
+        # documento, ou de chave com o texto do PNCP: "Fardamento, acessorio" cobre farda e
+        # cordao de apito); a linha do PDF deste preco e que diz o que ele e
+        return _retido(price, CODIFICAR, f"{FORA_ESCOPO}:outro", f"{PDF_EXCLUDED}: {clean_text(best[6])[:80]}", decision.description_key if decision else None)
     if decision is None:
         return Outcome(
             price, CODIFICAR, PriceState.ANDANDO, detail="descricao nova: aguarda o codigo da etapa automatica", description_key=keys.base
@@ -728,6 +742,15 @@ def decide(price: Price, ctx: Context) -> Outcome:
     if outside:
         return _retido(price, PUBLICAR, PRECO_FORA_DA_FAIXA, outside, key)
     return Outcome(price, PUBLICAR, PriceState.PUBLICADO, description_key=key, row=row, note=decision.note)
+
+
+def _pdf_line_excluded(price: Price, best: Sequence[Any], decision: Decision | None) -> bool:
+    """A linha do PDF do documento escolhido cai na exclusao por texto da categoria
+    (`[exclusion]`)? Vale sobre a decisao automatica e sobre a falta de decisao; a do pacote
+    foi revista item a item e manda."""
+    if decision is not None and decision.decided_by != BY_AUTOMATIC:
+        return False
+    return bool(best[6]) and excluded(price.category, best[6])
 
 
 def _monthly(price: Price, ctx: Context) -> bool:

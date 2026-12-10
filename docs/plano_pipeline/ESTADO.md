@@ -35,7 +35,10 @@ catálogo passou a conferir peso, motores e asa no drone e alcance e efeito no n
 54 linhas trocaram código que contradizia o produto pelo genérico. Antes da rodada
 completa ficam só o fornecedor trocado (26 preços, regra discutível) e o vestuário.
 O vestuário foi redefinido (sua resposta: farda, bota e boné entram) e o teste refeito,
-sem custo: de 12 para 80 linhas publicadas, 65% certas (antes 42%; meta 90%).
+sem custo: de 12 para 80 linhas publicadas, 65% certas (antes 42%; meta 90%). Depois
+(sua resposta "sim") acessório avulso, SAMU e uniforme administrativo foram barrados:
+69 linhas, 77% certas, nenhuma fora do escopo. Sobram dúvidas (roupa de motociclista,
+EPI de bombeiro, contrato vago). Nas categorias ativas saíram 3 linhas, todas erradas.
 Rodar as 11 categorias novas custaria cerca de US$ 440 (TI sozinha, US$ 344).
 **Fase 7** (2026-12-08): pronta, falta a conferência final. Uma categoria nova agora
 entra por seis comandos, sem programar: criar, rotular, treinar, catálogo, teste (200
@@ -171,7 +174,7 @@ trocar o cabo ou a porta e repetir a cópia conferida.
 | 5 | Ligação com o documento e preço conferidos | pronta com ressalva: linhas certas 88,5% (meta 97%), preço errado 1% (meta 0,5%), 11% dos preços de fora eram bons (itens 2, 4 a 6 da lista) |
 | 6 | Código do catálogo e descrição sem trabalho manual | pronta com ressalva: código contraditório 11% na publicação de agora (meta 5%; drone, notebook, PC); escolha da descrição e atualização do catálogo não feitas (item 7 da lista) |
 | 7 | Categoria nova por comando | pronta. Drone conferido (91%) e ativado; os seis comandos rodaram nas 11 categorias novas até o piloto |
-| 8 | Conferência final: roda tudo e confere com calma; confirma as metas | pronta com ressalva: tudo medido; das 11 correções, 7 feitas (sem gasto, conferidas: 28 de 30 certas), a do código feita em parte (drone e não letal), a releitura testada e descartada (não muda preço); ficam fornecedor trocado e vestuário |
+| 8 | Conferência final: roda tudo e confere com calma; confirma as metas | pronta com ressalva: tudo medido; das 11 correções, 7 feitas (sem gasto, conferidas: 28 de 30 certas), a do código feita em parte (drone e não letal), a releitura testada e descartada (não muda preço); vestuário redefinido (77% no piloto, meta 90%); fica fornecedor trocado |
 | 9 | Roda sozinho todo dia | não começou |
 
 Situações possíveis: não começou, em andamento, pronta, pronta com ressalva (dizer qual)
@@ -323,6 +326,13 @@ fase 8 precisa conferir desta fase (chaves, consultas, arquivos).
   piloto fechado sem custo: publicadas 12 → 80; subagente: 65% certas (antes 42%).
   Detalhe no item 10 do arquivo da fase. Perguntado: exclusões de acessório avulso,
   SAMU e administrativo no vestuário, que pedem refazer a previsão do banco inteiro.
+- Diego: "sim" (exclusão do vestuário). Feito: `[exclusion]` do vestuário, exclusão na
+  linha do PDF na decisão automática e por preço na `publicar`
+  (`_pdf_line_excluded`, pega decisão herdada ou de outra linha), testes 499, previsão
+  do banco refeita duas vezes (rodadas 12 e 13; a 13 corrige "bolso administrativo" da
+  capa de colete), `publicar` das ativas: 5 preços retidos, todos certos (não letal
+  836 → 834, viatura 9.439 → 9.438). Piloto do vestuário 69 linhas, subagente: 77% certas
+  (antes 65%), fora 0. Detalhe no item 10 do arquivo da fase. Gasto: zero (mês US$ 34,33).
 
 ### 2026-12-09, fase 8, sessão 2, correções da lista
 - Diego, pergunta 7: "misto" (achar a causa e corrigir o que der ainda na fase 8) e "sim"

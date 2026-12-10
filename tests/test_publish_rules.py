@@ -217,6 +217,25 @@ def test_automatica_dentro_entra_com_confianca_baixa_e_o_item_mais_proximo():
     assert sem.item_code is None and sem.code_confidence is None
 
 
+def test_automatica_linha_do_pdf_na_exclusao_da_categoria_e_fora():
+    # fase 8: o PNCP diz so "Camisa Uniforme"; a linha do PDF diz que e do administrativo
+    from pncp_collector import categories as category_files
+    from pncp_collector.publish_rules import PDF_EXCLUDED, _fora_reason
+
+    vestuario = category_files.load()["vestuario_operacional"]
+    found = ("material", 14086, "CAMISA UNIFORME", None, "alta")
+    classes = {("material", 14086): "vestuario_operacional"}
+    pdf = package_keys("vestuario_operacional", "Camisa Uniforme", "(ADMINISTRATIVO) BLUSA GOLA POLO, camisa em malha piquet", None)
+    fora = automatic_decision(vestuario, pdf, found, classes)
+    assert (fora.scope_final, fora.note) == (FORA, PDF_EXCLUDED) and _fora_reason(fora) == "fora_escopo:outro"
+    so_pncp = package_keys("vestuario_operacional", "Camisa Uniforme", None, None)
+    assert automatic_decision(vestuario, so_pncp, found, classes).scope_final == DENTRO
+    farda = package_keys("vestuario_operacional", "Camisa Uniforme", "Camisa de combate com emblema da GCM bordado", None)
+    assert automatic_decision(vestuario, farda, found, classes).scope_final == DENTRO
+    colete = package_keys("vestuario_operacional", "Capa colete", "Capa de colete tatico, bolso administrativo grande, sistema molle", None)
+    assert automatic_decision(vestuario, colete, found, classes).scope_final == DENTRO
+
+
 def test_automatica_sem_classe_ou_com_confianca_baixa_fica_sem_codigo():
     keys = package_keys("viatura", "Coisa", None, None)
     for found in ((None, None, None, None, None), ("material", 14419, "VEÍCULO PICK-UP", 150070, "baixa")):
@@ -431,6 +450,20 @@ def test_ata_cancelada_depois_tira_o_preco_com_motivo():
     out = decide(p, context([p], [decision(key)], documents=cancelled))
     assert (out.stage, out.status, out.reason) == ("capas", PriceState.RETIDO, "documento_cancelado")
     assert out.row is None
+
+
+def test_linha_do_pdf_na_exclusao_tira_o_preco_mesmo_com_decisao_de_outra_linha():
+    """Fase 8: a decisao automatica vale por descricao e pode ter sido tomada olhando outra
+    linha; a linha do PDF deste preco, se cai na exclusao da categoria, tira o preco. A
+    decisao do pacote (revista item a item) manda."""
+    p = price()
+    trator = [match(pdf="TRATOR agricola 75 cv, tracao 4x4")]
+    key = keys_of(p, context([p], matches=trator)).base
+    for decisions in ([decision(key, decided_by=BY_AUTOMATIC)], []):
+        out = decide(p, context([p], decisions, matches=trator))
+        assert (out.stage, out.status, out.reason) == ("codificar", PriceState.RETIDO, "fora_escopo:outro")
+        assert out.detail.startswith("linha do PDF na exclusao") and out.row is None
+    assert decide(p, context([p], [decision(key)], matches=trator)).status == PriceState.PUBLICADO
 
 
 def test_ata_cancelada_cede_o_lugar_ao_contrato_que_tambem_casou():
