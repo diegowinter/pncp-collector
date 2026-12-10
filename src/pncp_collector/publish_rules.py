@@ -46,6 +46,7 @@ from .ids import parse_ata_key, parse_compra_key, parse_contrato_key
 from .item_rules import excluded, normalize_descricao
 from .match_rules import (
     CASADO,
+    CONTRARY,
     FORTE,
     FRACO,
     GRUPO,
@@ -502,7 +503,8 @@ _PRICE_RANK = {price_rules.IGUAL: 2, price_rules.TOTAL_COMO_UNITARIO: 1, price_r
 
 def best_link(matches: Sequence[Any], documents: Mapping[tuple[str, str], Any]) -> Any | None:
     """Das ligacoes unicas de um preco, a do documento que vai na linha. Criterio (fase 5
-    do plano), nesta ordem: confianca (forte antes de media); preco conferido contra a
+    do plano), nesta ordem: confianca (forte antes de media); documento do proprio
+    fornecedor antes do de outro (`fornecedor_outro`, fase 8); preco conferido contra a
     linha do PDF (igual antes de explicado, e este antes de sem preco); ata antes de
     contrato; com linha do PDF antes de so a capa; assinatura mais recente; e, no fim, o
     numero do documento, so para a escolha ser sempre a mesma. As quatro ultimas sao a
@@ -518,6 +520,8 @@ def ranked_links(matches: Sequence[Any], documents: Mapping[tuple[str, str], Any
     def order(m: Any) -> tuple[Any, ...]:
         return (
             _CONFIDENCE_RANK.get(_at(m, M_CONFIDENCE), 1),
+            # fase 8: o documento do proprio fornecedor antes do de outro (`fornecedor_outro`)
+            not str(m[M_METHOD] or "").startswith(CONTRARY),
             _PRICE_RANK.get(_at(m, M_PRICE_CHECK), 0),
             m[3] == "ata",
             m[M_DESC] is not None,

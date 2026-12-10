@@ -309,6 +309,13 @@ quando os itens empatados são gêmeos; seção 13). `item_match_requests.status
 `pulado` (`models.MATCH_REQUEST_SKIPPED`): registro sem pedido, com os preços em aberto que
 a etapa com modelo viu e não enviou porque nenhum documento pode confirmá-los
 (`request_map.offers`; `docs` vazio). Sai quando as regras da compra são refeitas.
+Desde a fase 8 (2026-12-10), `item_matches.method` tem também
+`fornecedor_outro+preco+numero+descricao` (só contrato: outra empresa, mesmo número,
+mesmo preço e mesmo produto) e `fornecedor_outro+preco+numero+troca` (ata com os
+fornecedores trocados entre as linhas pela leitura), de `match_rules._contrary_supplier`
+(`CONTRARY`); confiança `media`. Script que refaz só as regras deve rodar depois a parte
+sem custo da etapa com modelo (`avulsos/fase8/marca_pulados_casar.py`), senão os preços
+ficam "aguarda o casamento com modelo" até a próxima `casar`.
 
 Interesse para as etapas 4 em diante (`em vigor desde a fase 3`) = `predicted_interest >=
 limiar` **e** a natureza do item é a que a categoria prevista quer (`scope_rules.accepts`;
@@ -898,7 +905,8 @@ ficou em aberto depois de respondido o pedido da compra (ligação rebaixada) va
 novo, com número de parte novo; o pedido com erro reaproveita a parte e a contagem de
 tentativas.
 
-**Escolha do documento** (`publish_rules.best_link`), nesta ordem: confiança; preço
+**Escolha do documento** (`publish_rules.best_link`), nesta ordem: confiança; documento do
+próprio fornecedor antes do `fornecedor_outro` (fase 8); preço
 (`igual`, depois explicado, depois sem preço); ata antes de contrato; com linha do PDF
 antes de só a capa; assinatura mais recente; número do documento. As quatro últimas são a
 ordem da entrega de 29/11, mantidas como desempate. Quando a escolha passa a apontar outro

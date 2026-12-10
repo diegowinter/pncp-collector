@@ -21,6 +21,10 @@ Ordem das regras, do sinal mais forte ao mais fraco. O nome da que decidiu vai e
                                 item e descricao parecida
     preco+...                   documento nao diz o fornecedor: so vale com numero igual
                                 ou descricao parecida
+    fornecedor_outro+preco+numero+descricao | +troca   (fase 8) a linha diz OUTRO
+                                fornecedor, com o mesmo numero e o mesmo preco: vale com
+                                o mesmo produto, ou com os fornecedores trocados entre as
+                                linhas da ata (`_contrary_supplier`); confianca `media`
 
     fornecedor+lote             itens do documento agrupados num lote cujo total e o
                                 preco homologado do item de mesmo numero
@@ -547,11 +551,58 @@ def _match_listed(
             if len(same) == 1 and similarity(item.get("desc"), same[0].description) >= MIN_SIMILARITY:
                 out.append(Match(same[0].key, doc.key, index, "fornecedor+numero"))
     out = _share_twins(doc, offers, out)
+    out.extend(_contrary_supplier(doc, offers, out))
     if grader is not None:
         out = [grader(m, doc) for m in out]
     matched = {m.offer for m in out if m.kind != WEAK}
     lots = [m for m in _match_lots(doc, offers) if m.offer not in matched]
     out.extend(grader(m, doc) for m in lots) if grader is not None else out.extend(lots)
+    return out
+
+
+#: comeca com "fornecedor": a linha tem fornecedor (`no_supplier` e falso); cabe nos 40
+#: caracteres de `item_matches.method`
+CONTRARY = "fornecedor_outro"
+
+
+def _contrary_supplier(doc: Document, offers: Sequence[Offer], found: Sequence[Match]) -> list[Match]:
+    """Fase 8 (correcao 4; Diego: "pode seguir"): a linha de MESMO numero e MESMO preco
+    unitario do item, com OUTRO fornecedor (um dos da compra, ou o da capa do contrato).
+    Numero e preco sozinhos nao bastam; vale com mais um sinal do item:
+      +descricao  (so contrato) a linha fala do mesmo produto (`_same_product`): contrato
+                  assinado com outra empresa ao mesmo preco (remanescente) ou fornecedor
+                  errado no PNCP. Na ata com fornecedor do documento, a linha e dele (a do
+                  cadastro de reserva repete numero, preco e texto);
+      +troca      ata em que o fornecedor do item aparece em OUTRA linha do documento e o
+                  da linha venceu outro item da compra: a leitura trocou os fornecedores
+                  entre as linhas (medido em 2026-12-10: compras com 4 e 5 itens todos
+                  deslocados).
+    So para o item sem ligacao unica nem empate neste documento, e linha que nenhuma
+    ligacao unica usa; uma linha so por item (duas candidatas: nada)."""
+    used = {m.extracted_index for m in found if m.kind == UNIQUE}
+    linked = {m.offer for m in found if m.kind in (UNIQUE, GROUP)}
+    lines = [(index, item, line_supplier(doc, item, offers)) for index, item in enumerate(doc.items) if index not in doc.ignored]
+    out: list[Match] = []
+    for offer in offers:
+        if offer.key in linked:
+            continue
+        candidates = []
+        for index, item, supplier in lines:
+            if index in used or not supplier or same_supplier(offer.supplier, supplier):
+                continue
+            if item_number(item.get("n")) != offer.numero_item or not close(_unit_price(item), offer.unit_price):
+                continue
+            if doc.documento_tipo == "contrato" and _same_product(item.get("desc"), offer.description):
+                candidates.append((index, "+descricao"))
+            elif (
+                item.get("forn")
+                and any(same_supplier(o.supplier, supplier) for o in offers if o.key != offer.key)
+                and any(same_supplier(offer.supplier, other) for i, _, other in lines if i != index)
+            ):
+                candidates.append((index, "+troca"))
+        if len(candidates) == 1:
+            index, signal = candidates[0]
+            out.append(Match(offer.key, doc.key, index, f"{CONTRARY}+preco+numero{signal}"))
     return out
 
 

@@ -65,6 +65,25 @@ def test_fornecedor_e_preco_com_candidato_unico():
     assert status == {1: (CASADO, None), 2: (PENDENTE, NO_PRICE)}
 
 
+def test_fornecedor_outro_com_numero_preco_e_mais_um_sinal():
+    """Fase 8: linha de mesmo numero e mesmo preco com outro fornecedor. Ata com os
+    fornecedores trocados entre as linhas (+troca) e contrato com outra empresa e o mesmo
+    produto (+descricao) casam; sem mais um sinal, nada."""
+    autos = [offer(1, desc="Automovel"), offer(2, supplier=FIAT, unit=200000.0, desc="Veiculo transporte pessoal")]
+    trocada = ata([line(desc="Sedan executivo zero km", n="1", forn=FIAT), line(desc="Furgao de carga", vu=200000.0, n="2", forn=FORD)], supplier=None)
+    status, matches = outcome(autos, [trocada])
+    assert matches == [(1, "ata-1", 0, "fornecedor_outro+preco+numero+troca"), (2, "ata-1", 1, "fornecedor_outro+preco+numero+troca")]
+    assert status == {1: (CASADO, None), 2: (CASADO, None)}
+    outra = contrato([line(desc="Veiculo pick-up cabine dupla 4x4 diesel", n="1")], supplier=FIAT)
+    status, matches = outcome([offer(1)], [outra])
+    assert matches == [(1, "contrato-1", 0, "fornecedor_outro+preco+numero+descricao")] and status[1][0] == CASADO
+    status, matches = outcome([offer(1)], [contrato([line(desc="Furgao de carga", n="1")], supplier=FIAT)])
+    assert all(m[3] != "fornecedor_outro+preco+numero+descricao" for m in matches) and status[1][0] != CASADO
+    # numero diferente ou preco diferente: nada
+    status, matches = outcome([offer(1)], [contrato([line(desc="Veiculo pick-up cabine dupla", n="2")], supplier=FIAT)])
+    assert status[1][0] != CASADO
+
+
 def test_fornecedor_e_preco_sem_outro_sinal_fica_fraco():
     # O documento lista tambem itens que nao sao de interesse: a linha de mesmo preco
     # pode ser de outro item (caso real: espargidor a R$ 40 ligado a argolas de acrilico).

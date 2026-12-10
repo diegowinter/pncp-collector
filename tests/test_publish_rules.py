@@ -466,6 +466,16 @@ def test_linha_do_pdf_na_exclusao_tira_o_preco_mesmo_com_decisao_de_outra_linha(
     assert decide(p, context([p], [decision(key)], matches=trator)).status == PriceState.PUBLICADO
 
 
+def test_documento_do_proprio_fornecedor_vale_antes_do_de_outro():
+    p = price()
+    both = [
+        match(method="fornecedor_outro+preco+numero+descricao"),
+        match(tipo="contrato", doc=CONTRATO, url="https://pncp.gov.br/contrato/9", index=0),
+    ]
+    assert resolve(p, context([p], matches=both)).best[3] == "contrato"
+    assert resolve(p, context([p], matches=both[:1])).best[3] == "ata"
+
+
 def test_ata_cancelada_cede_o_lugar_ao_contrato_que_tambem_casou():
     p = price()
     both = [match(), match(tipo="contrato", doc=CONTRATO, url="https://pncp.gov.br/contrato/9", index=0)]

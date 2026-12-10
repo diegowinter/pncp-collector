@@ -26,7 +26,10 @@ linhas trocaram um código que contradizia o produto pelo genérico. Ficam forne
 trocado e vestuário.
 **Vestuário (2026-12-09/10):** farda, bota e boné entraram; acessório avulso, SAMU e
 uniforme administrativo foram barrados; roupa e bota de incêndio do bombeiro entraram
-(sua resposta "sim"). Teste refeito sem custo: 69 linhas, 80% certas (meta 90%). Nas categorias ativas a regra tirou 3 linhas, todas
+(sua resposta "sim"). Teste refeito sem custo: 69 linhas, 80% certas (meta 90%).
+**Fornecedor trocado (2026-12-10):** o preço de mesmo número e mesmo valor, com outro
+fornecedor no PDF, passou a ser ligado quando há mais um sinal do item. Entraram 9 linhas
+(viatura e não letal), todas conferidas. Não sobra correção antes da rodada completa. Nas categorias ativas a regra tirou 3 linhas, todas
 erradas (simulacro, airsoft, pá carregadeira).
 **Situação antes das correções (2026-12-09):** Bateram: rodada repetida sem mudança nem gasto, retomada depois
 de queda sem pagar duas vezes, nenhum item perdido em PDF longo, drone ativado (91%). Não
@@ -211,6 +214,25 @@ parte), 8, 9, 10 (escopo) e 11; medidos e deixados com a causa 3, 4, 6 e 7; vest
    preço; 26 com fornecedor diferente, 6 com o mesmo (em documento de outro tipo). Ligar
    com fornecedor contrário é regra nova discutível (pode ser o remanescente convocado),
    para no máximo 26 preços: fica registrado, não feito.
+   **→ Feito (Diego, 2026-12-10: "pode seguir"):** os 26 olhados um a um
+   (`avulsos/fase8/fornecedor_trocado.py`, saída em `data/export/fase8/fornecedor_trocado.txt`):
+   atas com os fornecedores deslocados entre as linhas pela leitura (19421427…/2025,
+   17217985…/2026: item N do PNCP com o fornecedor do item N+1 no PDF, preços por número
+   batendo) e contratos com outra empresa, mesmo número, preço e produto (adesão de outro
+   órgão, remanescente). Regra nova `match_rules._contrary_supplier`: mesmo número e
+   mesmo preço com outro fornecedor valem com mais um sinal, `+descricao` (só contrato:
+   na ata com fornecedor do documento a linha é dele, cadastro de reserva) ou `+troca`
+   (o fornecedor do item está em outra linha da ata e o da linha venceu outro item);
+   método `fornecedor_outro+preco+numero+...`, confiança `media`; `best_link` prefere o
+   documento do próprio fornecedor. Testes 501. Regras refeitas sem custo nas 1.216
+   compras com preço não casado (`refaz_fornecedor_outro.py`): 52 ligações novas (43
+   `+descricao`, 9 `+troca`); `nao_casou` 1.297 → 1.279. **Publicadas +9** (viatura 9.438 →
+   9.446, não letal 834 → 835), todas conferidas aqui: caminhão basculante, cartucho
+   Taser de treino, furgão ambulância, blindado tático, e 5 veículos das duas atas
+   deslocadas. **Armadilha:** refazer só as regras apaga o registro de "pulado" da etapa
+   com modelo, e 1.016 preços apareceram "aguarda o casamento com modelo";
+   `marca_pulados_casar.py` (a parte sem custo de `CasarStage._model`) os devolveu: 729
+   compras → 0, 0 pedidos.
 5. **Total do lote como unitário no PNCP** (etapa 6): F088, F111, F115 (corrigível pelo
    PDF); B2 ~1% de preço errado é desse tipo; munição por milheiro; rádio por par.
    **→ Feito em parte:** o lote passou a ser reconhecido pelo número "2.1" (lote 2, item 1)
